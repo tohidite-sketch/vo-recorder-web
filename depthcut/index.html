@@ -8,6 +8,84 @@
 <meta name="theme-color" content="#0f1012">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script>/* Canvas filters for Safari (iPad / iPhone / Mac Safari). Safari has no ctx.filter, so blur, glow, shadows and colour
+   effects did nothing there. This gives every 2D canvas a working `filter`: the drawing call is done on a scratch canvas,
+   the filter is applied (blur: shrink + 3-pass box blur, which looks like a Gaussian; colours: per-pixel maths), and the
+   result is put back with the context's own transparency, blend mode, clip and shadow. Browsers that have filters are untouched. */
+(function(){const P2=window.CanvasRenderingContext2D&&CanvasRenderingContext2D.prototype;if(!P2)return;const probe=document.createElement('canvas').getContext('2d');if('filter' in probe)return;
+ const PATH=['beginPath','moveTo','lineTo','bezierCurveTo','quadraticCurveTo','arc','arcTo','ellipse','rect','roundRect','closePath'];
+ const STATE=['fillStyle','strokeStyle','lineWidth','lineCap','lineJoin','miterLimit','lineDashOffset','font','textAlign','textBaseline','direction','imageSmoothingEnabled','imageSmoothingQuality','letterSpacing','wordSpacing','fontKerning'];
+ const FS=new WeakMap();/* per context: {txt, ops, path:[[fn,args,m]]} */
+ const st=c=>{let s=FS.get(c);if(!s){s={txt:'none',ops:null,path:[]};FS.set(c,s)}return s};
+ const num=v=>{v=String(v).trim();return v.endsWith('%')?parseFloat(v)/100:parseFloat(v)};
+ const len=v=>parseFloat(v)||0;
+ function parse(t){t=String(t||'none').trim();if(!t||t==='none')return null;const ops=[];const re=/([a-z-]+)\(([^()]*(?:\([^()]*\)[^()]*)*)\)/gi;let m;
+  while((m=re.exec(t))){const f=m[1].toLowerCase(),a=m[2].trim();
+   if(f==='blur')ops.push({f,r:len(a)});
+   else if(f==='drop-shadow'){const col=(a.match(/(rgba?\([^)]*\)|hsla?\([^)]*\)|#[0-9a-f]{3,8}|\b[a-z]+\b(?![\d.]))/i)||[])[0]||'rgba(0,0,0,1)';const n=a.replace(col,'').trim().split(/\s+/).map(len);ops.push({f,dx:n[0]||0,dy:n[1]||0,r:n[2]||0,c:col})}
+   else if(f==='hue-rotate')ops.push({f,v:parseFloat(a)*(/rad/.test(a)?180/Math.PI:/turn/.test(a)?360:1)});
+   else if(['brightness','contrast','saturate','grayscale','sepia','invert','opacity'].includes(f))ops.push({f,v:a===''?1:num(a)});
+   /* url(#svg) filters are skipped */}
+  return ops.length?ops:null}
+ Object.defineProperty(P2,'filter',{configurable:true,enumerable:true,get(){return st(this).txt},set(v){const s=st(this);s.txt=String(v);s.ops=parse(v)}});
+ /* the current path is remembered (with the transform of each step) so a filtered fill() or stroke() can be redrawn */
+ PATH.forEach(n=>{const o=P2[n];if(!o)return;P2[n]=function(){const s=st(this);if(n==='beginPath')s.path.length=0;else s.path.push([n,Array.prototype.slice.call(arguments),this.getTransform()]);return o.apply(this,arguments)}});
+ const _save=P2.save,_restore=P2.restore;P2.save=function(){const s=st(this);(s.stack||(s.stack=[])).push([s.txt,s.ops]);return _save.apply(this,arguments)};
+ P2.restore=function(){const s=st(this),k=s.stack&&s.stack.pop();if(k){s.txt=k[0];s.ops=k[1]}return _restore.apply(this,arguments)};
+ let scratch=[];const tmp=(i,w,h)=>{let c=scratch[i];if(!c){c=scratch[i]=document.createElement('canvas')}if(c.width!==w||c.height!==h){c.width=w;c.height=h}else{const q=c.getContext('2d');q.setTransform(1,0,0,1,0,0);q.clearRect(0,0,w,h)}return c};
+ /* blur: shrink so the blur is a few pixels, blur with three box passes on premultiplied pixels, grow back */
+ function boxes(sigma){const n=3,wI=Math.floor(Math.sqrt(12*sigma*sigma/n+1));let wl=wI%2===0?wI-1:wI;const wu=wl+2,m=Math.round((12*sigma*sigma-n*wl*wl-4*n*wl-3*n)/(-4*wl-4));const out=[];for(let i=0;i<n;i++)out.push(((i<m?wl:wu)-1)/2);return out}
+ function boxH(a,b,w,h,r){const iarr=1/(r+r+1);for(let i=0;i<h;i++)for(let c=0;c<4;c++){let ti=i*w,li=ti,ri=ti+r;const fv=a[ti*4+c],lv=a[(ti+w-1)*4+c];let val=(r+1)*fv;for(let j=0;j<r;j++)val+=a[(ti+j)*4+c];
+   for(let j=0;j<=r;j++){val+=a[(ri++)*4+c]-fv;b[(ti++)*4+c]=val*iarr}for(let j=r+1;j<w-r;j++){val+=a[(ri++)*4+c]-a[(li++)*4+c];b[(ti++)*4+c]=val*iarr}for(let j=w-r;j<w;j++){val+=lv-a[(li++)*4+c];b[(ti++)*4+c]=val*iarr}}}
+ function boxV(a,b,w,h,r){const iarr=1/(r+r+1);for(let i=0;i<w;i++)for(let c=0;c<4;c++){let ti=i,li=ti,ri=ti+r*w;const fv=a[ti*4+c],lv=a[(ti+w*(h-1))*4+c];let val=(r+1)*fv;for(let j=0;j<r;j++)val+=a[(ti+j*w)*4+c];
+   for(let j=0;j<=r;j++){val+=a[ri*4+c]-fv;b[ti*4+c]=val*iarr;ri+=w;ti+=w}for(let j=r+1;j<h-r;j++){val+=a[ri*4+c]-a[li*4+c];b[ti*4+c]=val*iarr;li+=w;ri+=w;ti+=w}for(let j=h-r;j<h;j++){val+=lv-a[li*4+c];b[ti*4+c]=val*iarr;li+=w;ti+=w}}}
+ function blurCanvas(c,sigma){const w=c.width,h=c.height;if(sigma<.35||w<2||h<2)return c;const f=Math.max(1,Math.min(16,sigma/2.2)),sw=Math.max(2,Math.round(w/f)),sh=Math.max(2,Math.round(h/f)),s2=sigma*sw/w;
+  const S=tmp(7,sw,sh),q=S.getContext('2d',{willReadFrequently:true});q.imageSmoothingEnabled=true;q.drawImage(c,0,0,sw,sh);let id;try{id=q.getImageData(0,0,sw,sh)}catch(e){return c}
+  const d=id.data,n=sw*sh,A=new Float32Array(n*4),B=new Float32Array(n*4);for(let i=0;i<n;i++){const al=d[i*4+3]/255;A[i*4]=d[i*4]*al;A[i*4+1]=d[i*4+1]*al;A[i*4+2]=d[i*4+2]*al;A[i*4+3]=d[i*4+3]}
+  const bx=boxes(Math.max(.4,s2));for(const r0 of bx){const r=Math.max(0,Math.round(r0));if(!r)continue;const rr=Math.min(r,Math.floor((Math.min(sw,sh)-1)/2));if(rr<1)continue;boxH(A,B,sw,sh,rr);boxV(B,A,sw,sh,rr)}
+  for(let i=0;i<n;i++){const a=A[i*4+3],k=a>0.01?255/a:0;d[i*4]=A[i*4]*k;d[i*4+1]=A[i*4+1]*k;d[i*4+2]=A[i*4+2]*k;d[i*4+3]=a}q.putImageData(id,0,0);
+  const o=tmp(8,w,h),oq=o.getContext('2d');oq.imageSmoothingEnabled=true;oq.imageSmoothingQuality='high';oq.drawImage(S,0,0,w,h);return o}
+ /* colour filters as one 4×5 matrix, like the CSS filter spec */
+ function mat(ops){let M=[1,0,0,0,0, 0,1,0,0,0, 0,0,1,0,0, 0,0,0,1,0];const mul=(A,B)=>{const R=new Array(20);for(let r=0;r<4;r++)for(let c=0;c<5;c++){let v=c===4?A[r*5+4]:0;for(let k=0;k<4;k++)v+=A[r*5+k]*B[k*5+c];R[r*5+c]=v}return R};
+  for(const o of ops){let N=null;const v=o.v;
+   if(o.f==='brightness')N=[v,0,0,0,0, 0,v,0,0,0, 0,0,v,0,0, 0,0,0,1,0];
+   else if(o.f==='contrast'){const t=(1-v)*.5;N=[v,0,0,0,t, 0,v,0,0,t, 0,0,v,0,t, 0,0,0,1,0]}
+   else if(o.f==='saturate'||o.f==='grayscale'){const s=o.f==='saturate'?v:1-Math.min(1,v);N=[.213+.787*s,.715-.715*s,.072-.072*s,0,0, .213-.213*s,.715+.285*s,.072-.072*s,0,0, .213-.213*s,.715-.715*s,.072+.928*s,0,0, 0,0,0,1,0]}
+   else if(o.f==='sepia'){const s=1-Math.min(1,v);N=[.393+.607*s,.769-.769*s,.189-.189*s,0,0, .349-.349*s,.686+.314*s,.168-.168*s,0,0, .272-.272*s,.534-.534*s,.131+.869*s,0,0, 0,0,0,1,0]}
+   else if(o.f==='hue-rotate'){const a=v*Math.PI/180,c=Math.cos(a),s=Math.sin(a);N=[.213+c*.787-s*.213,.715-c*.715-s*.715,.072-c*.072+s*.928,0,0, .213-c*.213+s*.143,.715+c*.285+s*.14,.072-c*.072-s*.283,0,0, .213-c*.213-s*.787,.715-c*.715+s*.715,.072+c*.928+s*.072,0,0, 0,0,0,1,0]}
+   else if(o.f==='invert'){const k=Math.min(1,v);N=[1-2*k,0,0,0,k, 0,1-2*k,0,0,k, 0,0,1-2*k,0,k, 0,0,0,1,0]}
+   else if(o.f==='opacity')N=[1,0,0,0,0, 0,1,0,0,0, 0,0,1,0,0, 0,0,0,Math.max(0,Math.min(1,v)),0];
+   if(N)M=mul(N,M)}return M}
+ function colorCanvas(c,ops){const w=c.width,h=c.height,M=mat(ops);
+  /* brightness alone below 1 needs no pixel work */
+  if(ops.length===1&&ops[0].f==='brightness'&&ops[0].v<=1){const q=c.getContext('2d');q.save();q.setTransform(1,0,0,1,0,0);q.globalCompositeOperation='source-atop';q.globalAlpha=1-Math.max(0,ops[0].v);q.fillStyle='#000';q.fillRect(0,0,w,h);q.restore();return c}
+  if(ops.length===1&&ops[0].f==='opacity'){const o=tmp(9,w,h),q=o.getContext('2d');q.globalAlpha=Math.max(0,Math.min(1,ops[0].v));q.drawImage(c,0,0);return o}
+  const q=c.getContext('2d',{willReadFrequently:true});let id;try{id=q.getImageData(0,0,w,h)}catch(e){return c}const d=id.data;
+  for(let i=0;i<d.length;i+=4){const r=d[i]/255,g=d[i+1]/255,b=d[i+2]/255,a=d[i+3]/255;if(!a)continue;
+   d[i]=255*(M[0]*r+M[1]*g+M[2]*b+M[3]*a+M[4]);d[i+1]=255*(M[5]*r+M[6]*g+M[7]*b+M[8]*a+M[9]);d[i+2]=255*(M[10]*r+M[11]*g+M[12]*b+M[13]*a+M[14]);d[i+3]=255*(M[15]*r+M[16]*g+M[17]*b+M[18]*a+M[19])}
+  q.putImageData(id,0,0);return c}
+ function shadowCanvas(c,o){const w=c.width,h=c.height,pad=Math.ceil(o.r*3+Math.max(Math.abs(o.dx),Math.abs(o.dy)));const S=tmp(10,w,h),q=S.getContext('2d');q.drawImage(c,0,0);q.globalCompositeOperation='source-in';q.fillStyle=o.c;q.fillRect(0,0,w,h);q.globalCompositeOperation='source-over';
+  let B=o.r>.3?blurCanvas(S,o.r):S;const out=tmp(11,w,h),oq=out.getContext('2d');oq.drawImage(B,o.dx,o.dy);oq.drawImage(c,0,0);return out}
+ function apply(c,ops){let cur=c,col=[];const flush=()=>{if(col.length){cur=colorCanvas(cur===c?copyOf(c):cur,col);col=[]}};
+  for(const o of ops){if(o.f==='blur'){flush();if(o.r>0)cur=copyOf(blurCanvas(cur,o.r))}else if(o.f==='drop-shadow'){flush();cur=copyOf(shadowCanvas(cur,o))}else col.push(o)}flush();return cur}
+ let cpi=0;function copyOf(c){const o=tmp(12+(cpi++%2),c.width,c.height);o.getContext('2d').drawImage(c,0,0);return o}
+ /* margin a filter needs around what is drawn */
+ const marg=ops=>ops.reduce((m,o)=>m+(o.f==='blur'?o.r*3:o.f==='drop-shadow'?o.r*3+Math.max(Math.abs(o.dx),Math.abs(o.dy)):0),0);
+ function run(ctx,draw,box){const s=st(ctx),ops=s.ops,cv=ctx.canvas,W=cv.width,H=cv.height;let x0=0,y0=0,x1=W,y1=H;
+  if(box){const m=Math.ceil(marg(ops))+2;x0=Math.max(0,Math.floor(box[0]-m));y0=Math.max(0,Math.floor(box[1]-m));x1=Math.min(W,Math.ceil(box[2]+m));y1=Math.min(H,Math.ceil(box[3]+m))}
+  const w=x1-x0,h=y1-y0;if(w<1||h<1)return;const T=tmp(0,w,h),q=T.getContext('2d');STATE.forEach(k=>{try{if(k in ctx)q[k]=ctx[k]}catch(e){}});try{q.setLineDash(ctx.getLineDash())}catch(e){}
+  const m=ctx.getTransform();q.setTransform(m.a,m.b,m.c,m.d,m.e-x0,m.f-y0);q.globalAlpha=1;q.globalCompositeOperation='source-over';draw(q,x0,y0);
+  const R=apply(T,ops);ctx.save();ctx.setTransform(1,0,0,1,0,0);s.txt='none';s.ops=null;try{ctx.drawImage(R,x0,y0)}finally{ctx.restore()}}
+ function replayPath(q,s,x0,y0){q.beginPath();for(const[n,args,m]of s.path){q.setTransform(m.a,m.b,m.c,m.d,m.e-x0,m.f-y0);q[n].apply(q,args)}}
+ const _di=P2.drawImage;P2.drawImage=function(img){const s=FS.get(this);if(!s||!s.ops)return _di.apply(this,arguments);const a=arguments,m=this.getTransform();
+  let dx,dy,dw,dh;if(a.length>=9){dx=a[5];dy=a[6];dw=a[7];dh=a[8]}else{dx=a[1];dy=a[2];dw=a.length>=5?a[3]:(img.videoWidth||img.naturalWidth||img.displayWidth||img.width);dh=a.length>=5?a[4]:(img.videoHeight||img.naturalHeight||img.displayHeight||img.height)}
+  const P=[[dx,dy],[dx+dw,dy],[dx,dy+dh],[dx+dw,dy+dh]].map(([x,y])=>[m.a*x+m.c*y+m.e,m.b*x+m.d*y+m.f]);const bx=[Math.min(...P.map(p=>p[0])),Math.min(...P.map(p=>p[1])),Math.max(...P.map(p=>p[0])),Math.max(...P.map(p=>p[1]))];
+  run(this,q=>_di.apply(q,a),bx)};
+ const wrapPaint=(name,usesPath)=>{const o=P2[name];if(!o)return;P2[name]=function(){const s=FS.get(this);if(!s||!s.ops)return o.apply(this,arguments);const a=arguments;
+  if(usesPath&&!(a[0] instanceof Path2D)){run(this,(q,x0,y0)=>{replayPath(q,s,x0,y0);const m=this.getTransform();q.setTransform(m.a,m.b,m.c,m.d,m.e-x0,m.f-y0);o.apply(q,a)})}else run(this,q=>o.apply(q,a))}};
+ wrapPaint('fill',true);wrapPaint('stroke',true);wrapPaint('fillRect',false);wrapPaint('strokeRect',false);wrapPaint('fillText',false);wrapPaint('strokeText',false);
+ window.__canvasFilterPolyfill=true})();
+</script>
 <title>Depth Cut</title>
 <link rel="stylesheet" href="fonts.css">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions":["full-access"]}</script>
@@ -5882,8 +5960,8 @@ async function rndRun1(){if(exporting)return;const sz=rndSizes()[+$('#rnS').valu
  const codecs=sz.h>=2000||sz.w>=2000?['avc1.640033','avc1.4d0033','avc1.640034']:['avc1.640028','avc1.4d0028','avc1.42e028','avc1.640033'];let vcfg=null;
  for(const c of codecs){const cfg={codec:c,width:sz.w,height:sz.h,bitrate:br,framerate:fps,avc:{format:'avc'}};try{const s=await VideoEncoder.isConfigSupported(cfg);if(s&&s.supported){vcfg=cfg;break}}catch(e){}}
  if(!vcfg){toast('This computer can’t encode H.264 at that size. Try a smaller size.');return}
- let acfg=null,AB=null;if(withA&&(AB=await mvMixAudio())){const ch=Math.min(2,AB.numberOfChannels);const cfg={codec:'mp4a.40.2',sampleRate:AB.sampleRate,numberOfChannels:ch,bitrate:192000};try{const s=await AudioEncoder.isConfigSupported(cfg);if(s&&s.supported)acfg=cfg}catch(e){}if(!acfg)toast('This browser can’t encode AAC audio, so the video will be silent.')}
- const SINK=mkRenderSink(),M=new Mp4Muxer.Muxer({target:new Mp4Muxer.StreamTarget({onData:(d,p)=>SINK.onData(d,p),chunked:true,chunkSize:1<<20}),video:{codec:'avc',width:sz.w,height:sz.h,frameRate:fps%1?Math.round(fps*1000):fps},audio:acfg?{codec:'aac',numberOfChannels:acfg.numberOfChannels,sampleRate:acfg.sampleRate}:undefined,fastStart:false,firstTimestampBehavior:'offset'});
+ let acfg=null,AB=null;if(withA&&(AB=await mvMixAudio())){const ch=Math.min(2,AB.numberOfChannels);const pk=await pickAudioEnc(AB.sampleRate,ch);if(pk.cfg){acfg=pk.cfg;acfg.mux=pk.mux;if(acfg.sampleRate!==AB.sampleRate)AB=await resampleBuf(AB,acfg.sampleRate)}else toast('The video will be silent: '+pk.why)}
+ const SINK=mkRenderSink(),M=new Mp4Muxer.Muxer({target:new Mp4Muxer.StreamTarget({onData:(d,p)=>SINK.onData(d,p),chunked:true,chunkSize:1<<20}),video:{codec:'avc',width:sz.w,height:sz.h,frameRate:fps%1?Math.round(fps*1000):fps},audio:acfg?{codec:acfg.mux||'aac',numberOfChannels:acfg.numberOfChannels,sampleRate:acfg.sampleRate}:undefined,fastStart:false,firstTimestampBehavior:'offset'});
  let err=null;const venc=new VideoEncoder({output:(c,m)=>M.addVideoChunk(c,m),error:e=>{err=e}});venc.configure(vcfg);
  RTM={v:0,d:0,e:0};exporting=true;rndCancel=false;if(playing)setPlaying(false);const keepPS=prevScale,keepDraft=draftQ,keepPH=playhead;draftQ=false;prevScale=sz.w/(P.size[0]>P.size[1]?960:540);sizeCanvas();if(typeof txCache!=='undefined'&&txCache.clear)txCache.clear();keyCache&&keyCache.clear&&keyCache.clear();
  $('#rnProg').hidden=false;$('#rnGo').hidden=true;$('#rnStop').hidden=false;['rnR','rnS','rnF','rnQ','rnA'].forEach(id=>{const n=document.getElementById(id);if(n)n.disabled=true});
@@ -5893,7 +5971,7 @@ async function rndRun1(){if(exporting)return;const sz=rndSizes()[+$('#rnS').valu
    {const q3=performance.now();while(venc.encodeQueueSize>4)await new Promise(r=>setTimeout(r,4));RTM.e+=performance.now()-q3}
    if(f%3===0||f===N-1){const el=(performance.now()-T0)/1000,left=el/(f+1)*(N-f-1);bar.style.width=((f+1)/N*100).toFixed(1)+'%';info.textContent=`Frame ${f+1} of ${N} · ${Math.round((f+1)/N*100)}% · about ${left<90?Math.ceil(left)+' s':Math.ceil(left/60)+' min'} left`;await new Promise(r=>setTimeout(r,0))}}
   await venc.flush();if(err)throw err;
-  if(acfg){info.textContent='Adding the sound…';const aenc=new AudioEncoder({output:(c,m)=>M.addAudioChunk(c,m),error:e=>{err=e}});aenc.configure(acfg);const sr=AB.sampleRate,s0=Math.floor(t0*sr),s1=Math.min(AB.length,Math.ceil(t1*sr)),ch=acfg.numberOfChannels,blk=4096;
+  if(acfg){info.textContent='Adding the sound…';const aenc=new AudioEncoder({output:(c,m)=>M.addAudioChunk(c,fixAudMeta(m,acfg,acfg.mux)),error:e=>{err=e}});aenc.configure({codec:acfg.codec,sampleRate:acfg.sampleRate,numberOfChannels:acfg.numberOfChannels,bitrate:acfg.bitrate});const sr=AB.sampleRate,s0=Math.floor(t0*sr),s1=Math.min(AB.length,Math.ceil(t1*sr)),ch=acfg.numberOfChannels,blk=4096;
    for(let p=s0,k=0;p<s1;p+=blk,k++){const n=Math.min(blk,s1-p),d=new Float32Array(n*ch);for(let c=0;c<ch;c++)d.set(AB.getChannelData(Math.min(c,AB.numberOfChannels-1)).subarray(p,p+n),c*n);
     const ad=new AudioData({format:'f32-planar',sampleRate:sr,numberOfFrames:n,numberOfChannels:ch,timestamp:Math.round((p-s0)/sr*1e6),data:d});aenc.encode(ad);ad.close();if(aenc.encodeQueueSize>16)await new Promise(r=>setTimeout(r,2))}
    await aenc.flush();aenc.close();if(err)throw err}
@@ -10079,7 +10157,7 @@ const _elHalfDR=elHalf;elHalf=function(el){if(isDraw(el)){const D=el.dr;return[e
 /* projects keep the strokes (loading only lets known fields through) */
 function cleanDr(d){if(!d||typeof d!=='object'||!Array.isArray(d.st))return null;const num2=(v,f)=>isFinite(+v)?+v:f;
  return{v:1,w:Math.max(10,num2(d.w,1920)),h:Math.max(10,num2(d.h,1080)),wm:clamp(num2(d.wm,1),.1,8),st:d.st.filter(s=>s&&Array.isArray(s.p)&&s.p.length>=4).map(s=>{const o={b:DRB[s.b]?s.b:'pen',c:/^#[0-9a-f]{6}$/i.test(s.c)?s.c:'#ffffff',s:clamp(num2(s.s,6),.3,600),o:clamp(num2(s.o,1),.02,1),p:s.p.map(v=>+v||0),g:num2(s.g,0)};if(s.pr)o.pr=1;if(Array.isArray(s.tl))o.tl=s.tl.map(v=>clamp(+v||0,0,1));if(['line','rect','ell','tri','arrow'].includes(s.geo))o.geo=s.geo;return o})}}
-const _loadPDR=loadP;loadP=function(d,keep){const r=_loadPDR.apply(this,arguments);try{(d&&d.els||[]).forEach(e=>{if(!e||e.shape!=='draw'||!e.dr)return;const el=elById(String(e.id));if(!el)return;const D=cleanDr(e.dr);if(!D)return;el.shape='draw';el.dr=D;
+const _loadPDR=loadP;loadP=function(d,keep){const r=_loadPDR.apply(this,arguments);try{(d&&d.els||[]).forEach(e=>{if(!e||e.shape!=='draw'||!e.dr)return;const el=elById(String(e.id));if(!el)return;const D=cleanDr(e.dr);if(!D)return;el.shape='draw';el.dr=D;delete el.sh;
   const o=e.dro||{};el.dro={on:['none','on','off','onoff'].includes(o.on)?o.on:'none',dur:clamp(+o.dur||1.5,.1,600),even:!!o.even}})}catch(err){console.warn(err)}return r};
 
 /* ---------- where things are: screen ⇄ project ⇄ layer ---------- */
@@ -10092,7 +10170,7 @@ const projScale=()=>{const M=viewM();return M.s*K};/* cv pixels per project px *
 
 /* ---------- the drawing layer we are drawing into ---------- */
 function drNewLayer(){const t=r1(clamp(playhead,0,Math.max(0,total()-.3))),i=shotAt(t),end=r1(Math.max(t+2,screenEnd(i)));const n=P.els.filter(isDraw).length+1;
- const el=mkEl('shape',t,end,{shape:'draw',name:'Drawing '+n,size:W(),color:DRW.color,enterT:'none',pin:true});el.dr={v:1,w:W(),h:H(),wm:1,st:[]};el.dro={on:'none',dur:1.5,even:false};P.els.push(el);return el}
+ const el=mkEl('shape',t,end,{shape:'draw',name:'Drawing '+n,size:W(),color:DRW.color,enterT:'none',pin:true});delete el.sh;el.dr={v:1,w:W(),h:H(),wm:1,st:[]};el.dro={on:'none',dur:1.5,even:false};P.els.push(el);return el}
 function drTarget(create){let el=DRW.target&&elById(DRW.target);if(el&&!isDraw(el))el=null;if(el&&(playhead<el.start-1e-6||playhead>el.end+1e-6))el=null;if(!el&&create){el=drNewLayer();DRW.target=el.id;DRW.made=true;select([el.id],{keepView:true})}return el}
 
 /* ---------- the overlay that shows the stroke under the tip with no delay ---------- */
@@ -10417,6 +10495,10 @@ new ResizeObserver(()=>{try{fitCv()}catch(e){}if(DRW.on)drSched()}).observe(docu
 
 (()=>{const st=document.createElement('style');st.textContent=`
 html.ipad,html.ipad body{overscroll-behavior:none;-webkit-text-size-adjust:100%}
+/* the iPad's status bar (clock, battery) sits over the top of a home-screen app: keep the app below it and above the home bar */
+html.ipad body{box-sizing:border-box;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);background:#0f1012}
+html.ipad .app{height:calc(100vh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))!important;height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))!important}
+html.ipad .touchui .left.pane,html.ipad .touchui .right.pane,html.ipad .mouseui .left.pane,html.ipad .mouseui .right.pane{top:calc(45px + env(safe-area-inset-top,0px));bottom:env(safe-area-inset-bottom,0px)}
 html.ipad body{-webkit-tap-highlight-color:transparent}
 .uimode{display:inline-flex;gap:2px;background:rgba(255,255,255,.05);border:1px solid var(--line2,#333);border-radius:9px;padding:2px;margin:0 6px}
 .uimode button{border:0;background:transparent;color:var(--mut,#aaa);font:600 12px/1 inherit;padding:6px 9px;border-radius:7px;cursor:pointer;white-space:nowrap}.uimode button.on{background:var(--acc,#f2b705);color:#1a1300}
@@ -10525,6 +10607,56 @@ const _saveOutIP=saveOut;saveOut=async function(blob,name,sub){if(desk&&desk.fs|
 .prja{display:flex;flex-wrap:wrap;gap:6px;padding:6px 10px 10px}.prja .warn{background:#5a1d1d;border-color:#a33}
 .sharecard{position:fixed;right:16px;bottom:16px;z-index:110;background:var(--panel,#1c1d21);border:1px solid var(--acc,#f2b705);border-radius:14px;padding:12px 14px;box-shadow:0 16px 40px rgba(0,0,0,.55);display:flex;flex-direction:column;gap:4px;max-width:min(420px,calc(100vw - 32px))}
 .sharecard small{color:var(--mut,#aaa)}.sharecard .acts{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}`;document.head.appendChild(st)})();
+
+/* ================= sound that works on iPad / Safari too =================
+   · decoded sound is copied out in whatever sample format the browser's decoder gives (Safari often gives interleaved samples)
+   · if the decoder can't be used, the AAC sound track is pulled out of the video on its own and decoded from that,
+     instead of loading a whole (possibly huge) video into memory
+   · the render tries AAC, then Opus, and checks the encoder really works before it starts */
+function adToF32(buf,fmt,nf,stride,off){const o=new Float32Array(nf);const base=fmt.replace('-planar','');
+ if(base==='f32'){const v=new Float32Array(buf);for(let i=0;i<nf;i++)o[i]=v[i*stride+off]}else if(base==='s16'){const v=new Int16Array(buf);for(let i=0;i<nf;i++)o[i]=v[i*stride+off]/32768}
+ else if(base==='s32'){const v=new Int32Array(buf);for(let i=0;i<nf;i++)o[i]=v[i*stride+off]/2147483648}else if(base==='u8'){const v=new Uint8Array(buf);for(let i=0;i<nf;i++)o[i]=(v[i*stride+off]-128)/128}return o}
+function adCopy(d){const ch=d.numberOfChannels,nf=d.numberOfFrames,f=d.format||'f32-planar',pl=[];
+ try{for(let c=0;c<ch;c++){const x=new Float32Array(nf);d.copyTo(x,{planeIndex:c,format:'f32-planar'});pl.push(x)}return pl}catch(e){pl.length=0}
+ if(f.endsWith('-planar')){for(let c=0;c<ch;c++){const b=new ArrayBuffer(d.allocationSize({planeIndex:c}));d.copyTo(b,{planeIndex:c});pl.push(adToF32(b,f,nf,1,0))}}
+ else{const b=new ArrayBuffer(d.allocationSize({planeIndex:0}));d.copyTo(b,{planeIndex:0});for(let c=0;c<ch;c++)pl.push(adToF32(b,f,nf,ch,c))}return pl}
+function adAssemble(parts,maxEnd,sr,chs){const ch=Math.max(1,Math.min(2,chs)),len=Math.max(1,maxEnd),out=ac.createBuffer(ch,len,sr);
+ for(let c=0;c<ch;c++){const O=out.getChannelData(c);parts.forEach(p=>{const x=p.pl[Math.min(c,p.pl.length-1)];if(!x)return;if(p.st>=0)O.set(x.subarray(0,Math.max(0,Math.min(x.length,len-p.st))),p.st);else O.set(x.subarray(-p.st,Math.min(x.length,len-p.st)),0)})}return out}
+decodeWC=async function(blob){const D=await dcDemux(blob),A=D.a;if(!A||!A.samples.length)return false;
+ const cfg={codec:A.codec,sampleRate:A.sr,numberOfChannels:A.ch};if(A.desc)cfg.description=A.desc;if(!(await AudioDecoder.isConfigSupported(cfg)).supported)throw new Error('cannot decode '+A.codec);
+ /* the decoder's own timestamps are not trusted (Safari can report 0 for every block): blocks come out in order, so each one starts where the last ended */
+ const parts=[];let err=null,maxEnd=0,run=null,lastTs=null;const shF=Math.round((A.shift||0)/A.ts*A.sr);/* timestamps fed to the decoder are never negative (Safari stops on those); the start trim is done here */const dec=new AudioDecoder({output:d=>{try{const pl=adCopy(d);const ts=Math.round(d.timestamp*A.sr/1e6);
+   if(run===null)run=ts;else if(lastTs!==null&&ts>lastTs&&Math.abs(ts-run)<A.sr*.05)run=ts;/* honour real timestamps when they agree */
+   lastTs=ts;parts.push({st:run-shF,pl});run+=d.numberOfFrames;maxEnd=Math.max(maxEnd,run-shF)}catch(e){err=e}try{d.close()}catch(_){}},error:e=>err=e});dec.configure(cfg);
+ const tsu=1e6/A.ts,sh=A.shift||0;for(let i=0;i<A.samples.length;i+=400){if(err)throw err;const L=A.samples.slice(i,i+400),data=await dcRead(blob,L);L.forEach((s,k)=>dec.decode(new EncodedAudioChunk({type:'key',timestamp:Math.round(s.cts*tsu),duration:Math.round(s.dur*tsu),data:data[k]})));
+  while(dec.decodeQueueSize>60&&!err)await new Promise(r=>setTimeout(r,2))}await dec.flush();dec.close();if(err)throw err;if(!parts.length)return false;return adAssemble(parts,maxEnd,A.sr,A.ch)};
+/* AAC frames → an ADTS stream (just the sound, a few MB even for a long video) → the browser's own decoder */
+async function decodeADTS(blob){const D=await dcDemux(blob),A=D.a;if(!A||!A.samples.length)return false;if(!/^mp4a/i.test(A.codec)||!A.desc||A.desc.length<2)throw new Error('not AAC');
+ const d0=A.desc[0],d1=A.desc[1];let ot=d0>>3;const sri=((d0&7)<<1)|(d1>>7),chc=(d1>>3)&15;if(ot===5||ot===29)ot=2;const prof=Math.max(0,Math.min(3,ot-1));
+ const total=A.samples.reduce((s,x)=>s+x.s+7,0),out=new Uint8Array(total);let o=0;
+ for(let i=0;i<A.samples.length;i+=800){const L=A.samples.slice(i,i+800),data=await dcRead(blob,L);for(const fr of data){const n=fr.length+7;out[o]=0xFF;out[o+1]=0xF1;out[o+2]=(prof<<6)|(sri<<2)|(chc>>2);out[o+3]=((chc&3)<<6)|(n>>11);out[o+4]=(n>>3)&0xFF;out[o+5]=((n&7)<<5)|0x1F;out[o+6]=0xFC;out.set(fr,o+7);o+=n}}
+ const buf=await ac.decodeAudioData(out.buffer.slice(0,o));const cut=Math.round((A.shift||0)/A.ts*buf.sampleRate);if(cut<=0||cut>=buf.length)return buf;
+ const b2=ac.createBuffer(buf.numberOfChannels,buf.length-cut,buf.sampleRate);for(let c=0;c<buf.numberOfChannels;c++)b2.getChannelData(c).set(buf.getChannelData(c).subarray(cut));return b2}
+decodeAny=async function(n){const a=assets[n];if(!a)return null;const key=n+'|'+((a.blob&&a.blob.size)||0);const c=ADX.get(key);if(c){const r=await c;if(r!==undefined)return r;ADX.delete(key)}
+ const job=(async()=>{if(!ensureAC())return null;const blob=a.blob||a._file||await (await fetch(a.url)).blob();let buf=null;const why=[];
+  if(typeof AudioDecoder!=='undefined'){try{buf=await decodeWC(blob)}catch(e){why.push('decoder: '+(e.message||e))}}
+  if(buf===null){try{buf=await decodeADTS(blob)}catch(e){why.push('sound track: '+(e.message||e))}}
+  if(buf===null){if(blob.size<350*1048576){try{buf=await ac.decodeAudioData(await blob.arrayBuffer())}catch(e){why.push('whole file: '+(e.message||e))}}else why.push('the file is too big to read whole')}
+  if(buf===null){console.warn('sound of',n,'could not be read:',why.join(' · '));SNDWHY[n]=why.join(' · ');return undefined}return buf})();ADX.set(key,job);const r=await job;if(r===undefined)ADX.delete(key);return r===undefined?null:r};
+const SNDWHY={};
+/* the render's sound encoder: AAC first, then Opus; proved with a short test before the render starts */
+async function pickAudioEnc(sr,ch){const tries=[{codec:'mp4a.40.2',mux:'aac'},{codec:'opus',mux:'opus'}];if(typeof AudioEncoder==='undefined')return{why:'this browser has no audio encoder'};const whys=[];
+ for(const t of tries){const cfg={codec:t.codec,sampleRate:t.mux==='opus'?48000:sr,numberOfChannels:ch,bitrate:192000};try{const s=await AudioEncoder.isConfigSupported(cfg);if(!s||!s.supported){whys.push(t.mux+' not supported');continue}}catch(e){whys.push(t.mux+': '+e.message);continue}
+  /* a real test: does it produce data with the settings the file needs? */
+  const ok=await new Promise(res=>{let got=null,dead=false;try{const enc=new AudioEncoder({output:(c,m)=>{if(!got)got={m}},error:e=>{dead=e}});enc.configure(cfg);const n=cfg.sampleRate/5,d=new Float32Array(n*ch);
+    for(let k=0;k<4;k++){const ad=new AudioData({format:'f32-planar',sampleRate:cfg.sampleRate,numberOfFrames:n,numberOfChannels:ch,timestamp:Math.round(k*n/cfg.sampleRate*1e6),data:d});enc.encode(ad);ad.close()}
+    enc.flush().then(()=>{try{enc.close()}catch(_){}res(dead?{e:dead}:got?{m:got.m}:{e:'no output'})},e=>res({e}))}catch(e){res({e})}});
+  if(ok.e){whys.push(t.mux+': '+(ok.e.message||ok.e));continue}return{cfg,mux:t.mux}}
+ return{why:whys.join(' · ')}}
+/* AAC needs a small setup record in the file; some browsers don't hand it over, so it is written here */
+function aacASC(sr,ch){const R=[96000,88200,64000,48000,44100,32000,24000,22050,16000,12000,11025,8000,7350];let i=R.indexOf(sr);if(i<0)i=3;return new Uint8Array([(2<<3)|(i>>1),((i&1)<<7)|(ch<<3)])}
+function fixAudMeta(m,cfg,mux){if(mux!=='aac')return m;if(m&&m.decoderConfig&&m.decoderConfig.description)return m;const dc=Object.assign({codec:'mp4a.40.2',sampleRate:cfg.sampleRate,numberOfChannels:cfg.numberOfChannels},m&&m.decoderConfig||{});dc.description=aacASC(cfg.sampleRate,cfg.numberOfChannels);return Object.assign({},m||{},{decoderConfig:dc})}
+async function resampleBuf(b,sr){if(b.sampleRate===sr)return b;const len=Math.ceil(b.duration*sr),o=new OfflineAudioContext(b.numberOfChannels,len,sr),s=o.createBufferSource();s.buffer=b;s.connect(o.destination);s.start();return await o.startRendering()}
 
 
 /* ---------- shell: menus, panes, project name ---------- */
