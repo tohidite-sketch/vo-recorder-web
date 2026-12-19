@@ -10799,6 +10799,15 @@ window.dcBack=function(){const cards=[...document.querySelectorAll('#dcaCard,#sh
  if(document.body.classList.contains('paneL')){uiPane('L',false);return true}if(document.body.classList.contains('paneR')){uiPane('R',false);return true}
  if(playing){setPlaying(false);return true}return false};
 
+/* ================= S Pen (Galaxy Tab) and other pens with a side button =================
+   Holding the pen's side button (or using a pen's eraser end) rubs out while drawing; letting go goes back to the brush. */
+(()=>{const isRub=e=>e.pointerType==='pen'&&((e.buttons&2)||(e.buttons&32)||e.button===2||e.button===5);
+ window.addEventListener('pointerdown',e=>{if(!DRW.on||!isRub(e)||DRW.tool==='erase'||DRW.tool==='lasso')return;DRW._sideTool=DRW.tool;DRW.tool='erase';try{drBarSync()}catch(_){}},true);
+ const back=e=>{if(e.pointerType!=='pen'||DRW._sideTool==null)return;setTimeout(()=>{if(DRW.cur)return;DRW.tool=DRW._sideTool;DRW._sideTool=null;try{drBarSync()}catch(_){}},0)};
+ window.addEventListener('pointerup',back,true);window.addEventListener('pointercancel',back,true);
+ /* the side button also opens the browser's menu on some tablets: not while drawing */
+ window.addEventListener('contextmenu',e=>{if(DRW.on&&(e.pointerType==='pen'||DRW._sideTool!=null))e.preventDefault()},true)})();
+
 
 /* ---------- shell: menus, panes, project name ---------- */
 function syncChecks(){const set=(id,on)=>{const x=document.getElementById(id);if(x)x.textContent=on?'✓':''};set('ckWork',work);set('ckSafe',safe);set('ckIso',iso);const ar=$('#bAR');if(ar&&P)ar.innerHTML=`<span class="ck"></span>Switch frame to ${P.size[0]>P.size[1]?'9:16 (Shorts)':'16:9'}`}
