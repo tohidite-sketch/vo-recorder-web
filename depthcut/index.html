@@ -11329,6 +11329,20 @@ function glColor(c,M){if(!GPU2.cal)setTimeout(gpCal,0);if(window.__gsz)__gsz.pus
    if(n.tagName==='BUTTON'&&!n.querySelector('.lbl')){const l=document.createElement('span');l.className='lbl tbgen';l.textContent=(n.getAttribute('aria-label')||n.title||'').split(/[:(]/)[0].trim().slice(0,28);n.appendChild(l)}
    pop.insertBefore(n,pop.firstChild)}}catch(e){console.warn(e)}finally{TBO.busy=false}return r}})();
 setTimeout(()=>{try{tboLayout()}catch(e){}},900);
+/* Painter, Grid, Lock pick, Isolate, Work area and Safe zones live on the scene bar, as icons */
+(()=>{const ids=['bFP','bGrid','bPick','bIso','bWork','bSafe'];
+ function place(){const tlc=document.getElementById('tlc');if(!tlc)return;let g=document.getElementById('sbView');
+  if(!g){g=document.createElement('span');g.id='sbView';g.className='sbview';g.setAttribute('role','group');g.setAttribute('aria-label','Preview view');tlc.insertBefore(g,tlc.firstChild)}
+  for(const id of ids){const b=document.getElementById(id);if(!b)continue;const h=TBO.home.get(b);if(h){TBO.home.delete(b);if(h.ph.parentNode)h.ph.remove()}
+   b.classList.remove('inmore');b.removeAttribute('data-tbg');b.querySelectorAll('.lbl.tbgen').forEach(x=>x.remove());if(!b.getAttribute('aria-label')){const l=b.querySelector('.lbl');if(l)b.setAttribute('aria-label',l.textContent.trim())}g.appendChild(b)}
+  const pop=document.getElementById('tMoreP');if(pop)pop.parentElement.hidden=!pop.children.length}
+ const lay=tboLayout;tboLayout=function(){try{place()}catch(e){}const r=lay.apply(this,arguments);try{place()}catch(e){}return r};
+ setTimeout(()=>{try{tboLayout()}catch(e){}},60);
+ const st=document.createElement('style');st.textContent=`
+#sbView{display:inline-flex;align-items:center;gap:2px;margin-right:10px;padding-right:10px;border-right:1px solid var(--line)}
+#sbView .ib{width:30px;height:28px;padding:0;display:inline-grid;place-items:center;border-radius:7px}#sbView .ib .lbl{display:none!important}
+#sbView .ib[aria-pressed=true]{background:rgba(255,255,255,.08);color:var(--ink)}#sbView #bWork[aria-pressed=true]{background:rgba(242,183,5,.14);color:var(--acc)}
+#tlc{display:inline-flex;align-items:center}`;document.head.appendChild(st)})();
 
 
 /* ---------- shell: menus, panes, project name ---------- */
