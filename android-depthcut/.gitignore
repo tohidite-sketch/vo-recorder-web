@@ -1,0 +1,6 @@
+build/
+app/build/
+.gradle/
+release.jks
+app/src/main/assets/www/
+local.properties

@@ -10416,7 +10416,7 @@ body.drawing #drawOv{pointer-events:auto;cursor:crosshair}
    Touch mode: big targets, a tool strip by the preview, side panels slide in, pinch and two-finger pan, long-press for menus,
    two-finger tap = undo, three-finger tap = redo. Keyboard & mouse mode: the desktop layout and shortcuts (Magic Keyboard, trackpad). */
 const IS_IPAD=/iPad/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
-const UIM={mode:(()=>{try{const v=localStorage.getItem('depthcut-ui');if(v==='touch'||v==='mouse')return v}catch(e){}return IS_IPAD?'touch':'mouse'})(),suggested:false,lp:null,taps:new Map(),tapInfo:null,pinch:null};
+const UIM={mode:(()=>{try{const v=localStorage.getItem('depthcut-ui');if(v==='touch'||v==='mouse')return v}catch(e){}return IS_IPAD||(window.DCAndroid&&navigator.maxTouchPoints>0)?'touch':'mouse'})(),suggested:false,lp:null,taps:new Map(),tapInfo:null,pinch:null};
 if(IS_IPAD)document.documentElement.classList.add('ipad');
 function uiSet(m,quiet){UIM.mode=m;try{localStorage.setItem('depthcut-ui',m)}catch(e){}document.body.classList.toggle('touchui',m==='touch');document.body.classList.toggle('mouseui',m!=='touch');
  const b=document.getElementById('bUIMode');if(b){b.querySelectorAll('[data-uim]').forEach(x=>x.classList.toggle('on',x.dataset.uim===m))}uiChip(null);try{fitCv&&fitCv()}catch(e){}try{tboLayout&&tboLayout()}catch(e){}
@@ -10547,7 +10547,7 @@ body.drawing .stagewrap{aspect-ratio:auto!important;flex:1!important;height:auto
    · My projects: save, save versions, open, duplicate, delete and share projects kept on the iPad
    · renders and packages are handed to the iPad's Share sheet (Save Video, Save to Files, AirDrop)
    · works offline once opened (service worker), and asks Safari to keep its storage */
-const STANDALONE=(()=>{try{return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}catch(e){return false}})();
+const STANDALONE=(()=>{try{return !!window.DCAndroid||matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}catch(e){return false}})();
 /* 1) the open project: quick-save space can be full; the database copy is the safety net */
 (()=>{const ls=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k==='depthcut-v6'){try{ls.call(this,k,v);ls.call(this,'depthcut-v6t',String(Date.now()));try{this.removeItem('depthcut-v6big')}catch(_){}}catch(e){try{ls.call(this,'depthcut-v6big','1')}catch(_){}throw e}return}return ls.call(this,k,v)}})();
 let curSaveT=0;const _commitCUR=commit;commit=function(){const r=_commitCUR.apply(this,arguments);clearTimeout(curSaveT);curSaveT=setTimeout(()=>{try{IDB.put('cur',{j:hist[hi],t:Date.now()})}catch(e){}},700);return r};
@@ -10597,7 +10597,7 @@ document.addEventListener('keydown',e=>{if(desk&&desk.fs||window.DC_WIN)return;c
 const _saveOutIP=saveOut;saveOut=async function(blob,name,sub){if(desk&&desk.fs||window.DC_WIN||!(IS_IPAD||STANDALONE)||!navigator.canShare)return _saveOutIP.apply(this,arguments);
  const file=new File([blob],name,{type:blob.type||mimeOf(name)});if(!navigator.canShare({files:[file]}))return _saveOutIP.apply(this,arguments);shareCard(file,name);return{where:'the Share card (tap Share / Save… to put it in Photos or Files)',open:async()=>{try{await navigator.share({files:[file]})}catch(e){}}}};
 /* 4) offline and storage: only when Depth Cut runs from its own web address (the iPad home-screen app) */
-(()=>{let framed=false;try{framed=window.self!==window.top}catch(e){framed=true}if(framed||window.DC_WIN||location.protocol!=='https:'&&location.port!=='8790')return;
+(()=>{let framed=false;try{framed=window.self!==window.top}catch(e){framed=true}if(framed||window.DC_WIN||window.DCAndroid||location.protocol!=='https:'&&location.port!=='8790')return;
  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(e=>console.warn('offline cache',e));
  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}})();
 (()=>{const st=document.createElement('style');st.textContent=`
@@ -10764,6 +10764,40 @@ async function sndCheck(){let m=document.getElementById('sndM');if(m)m.remove();
 setTimeout(()=>{const f=document.getElementById('mFile');if(!f||document.getElementById('bSndChk'))return;const b=document.createElement('button');b.className='mi';b.id='bSndChk';b.textContent='Sound check…';b.onclick=()=>{try{closeMenus()}catch(_){}sndCheck()};f.appendChild(b)},0);
 /* the waiting message says what went wrong instead of waiting for ever */
 (()=>{const f=drawWave;drawWave=function(){const r=f.apply(this,arguments);try{const M=P.mv,c=$('#wave');if(M&&c&&!MVP.busy&&!MVP.pk&&SNDLOG[M.img]&&SNDLOG[M.img].ok===false){const g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);g.fillStyle='rgba(255,120,120,.85)';g.font='12px Archivo';g.fillText('The parent video’s sound could not be read — File ▸ Sound check… says why',8,24)}}catch(e){}return r}})();
+
+/* ================= Android app =================
+   The Android app shows this same page in a WebView and hands it a bridge, window.DCAndroid:
+   files are saved into the phone's Movies / Pictures / Download › Depth Cut folders (so renders show in the gallery),
+   Share opens Android's share sheet, the screen stays on while rendering, and Back closes the top panel first. */
+const DCA=window.DCAndroid||null;
+async function dcaWrite(blob,name,share){const ext=(name.split('.').pop()||'').toLowerCase();
+ const mime=blob.type||({mp4:'video/mp4',mov:'video/quicktime',webm:'video/webm',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',json:'application/json',zip:'application/zip',dcut:'application/zip',mp3:'audio/mpeg',wav:'audio/wav',txt:'text/plain'}[ext])||'application/octet-stream';
+ const id=DCA.begin(name,mime);if(!id)throw new Error('Android would not create '+name);const PC=1<<20;
+ for(let o=0;o<blob.size;o+=PC){const u=new Uint8Array(await blob.slice(o,o+PC).arrayBuffer());let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));
+  if(!DCA.chunk(id,btoa(s)))throw new Error('writing '+name+' failed (is the storage full?)');if(blob.size>8*PC&&o%(16*PC)===0)await new Promise(r=>setTimeout(r,0))}
+ const where=DCA.end(id,!!share);if(!where)throw new Error('could not finish '+name);return{where,uri:DCA.uriOf(id),mime}}
+function dcaCard(r,name){let c=document.getElementById('dcaCard');if(c)c.remove();c=document.createElement('div');c.id='dcaCard';c.className='sharecard';
+ c.innerHTML=`<b>Saved ${esc(name)}</b><small>in ${esc(r.where)}</small><div class="acts"><button class="btn pri" data-a="share">Share…</button><button class="btn" data-a="x">Close</button></div>`;document.body.appendChild(c);
+ c.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.a==='share')try{DCA.share(r.uri,r.mime)}catch(_){}c.remove()});setTimeout(()=>{if(c.isConnected)c.remove()},20000)}
+if(DCA){document.documentElement.classList.add('android');
+ saveOut=async function(blob,name,sub){const r=await dcaWrite(blob,name,false);dcaCard(r,name);return{where:r.where}};
+ shareFile=async function(file,title){try{await dcaWrite(file,file.name,true);return true}catch(e){toast(e.message);return false}};
+ shareCard=function(file){dcaWrite(file,file.name,true).catch(e=>toast(e.message))};
+ /* any other download link in the app */
+ const aclick=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(this.download&&/^(blob|data):/.test(this.href)){const n=this.download;
+   fetch(this.href).then(r=>r.blob()).then(b=>dcaWrite(b,n,false)).then(r=>dcaCard(r,n)).catch(e=>toast('Could not save '+n+': '+e.message));return}return aclick.call(this)};
+ /* the screen stays on while a render runs */
+ const rr=rndRun;rndRun=async function(){try{DCA.keepOn(true)}catch(e){}try{return await rr.apply(this,arguments)}finally{try{DCA.keepOn(false)}catch(e){}}};
+ try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}}
+/* Back: close the top card, dialog, menu, drawer or drawing mode; nothing open → the app asks before closing */
+window.dcBack=function(){const cards=[...document.querySelectorAll('#dcaCard,#shareCard,#sndM,#prjM')];if(cards.length){cards.pop().remove();return true}
+ const ov=[...document.querySelectorAll('[id$="M"]')].filter(e=>!e.hidden&&e.getClientRects().length&&getComputedStyle(e).position==='fixed');
+ if(ov.length){const o=ov.pop();if(o.id==='rndM'&&exporting)return true;o.hidden=true;return true}
+ if([...document.querySelectorAll('.menu')].some(m=>!m.hidden)){closeMenus();return true}
+ if(typeof typClose==='function'&&(()=>{const t=document.getElementById('typbox')||document.querySelector('.typbox');return t&&!t.hidden&&t.getClientRects().length})()){try{typClose(true)}catch(e){}return true}
+ if(document.body.classList.contains('drawing')){drStop();return true}
+ if(document.body.classList.contains('paneL')){uiPane('L',false);return true}if(document.body.classList.contains('paneR')){uiPane('R',false);return true}
+ if(playing){setPlaying(false);return true}return false};
 
 
 /* ---------- shell: menus, panes, project name ---------- */

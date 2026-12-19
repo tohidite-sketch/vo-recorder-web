@@ -1,0 +1,48 @@
+name: Build Depth Cut for Android
+on:
+  push:
+    branches: [main]
+    paths: ['depthcut/**', 'android-depthcut/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Put the editor inside the app
+        run: |
+          rm -rf android-depthcut/app/src/main/assets/www
+          mkdir -p android-depthcut/app/src/main/assets
+          cp -r depthcut android-depthcut/app/src/main/assets/www
+      - name: Signing key
+        env:
+          KS: ${{ secrets.DC_KEYSTORE }}
+        run: |
+          if [ -n "$KS" ]; then echo "$KS" | base64 -d > android-depthcut/release.jks; echo "SIGNED=1" >> $GITHUB_ENV; else echo "No signing key: test build only"; fi
+      - name: Build
+        working-directory: android-depthcut
+        env:
+          KS_PASS: ${{ secrets.DC_KS_PASS }}
+          VCODE: ${{ github.run_number }}
+        run: gradle --no-daemon assembleRelease
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$SIGNED" = "1" ]; then TAG=depthcut-android; NAME="Depth Cut for Android"; else TAG=depthcut-android-test; NAME="Depth Cut for Android (test build)"; fi
+          cp android-depthcut/app/build/outputs/apk/release/app-release.apk DepthCut.apk
+          gh release view $TAG >/dev/null 2>&1 || gh release create $TAG --title "$NAME" --notes "Open this page on your Android phone or tablet, download DepthCut.apk and install it."
+          gh release upload $TAG DepthCut.apk --clobber
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DepthCut-apk
+          path: DepthCut.apk
