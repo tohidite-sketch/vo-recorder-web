@@ -40,7 +40,7 @@
    for(let j=0;j<=r;j++){val+=a[(ri++)*4+c]-fv;b[(ti++)*4+c]=val*iarr}for(let j=r+1;j<w-r;j++){val+=a[(ri++)*4+c]-a[(li++)*4+c];b[(ti++)*4+c]=val*iarr}for(let j=w-r;j<w;j++){val+=lv-a[(li++)*4+c];b[(ti++)*4+c]=val*iarr}}}
  function boxV(a,b,w,h,r){const iarr=1/(r+r+1);for(let i=0;i<w;i++)for(let c=0;c<4;c++){let ti=i,li=ti,ri=ti+r*w;const fv=a[ti*4+c],lv=a[(ti+w*(h-1))*4+c];let val=(r+1)*fv;for(let j=0;j<r;j++)val+=a[(ti+j*w)*4+c];
    for(let j=0;j<=r;j++){val+=a[ri*4+c]-fv;b[ti*4+c]=val*iarr;ri+=w;ti+=w}for(let j=r+1;j<h-r;j++){val+=a[ri*4+c]-a[li*4+c];b[ti*4+c]=val*iarr;li+=w;ri+=w;ti+=w}for(let j=h-r;j<h;j++){val+=lv-a[li*4+c];b[ti*4+c]=val*iarr;li+=w;ti+=w}}}
- function blurCanvas(c,sigma){const w=c.width,h=c.height;if(sigma<.35||w<2||h<2)return c;const f=Math.max(1,Math.min(16,sigma/2.2)),sw=Math.max(2,Math.round(w/f)),sh=Math.max(2,Math.round(h/f)),s2=sigma*sw/w;
+ function blurCanvas(c,sigma){const w=c.width,h=c.height;if(sigma<.35||w<2||h<2)return c;{const g=typeof glBlur==='function'&&glBlur(c,sigma);if(g)return g}const f=Math.max(1,Math.min(16,sigma/2.2)),sw=Math.max(2,Math.round(w/f)),sh=Math.max(2,Math.round(h/f)),s2=sigma*sw/w;
   const S=tmp(7,sw,sh),q=S.getContext('2d',{willReadFrequently:true});q.imageSmoothingEnabled=true;q.drawImage(c,0,0,sw,sh);let id;try{id=q.getImageData(0,0,sw,sh)}catch(e){return c}
   const d=id.data,n=sw*sh,A=new Float32Array(n*4),B=new Float32Array(n*4);for(let i=0;i<n;i++){const al=d[i*4+3]/255;A[i*4]=d[i*4]*al;A[i*4+1]=d[i*4+1]*al;A[i*4+2]=d[i*4+2]*al;A[i*4+3]=d[i*4+3]}
   const bx=boxes(Math.max(.4,s2));for(const r0 of bx){const r=Math.max(0,Math.round(r0));if(!r)continue;const rr=Math.min(r,Math.floor((Math.min(sw,sh)-1)/2));if(rr<1)continue;boxH(A,B,sw,sh,rr);boxV(B,A,sw,sh,rr)}
@@ -61,7 +61,7 @@
   /* brightness alone below 1 needs no pixel work */
   if(ops.length===1&&ops[0].f==='brightness'&&ops[0].v<=1){const q=c.getContext('2d');q.save();q.setTransform(1,0,0,1,0,0);q.globalCompositeOperation='source-atop';q.globalAlpha=1-Math.max(0,ops[0].v);q.fillStyle='#000';q.fillRect(0,0,w,h);q.restore();return c}
   if(ops.length===1&&ops[0].f==='opacity'){const o=tmp(9,w,h),q=o.getContext('2d');q.globalAlpha=Math.max(0,Math.min(1,ops[0].v));q.drawImage(c,0,0);return o}
-  const q=c.getContext('2d',{willReadFrequently:true});let id;try{id=q.getImageData(0,0,w,h)}catch(e){return c}const d=id.data;
+  {const g=typeof glColor==='function'&&glColor(c,M);if(g)return g}const q=c.getContext('2d',{willReadFrequently:true});let id;try{id=q.getImageData(0,0,w,h)}catch(e){return c}const d=id.data;
   for(let i=0;i<d.length;i+=4){const r=d[i]/255,g=d[i+1]/255,b=d[i+2]/255,a=d[i+3]/255;if(!a)continue;
    d[i]=255*(M[0]*r+M[1]*g+M[2]*b+M[3]*a+M[4]);d[i+1]=255*(M[5]*r+M[6]*g+M[7]*b+M[8]*a+M[9]);d[i+2]=255*(M[10]*r+M[11]*g+M[12]*b+M[13]*a+M[14]);d[i+3]=255*(M[15]*r+M[16]*g+M[17]*b+M[18]*a+M[19])}
   q.putImageData(id,0,0);return c}
@@ -11206,6 +11206,103 @@ async function rndPar(){const N=window.dcNative;
  finally{RWP.h=null;$('#rnStop').hidden=true;lock()}}
 if(!RWIN&&window.DC_WIN&&window.dcNative&&window.dcNative.rwStart){const _rr1W=rndRun1;rndRun1=async function(){if(!exporting&&localStorage.getItem('dc-par')!=='off'){const r=await rndPar();if(r!=='fallback')return}return _rr1W.apply(this,arguments)}}
 (()=>{const st=document.createElement('style');st.textContent=`.rwstrip .rwh{display:flex;align-items:center;gap:10px}.rwstrip .rwh span{flex:1}`;document.head.appendChild(st)})();
+
+/* ================= smooth scrubbing, a preview cache, and a full-quality frame check =================
+   · Every frame the preview draws is kept (as a picture) until something in the project changes. Dragging the playhead
+     shows kept frames at once; scenes without video also play from them, so heavy scenes play smoothly the second time.
+   · While you pause, the frames of the scene you are on are prepared quietly in the background.
+   · "Check frame" draws the frame under the playhead exactly as the render will (full size, full quality) and shows it here.
+     It is not saved anywhere. */
+const FCH={map:new Map(),ref:null,w:0,h:0,d:null,max:260,hits:0,made:0,idleAt:0,busy:false};
+function fchValid(){let r=null;try{r=hist[hi]}catch(e){}if(FCH.ref!==r||FCH.w!==FW||FCH.h!==FH||FCH.d!==draftQ){FCH.map.forEach(b=>{try{b.close()}catch(e){}});FCH.map.clear();FCH.ref=r;FCH.w=FW;FCH.h=FH;FCH.d=draftQ}}
+const fchKey=t=>Math.round(choppyT(t)*(P.fps||30));
+const fchScrub=()=>{try{return !!((typeof tdrag!=='undefined'&&tdrag&&tdrag.m==='scrub')||(typeof sscrub!=='undefined'&&sscrub))}catch(e){return false}};
+/* videos in use at t (a frame with video is kept only while the video is really at that moment) */
+function fchVids(t){const out=[];try{for(const e of P.els){if(t<e.start||t>e.end||e.hidden)continue;const a=e.img&&assets[e.img];if(a&&a.type==='video')out.push(a.el)}const sh=P.shots[shotAt(t)];if(sh){const a=sh.bg&&assets[sh.bg];if(a&&a.type==='video')out.push(a.el)}
+ if(P.mv&&P.mv.img){const a=assets[P.mv.img];if(a&&a.type==='video'&&t<total())out.push(a.el)}}catch(e){out.push(null)}return out}
+function fchStorable(t,vids){if(DCLINK&&DCLINK.pending&&DCLINK.pending.size&&vids.length)return false;for(const v of vids){if(!v||v.readyState<2||v.seeking)return false}
+ for(const n in assets){const a=assets[n];if(a&&a.type==='image'&&a.el&&!a.el.complete)return false}return true}
+function fchStore(k){const ref=FCH.ref,w=FW,h=FH,opt=FW>1600?{resizeWidth:1600,resizeHeight:Math.round(1600*FH/FW),resizeQuality:'medium'}:undefined;
+ createImageBitmap(fb,opt).then(b=>{if(FCH.ref!==ref||FCH.w!==w||FCH.h!==h){b.close();return}const o=FCH.map.get(k);if(o)try{o.close()}catch(e){}FCH.map.set(k,b);FCH.made++;while(FCH.map.size>FCH.max){const k0=FCH.map.keys().next().value;try{FCH.map.get(k0).close()}catch(e){}FCH.map.delete(k0)}}).catch(()=>{})}
+const _rfFCH=renderFrame;renderFrame=function(t){if(exporting||FCH.off)return _rfFCH.apply(this,arguments);fchValid();const k=fchKey(t),vids=fchVids(t);
+ const use=fchScrub()||(playing&&!vids.length);const b=use&&FCH.map.get(k);
+ if(b){const g=fb.getContext('2d');g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.globalCompositeOperation='source-over';if(hasFilter)g.filter='none';g.clearRect(0,0,FW,FH);g.drawImage(b,0,0,FW,FH);FCH.hits++;FCH.last='cache';return}
+ const r=_rfFCH.apply(this,arguments);FCH.last='drawn';if(!FCH.map.has(k)&&fchStorable(t,vids))fchStore(k);return r};
+/* letting go of the playhead redraws the real frame (so clicking on the preview picks the right things) */
+document.addEventListener('pointerup',()=>{if(FCH.last==='cache')setTimeout(()=>{dirty=true},0)},true);
+['pointerdown','keydown','wheel'].forEach(ev=>document.addEventListener(ev,()=>{FCH.idleAt=performance.now()},true));
+/* while paused: prepare the frames of this scene that have no video, a few per moment */
+setInterval(()=>{if(exporting||playing||FCH.busy||FCH.off||document.hidden||performance.now()-FCH.idleAt<900)return;try{if(typeof tdrag!=='undefined'&&tdrag)return}catch(e){}fchValid();
+ const n=P.shots.length;if(!n)return;const i=shotAt(playhead),a0=starts().a[i],a1=a0+P.shots[i].dur,fps=P.fps||30,k0=fchKey(a0),k1=Math.min(fchKey(a1-1e-3),k0+FCH.max-20);const todo=[];
+ const kp=fchKey(playhead);for(let d=0;d<=k1-k0&&todo.length<4;d++){for(const k of [kp+d,kp-d]){if(k<k0||k>k1||FCH.map.has(k)||todo.includes(k))continue;const t=Math.min(a1-1e-3,(k+.25)/fps);if(fchVids(t).length)continue;todo.push(k);if(todo.length>=4)break}}
+ if(!todo.length)return;FCH.busy=true;const T0=performance.now();try{for(const k of todo){if(performance.now()-T0>40)break;const t=Math.min(a1-1e-3,Math.max(a0,(k+.25)/fps));if(fchKey(t)!==k)continue;_rfFCH(t);if(fchStorable(t,[]))fchStore(k)}
+  _rfFCH(playhead)}catch(e){console.warn(e)}finally{FCH.busy=false}},120);
+/* ---- Check frame: the frame under the playhead, exactly as the render draws it ---- */
+async function frameCheck(){if(exporting){toast('A render is running.');return}const L=rndSizes(),sel=document.getElementById('rnS'),sz=(sel&&L[+sel.value])||L[1],t=playhead;
+ const keep={ps:prevScale,dq:draftQ,ph:playhead};toast('Drawing the full-quality frame…');let out=null,prev=null;
+ try{prev=document.createElement('canvas');prev.width=fb.width;prev.height=fb.height;prev.getContext('2d').drawImage(fb,0,0);
+  exporting=true;draftQ=false;prevScale=sz.w/(P.size[0]>P.size[1]?960:540);sizeCanvas();try{txCache&&txCache.clear&&txCache.clear()}catch(e){}try{keyCache&&keyCache.clear&&keyCache.clear()}catch(e){}
+  await seekVideos(t);renderFrame(t);out=document.createElement('canvas');out.width=fb.width;out.height=fb.height;out.getContext('2d').drawImage(fb,0,0)}
+ catch(e){console.warn(e);toast('Could not draw the frame: '+(e.message||e))}
+ finally{exporting=false;try{fsEndAll()}catch(e){}draftQ=keep.dq;prevScale=keep.ps;sizeCanvas();try{txCache&&txCache.clear&&txCache.clear()}catch(e){}playhead=keep.ph;dirty=true}
+ if(out)frameShow(out,prev,sz,t)}
+function frameShow(c,prev,sz,t){let m=document.getElementById('frmM');if(m)m.remove();m=document.createElement('div');m.id='frmM';m.className='frmm';m.setAttribute('role','dialog');m.setAttribute('aria-label','Full-quality frame');
+ m.innerHTML=`<div class="frmh"><b>Full-quality frame</b><span>${fmt(t)} · ${c.width}×${c.height} · exactly as the render draws it · not saved</span><span class="sp"></span>
+  <button type="button" class="btn sm" data-a="cmp" title="Hold to see the normal preview for comparison">Hold: preview</button><button type="button" class="btn sm" data-a="zoom">100%</button><button type="button" class="btn sm" data-a="x">Close<kbd>Esc</kbd></button></div><div class="frmv"></div>`;
+ const v=m.querySelector('.frmv');c.className='frmc';v.appendChild(c);if(prev){prev.className='frmc frmp';prev.hidden=true;v.appendChild(prev)}document.body.appendChild(m);let z=false;
+ const close=()=>{m.remove();document.removeEventListener('keydown',kd,true)},kd=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close()}};document.addEventListener('keydown',kd,true);
+ m.querySelector('[data-a=x]').onclick=close;m.querySelector('[data-a=zoom]').onclick=e=>{z=!z;v.classList.toggle('z1',z);e.target.textContent=z?'Fit':'100%'};
+ const cb=m.querySelector('[data-a=cmp]'),sh=on=>{if(!prev)return;prev.hidden=!on;c.hidden=on};cb.addEventListener('pointerdown',()=>sh(true));['pointerup','pointerleave','pointercancel'].forEach(ev=>cb.addEventListener(ev,()=>sh(false)));
+ m.addEventListener('pointerdown',e=>{if(e.target===m||e.target===v)close()})}
+/* the button, on the bar under the preview (never folded away) */
+setTimeout(()=>{const d=document.getElementById('bDraft');if(!d||document.getElementById('bFrameQ'))return;const b=document.createElement('button');b.type='button';b.className='ib';b.id='bFrameQ';b.title='Check frame: draw the frame under the playhead at full render quality and show it here (not saved)';
+ b.innerHTML='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V5.5A2.5 2.5 0 0 1 5.5 3H8M16 3h2.5A2.5 2.5 0 0 1 21 5.5V8M21 16v2.5a2.5 2.5 0 0 1-2.5 2.5H16M8 21H5.5A2.5 2.5 0 0 1 3 18.5V16"/><circle cx="12" cy="12" r="3.5"/></svg><span class="lbl">Check frame</span>';
+ b.onclick=frameCheck;d.before(b)},400);
+(()=>{const lay=tboLayout;tboLayout=function(){const r=lay.apply(this,arguments);try{const pop=document.getElementById('tMoreP'),f=document.getElementById('bFrameQ');if(pop&&f&&pop.contains(f)){const h=TBO.home.get(f);if(h&&h.ph.parentNode){h.ph.parentNode.replaceChild(f,h.ph);TBO.home.delete(f);f.classList.remove('inmore');f.removeAttribute('data-tbg')}}}catch(e){}return r}})();
+(()=>{const st=document.createElement('style');st.textContent=`
+#bFrameQ{border:1px solid var(--line2);height:30px;padding:0 10px;margin-right:4px}#bFrameQ .lbl{display:inline!important;font-size:12px;font-weight:600}
+.frmm{position:fixed;inset:0;z-index:260;background:rgba(6,7,10,.94);display:flex;flex-direction:column}
+.frmh{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--chrome)}.frmh b{font-size:13px}.frmh span{font-size:12px;color:var(--mut)}.frmh .sp{flex:1}
+.frmh kbd{margin-left:6px;font:10.5px Inter,sans-serif;color:var(--dim)}
+.frmv{flex:1;min-height:0;position:relative;overflow:hidden}.frmv .frmc{position:absolute;left:16px;top:16px;width:calc(100% - 32px);height:calc(100% - 32px);object-fit:contain}
+.frmv.z1{overflow:auto}.frmv.z1 .frmc{position:static;width:auto;height:auto;object-fit:none;margin:16px}`;document.head.appendChild(st)})();
+/* ================= the top bar: nothing squeezed or overlapping =================
+   Every control keeps its size; only the project name area shrinks. The file and folder sit under the name. */
+setTimeout(function topFix(){const top=document.querySelector('.top'),pn=document.getElementById('pname');if(!top||!pn)return;let w=document.getElementById('ptw');
+ if(!w){w=document.createElement('div');w.id='ptw';w.className='ptw';pn.before(w);w.appendChild(pn)}const p=document.getElementById('dcpPath');if(p&&p.parentElement!==w)w.appendChild(p);setTimeout(topFix,1500)},300);
+(()=>{const st=document.createElement('style');st.textContent=`
+.top{gap:6px}.top>*{flex:none}.top .ptw{flex:1 1 auto;min-width:120px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;overflow:hidden;padding:0 8px}
+.top .ptw .pname{margin:0;width:100%;max-width:420px;height:24px;padding:1px 8px;font-size:13px;text-overflow:ellipsis}
+.top .ptw .dcppath{height:16px;max-width:100%;padding:0 6px;gap:5px;border-radius:5px;border:0}.top .ptw .dcppath span,.top .ptw .dcppath small{font-size:10.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.top .ptw .dcppath span{color:var(--mut);flex:0 1 auto}.top .ptw .dcppath small{flex:0 1 auto}.top .ptw .dcppath .dot{width:6px;height:6px}.top .ptw .dcppath .i{width:11px;height:11px}
+.top button,.uimode button,.uim button{white-space:nowrap}.top svg{flex:none}
+.uimode{display:flex;flex:none;border:1px solid var(--line2);border-radius:9px;overflow:hidden;padding:2px;gap:2px}.uimode button{height:26px;padding:0 10px;border-radius:7px}
+.uim{flex:none}.uim button{height:28px}
+@media (max-width:1560px){.uimode button{font-size:0;gap:0;padding:0 8px}.uimode button[data-ic]::before{width:15px;height:15px}}
+@media (max-width:1380px){.uim button{font-size:0;gap:0;padding:0 9px}.uim button[data-ic]::before{width:15px;height:15px}#bCam{font-size:0;gap:0;padding:0 9px}}
+@media (max-width:1200px){#bSaveTop,#bRenderTop{font-size:0;gap:0;padding:0 9px}}`;document.head.appendChild(st)})();
+/* ================= graphics-card effects for the iPad/Safari filter path =================
+   Safari has no canvas filters, so blur and colour were done pixel by pixel on the processor. They now run on the graphics card. */
+const GPB_FS=`#version 300 es
+precision highp float;uniform sampler2D T;uniform vec2 sz;uniform vec2 dir;uniform float sg,R;out vec4 o;
+void main(){vec2 p=gl_FragCoord.xy;vec4 s=vec4(0.);float W=0.;for(int i=-24;i<=24;i++){float f=float(i);if(abs(f)>R)continue;float w=exp(-f*f/(2.*sg*sg));s+=w*texture(T,(p+dir*f)/sz);W+=w;}o=s/W;}`;
+const GPC_FS=`#version 300 es
+precision highp float;uniform sampler2D T;uniform vec2 sz;uniform vec4 m0,m1,m2,m3,mb;out vec4 o;
+void main(){vec4 c=texture(T,gl_FragCoord.xy/sz);if(c.a<=0.){o=vec4(0.);return;}vec4 v=vec4(c.rgb/c.a,c.a);vec4 r=clamp(vec4(dot(m0,v)+mb.x,dot(m1,v)+mb.y,dot(m2,v)+mb.z,dot(m3,v)+mb.w),0.,1.);o=vec4(r.rgb*r.a,r.a);}`;
+const GPU2={on:(()=>{try{return localStorage.getItem('dc-glpoly')!=='0'}catch(e){return true}})(),c:[0,1,2,3].map(()=>document.createElement('canvas')),n:0,min:240000};
+/* the first time Safari's filters run, time both ways once and keep the faster for this device */
+function gpCal(){if(GPU2.cal)return;GPU2.cal={};try{if(localStorage.getItem('dc-glpoly'))return}catch(e){}const W=960,H=540,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');g.fillStyle='#38a';g.fillRect(0,0,W,H);g.fillStyle='#fc3';g.fillRect(200,100,400,300);
+ const o=document.createElement('canvas');o.width=W;o.height=H;const q=o.getContext('2d');const run=on=>{GPU2.on=on;const t=performance.now();for(let i=0;i<3;i++){q.filter='blur(12px) saturate(1.4)';q.clearRect(0,0,W,H);q.drawImage(c,0,0);q.filter='none'}q.getImageData(0,0,1,1);return performance.now()-t};
+ try{run(true);run(false);const a=run(true),b=run(false);GPU2.on=a<b*.9;GPU2.cal={gpu:Math.round(a),cpu:Math.round(b),use:GPU2.on?'graphics card':'processor'}}catch(e){GPU2.on=false}}
+function gpS(i,w,h){const c=GPU2.c[i];if(c.width!==w||c.height!==h){c.width=w;c.height=h}return c}
+function glBlur(c,sigma){if(!GPU2.cal)setTimeout(gpCal,0);if(window.__gsz)__gsz.push('b'+c.width+'x'+c.height);if(!GPU2.on||typeof GLF==='undefined'||GLF.failed)return null;const w=c.width,h=c.height;if(sigma<.35||w*h<GPU2.min)return null;
+ const f=Math.max(1,Math.min(16,sigma/2.2)),sw=Math.max(2,Math.round(w/f)),sh=Math.max(2,Math.round(h/f)),s2=sigma*sw/w,R=Math.min(24,Math.ceil(s2*3));
+ const a=gpS(0,sw,sh),aq=fxClear(a);aq.imageSmoothingEnabled=true;aq.drawImage(c,0,0,sw,sh);
+ const b=GLF.run('gpb',GPB_FS,a,sw,sh,{dir:[1,0],sg:s2,R},gpS(1,sw,sh));if(!b)return null;const d=GLF.run('gpb',GPB_FS,b,sw,sh,{dir:[0,1],sg:s2,R},gpS(2,sw,sh));if(!d)return null;
+ const o=gpS(3,w,h),oq=fxClear(o);oq.imageSmoothingEnabled=true;oq.imageSmoothingQuality='high';oq.drawImage(d,0,0,w,h);GPU2.n++;return o}
+function glColor(c,M){if(!GPU2.cal)setTimeout(gpCal,0);if(window.__gsz)__gsz.push('c'+c.width+'x'+c.height);if(!GPU2.on||typeof GLF==='undefined'||GLF.failed)return null;const w=c.width,h=c.height;if(w*h<GPU2.min)return null;
+ const o=GLF.run('gpc',GPC_FS,c,w,h,{m0:M.slice(0,4),m1:M.slice(5,9),m2:M.slice(10,14),m3:M.slice(15,19),mb:[M[4],M[9],M[14],M[19]]},document.createElement('canvas'));
+ if(!o)return null;const q=c.getContext('2d');q.save();q.setTransform(1,0,0,1,0,0);q.globalCompositeOperation='copy';q.globalAlpha=1;q.drawImage(o,0,0);q.restore();GPU2.n++;return c}
 
 
 /* ---------- shell: menus, panes, project name ---------- */
