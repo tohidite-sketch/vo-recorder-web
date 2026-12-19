@@ -2996,7 +2996,7 @@ function drawShot(c,i,u,x,t){
   [...Ls].sort((p,q)=>q.z-p.z).forEach(L=>{const den=1+L.z-d;if(den<=.04)return;const sl=(1+L.z)/den,st=evalEl(L,clamp(t,L.start,L.end));if(st.op<=0)return;
    g.save();g.globalAlpha=clamp(st.op,0,1)*layerAlpha(L)*clamp((den-.04)/.22,0,1);const kk=1/(S*den);g.translate(w/2+x.ox*kk-(cam.cx-.5)*w/den,h/2+x.oy*kk-(cam.cy-.5)*h/den);g.scale(sl,sl);
    let lb=bl+sh.dof*Math.abs(L.z)*3+(st.blur||0)+dofB(cam,L.z);if(draftQ)lb=Math.min(lb,14);const lf=[],bri=Math.abs((st.bri==null?1:st.bri)-1)>.005?`brightness(${(+st.bri).toFixed(3)})`:'';
-   const LIT=sceneLit(sh);if(hasFilter&&lb*K>(exporting?8:1.2)){const f0=q=>lowBlur(q,lb*K,q2=>drawLayerEl(q2,L,st,u),bri);if(LIT)litDraw(g,sh,u,L.z,f0);else f0(g);g.restore();return}
+   const LIT=sceneLit(sh);if(hasFilter&&lb*K>(exporting?8:1.2)){const f0=q=>blurLayerCached(q,L,st,u,lb*K,bri)||lowBlur(q,lb*K,q2=>drawLayerEl(q2,L,st,u),bri);if(LIT)litDraw(g,sh,u,L.z,f0);else f0(g);g.restore();return}
    if(lb>.3)lf.push(`blur(${(lb*K).toFixed(1)}px)`);if(bri)lf.push(bri);const f1=q=>{if(hasFilter&&lf.length)q.filter=lf.join(' ');drawLayerEl(q,L,st,u);if(hasFilter)q.filter='none'};if(LIT)litDraw(g,sh,u,L.z,f1);else f1(g);g.restore()})}
  const dB=1-1/S;g.save();if(dB<.97){g.translate(w/2+x.ox,h/2+x.oy);g.scale(S,S);g.translate(-cam.cx*w,-cam.cy*h)}
  if(dB>=.97){}else if(!Ls.length&&sh.aroll)drawAroll(g,sh);else if(!Ls.length){const b2=bl+dofB(cam,0),dbg=q=>{if(hasFilter&&b2*K>(exporting?8:1.2)){lowBlur(q,b2*K,q2=>drawBg(q2,sh,u));return}if(hasFilter&&b2>.3){const cw=q.canvas.width,ch=q.canvas.height,m=q.getTransform(),Tc=fxTmp(33,cw,ch),tq=Tc.getContext('2d');tq.clearRect(0,0,cw,ch);tq.setTransform(m);drawBg(tq,sh,u);tq.setTransform(1,0,0,1,0,0);q.save();q.setTransform(1,0,0,1,0,0);q.filter=`blur(${(b2*K).toFixed(1)}px)`;q.drawImage(Tc,0,0);q.restore();if(hasFilter)q.filter='none';return}drawBg(q,sh,u)};if(sceneLit(sh))litDraw(g,sh,u,0,dbg);else dbg(g)}
@@ -4749,7 +4749,7 @@ Object.assign(TGLY,{matchcut:'<rect x="2" y="5" width="11" height="10" rx="1.5"/
 /* ---------- project tab ---------- */
 function inspProj(){const dk=desk&&desk.fs;
  let h=`<div class="ihd"><div class="ihd1"><span class="tbadge" style="--c:var(--acc)">P</span><input class="iname" id="pName" value="${esc(P.name)}" aria-label="Project name"></div><div class="ihd2"><span>${P.shots.length} scenes · ${fmt(total())} · ${P.size[0]}×${P.size[1]} · ${P.fps} fps</span></div></div>`;
- if(dk)h+=ps('pdisk','Saved projects',`<div id="diskList"></div><div class="acts" style="margin-top:8px"><button type="button" class="btn sm pri" id="dSave">Save (Ctrl+S)</button><button type="button" class="btn sm" id="dRef">Refresh</button></div><p class="hint">In Documents\\Depth Cut, with your images in a folder next to each project.</p>`);
+ if(dk)h+=ps('pdisk','Saved projects',`<div id="diskList"></div><div class="acts" style="margin-top:8px"><button type="button" class="btn sm pri" id="dSave">Save (Ctrl+S)</button><button type="button" class="btn sm" id="dRef">Refresh</button></div><p class="hint">Projects are saved in Documents\\Depth Cut Projects, one folder each, with a media folder holding copies of everything you import.</p>`);
  h+=ps('pclaude','Claude & After Effects',`<div class="tool"><button type="button" class="btn sm blk pri" id="pPlan">Import a plan from Claude…</button><p class="hint">Paste the JSON I write; you see what changes before applying.</p></div>
   <div class="tool"><button type="button" class="btn sm blk" id="pExp">Export JSON for Claude</button><p class="hint">Send it with your comments when you want me to work on the project.</p></div>
   <div class="tool"><button type="button" class="btn sm blk" id="pAE">Export for After Effects…</button><p class="hint">Builds the comps, camera and keyframes in AE; link the Master comp into Premiere.</p></div>`);
@@ -5958,8 +5958,7 @@ let RTM={v:0,d:0,e:0};
 async function rndRun(){try{await rndRun1()}catch(e){console.error(e);exporting=false;toast('The render could not start: '+(e&&e.message||e));const g=document.getElementById('rnGo');if(g){g.hidden=false;g.disabled=false}}}
 async function rndRun1(){if(exporting)return;const sz=rndSizes()[+$('#rnS').value]||rndSizes()[1],fps=+$('#rnF').value||30,q=$('#rnQ').value,range=$('#rnR').value,withA=!!($('#rnA')&&$('#rnA').checked&&anySnd());
  const{a}=starts(),i=camScreen(),t0=range==='scene'?a[i]:0,t1=range==='scene'?a[i]+P.shots[i].dur:total(),N=Math.max(1,Math.round((t1-t0)*fps)),px=sz.w*sz.h,br=Math.round(px*fps*({good:.09,high:.15,max:.25}[q]||.15));
- const codecs=sz.h>=2000||sz.w>=2000?['avc1.640033','avc1.4d0033','avc1.640034']:['avc1.640028','avc1.4d0028','avc1.42e028','avc1.640033'];let vcfg=null;
- for(const c of codecs){const cfg={codec:c,width:sz.w,height:sz.h,bitrate:br,framerate:fps,avc:{format:'avc'}};try{const s=await VideoEncoder.isConfigSupported(cfg);if(s&&s.supported){vcfg=cfg;break}}catch(e){}}
+ let vcfg=await vcfgPick(sz,fps,br);
  if(!vcfg){toast('This computer can’t encode H.264 at that size. Try a smaller size.');return}
  let acfg=null,AB=null;if(withA&&(AB=await mvMixAudio())){const ch=Math.min(2,AB.numberOfChannels);const pk=await pickAudioEnc(AB.sampleRate,ch);if(pk.cfg){acfg=pk.cfg;acfg.mux=pk.mux;if(acfg.sampleRate!==AB.sampleRate)AB=await resampleBuf(AB,acfg.sampleRate)}else{const RS=await recSound(AB,t0,t1);if(RS.chunks)acfg={mux:RS.mux,numberOfChannels:RS.ch,sampleRate:RS.sr,rec:RS};else toast('The video will be silent: '+pk.why+' · '+RS.why+'. File ▸ Sound check… shows more.')}}
  const SINK=mkRenderSink(),M=new Mp4Muxer.Muxer({target:new Mp4Muxer.StreamTarget({onData:(d,p)=>SINK.onData(d,p),chunked:true,chunkSize:1<<20}),video:{codec:'avc',width:sz.w,height:sz.h,frameRate:fps%1?Math.round(fps*1000):fps},audio:acfg?{codec:acfg.mux||'aac',numberOfChannels:acfg.numberOfChannels,sampleRate:acfg.sampleRate}:undefined,fastStart:false,firstTimestampBehavior:'offset'});
@@ -10808,6 +10807,405 @@ window.dcBack=function(){const cards=[...document.querySelectorAll('#dcaCard,#sh
  window.addEventListener('pointerup',back,true);window.addEventListener('pointercancel',back,true);
  /* the side button also opens the browser's menu on some tablets: not while drawing */
  window.addEventListener('contextmenu',e=>{if(DRW.on&&(e.pointerType==='pen'||DRW._sideTool!=null))e.preventDefault()},true)})();
+
+/* ================= smoother editing =================
+   1. Blurred depth layers are kept: a layer is blurred once and reused while the camera moves; it is blurred again only
+      when its picture, brightness, blur amount or size on screen really changes.
+   2. Very big photos are drawn from a screen-sized copy when they are shown small (identical result, far less work).
+   3. Help ▸ Smoothness check records every pause over 50 ms and what the app was doing then. */
+const BLC=new Map();
+function blurLayerCached(g,L,st,u,bl,extra){try{
+ const a=L.img&&assets[L.img];if(!a||a.type!=='image'||!a.el||!a.el.complete||!a.el.naturalWidth)return false;
+ const src=keySrc(L,a)||a.el;if(src!==a.el)return false;             /* keyed or erased layers: drawn the usual way */
+ const w=W(),h=H(),cx=(st.x-.5)*w+L.vx*u,cy=(st.y-.5)*h+L.vy*u,iw=a.el.naturalWidth,ih=a.el.naturalHeight,sc=Math.max(w/iw,h/ih)*L.size*st.sc;
+ const m=g.getTransform(),ms=Math.sqrt(Math.abs(m.a*m.d-m.b*m.c)),S=sc*ms;if(!(S>0)||!(bl>0))return false;
+ const r=clamp(bl/(exporting?4:2),1.5,exporting?8:12),rw=Math.ceil(iw*S/r),rh=Math.ceil(ih*S/r),br=bl/r,pad=Math.ceil(br*2.4)+2;
+ if(rw+2*pad>3200||rh+2*pad>3200||rw<2||rh<2)return false;
+ const tol=exporting?.012:.06,ex=extra||'';let e=BLC.get(L.id);
+ if(!e||e.src!==src||e.ex!==ex||Math.abs(Math.log(e.S/S))>tol||Math.abs(Math.log(e.bl/bl))>tol*1.4){
+  const c=e&&e.c||document.createElement('canvas'),t=e&&e.t||document.createElement('canvas');c.width=t.width=rw+2*pad;c.height=t.height=rh+2*pad;
+  const tq=t.getContext('2d');tq.setTransform(1,0,0,1,0,0);tq.clearRect(0,0,t.width,t.height);tq.filter=ex||'none';tq.imageSmoothingQuality='high';tq.drawImage(src,pad,pad,rw,rh);tq.filter='none';
+  const q=c.getContext('2d');q.setTransform(1,0,0,1,0,0);q.clearRect(0,0,c.width,c.height);q.filter=`blur(${br.toFixed(2)}px)`;q.drawImage(t,0,0);q.filter='none';
+  e={c,t,src,ex,S,bl,rw,rh,pad};BLC.delete(L.id);BLC.set(L.id,e);while(BLC.size>40)BLC.delete(BLC.keys().next().value);BLC.made=(BLC.made||0)+1}
+ g.save();g.translate(cx,cy);if(st.rot)g.rotate(st.rot*Math.PI/180);g.imageSmoothingQuality='high';const fx=iw*sc/e.rw;
+ g.drawImage(e.c,-iw*sc/2-e.pad*fx,-ih*sc/2-e.pad*fx,(e.rw+2*e.pad)*fx,(e.rh+2*e.pad)*fx);g.restore();BLC.used=(BLC.used||0)+1;return true}catch(err){return false}}
+/* big photos: a screen-sized copy is made once (in a spare moment) and used whenever the photo is drawn small enough */
+(()=>{const CP=window.CanvasRenderingContext2D&&CanvasRenderingContext2D.prototype;if(!CP)return;const di=CP.drawImage,BIG=new WeakMap(),MAXS=2560;
+ const small=img=>{const e=BIG.get(img);if(e)return e.c;BIG.set(img,{c:null});const mk=()=>{try{const iw=img.naturalWidth,ih=img.naturalHeight;if(!iw)return BIG.delete(img);const k=MAXS/Math.max(iw,ih),c=document.createElement('canvas');c.width=Math.max(1,Math.round(iw*k));c.height=Math.max(1,Math.round(ih*k));
+   const q=c.getContext('2d');q.imageSmoothingQuality='high';di.call(q,img,0,0,c.width,c.height);BIG.set(img,{c})}catch(e){}};(window.requestIdleCallback||setTimeout)(mk,{timeout:400});return null};
+ CP.drawImage=function(img){const a=arguments;if(a.length>=5&&img instanceof HTMLImageElement){const iw=img.naturalWidth,ih=img.naturalHeight;if(iw*ih>4.2e6&&Math.max(iw,ih)>MAXS*1.1){
+   const m=this.getTransform(),ms=Math.sqrt(Math.abs(m.a*m.d-m.b*m.c));let sx=0,sy=0,sw=iw,sh=ih,dx,dy,dw,dh;if(a.length>=9){sx=a[1];sy=a[2];sw=a[3];sh=a[4];dx=a[5];dy=a[6];dw=a[7];dh=a[8]}else{dx=a[1];dy=a[2];dw=a[3];dh=a[4]}
+   const need=Math.max(Math.abs(dw*ms)/sw*iw,Math.abs(dh*ms)/sh*ih);if(need<=MAXS*.92){const c=small(img);if(c){const k=c.width/iw;return di.call(this,c,sx*k,sy*k,sw*k,sh*k,dx,dy,dw,dh)}}}}
+  return di.apply(this,arguments)}})();
+/* ---- Smoothness check ---- */
+const SMO={on:true,ops:{},log:[],last:performance.now(),frames:0,since:Date.now()};
+function smoWrap(name,label){const f=window[name];if(typeof f!=='function'||f.__smo)return;const w=function(){const t=performance.now();try{return f.apply(this,arguments)}finally{const d=performance.now()-t;SMO.ops[label]=(SMO.ops[label]||0)+d}};w.__smo=1;try{window[name]=w}catch(e){}}
+function smoTick(){const n=performance.now(),gap=n-SMO.last;SMO.last=n;SMO.frames++;
+ if(gap>50&&!document.hidden){const ops=Object.entries(SMO.ops).filter(([k,v])=>v>4).sort((x,y)=>y[1]-x[1]);const cause=ops.length?ops[0][0]:'The browser itself (memory clean-up, loading a picture or video)';
+  SMO.log.push({t:Date.now(),gap:Math.round(gap),cause,ops:ops.map(([k,v])=>k+' '+Math.round(v)+' ms').join(', '),what:playing?'playing':exporting?'rendering':(window.__dragging?'dragging':'editing'),scene:(P.shots[view]||{}).label||''});if(SMO.log.length>300)SMO.log.shift()}
+ SMO.ops={};requestAnimationFrame(smoTick)}
+requestAnimationFrame(smoTick);
+setTimeout(()=>{[['render','Drawing the preview'],['buildTL','Rebuilding the timeline'],['buildInsp','Updating the side panel'],['buildBin','Updating the media list'],['refresh','Updating the panels'],['commit','Saving the change for undo'],['undo','Undo'],['redo','Redo'],['fitZoom','Fitting the timeline'],['drawWave','Drawing the voiceover wave']].forEach(([n,l])=>smoWrap(n,l))},0);
+['pointerdown','pointerup'].forEach(t=>document.addEventListener(t,e=>{window.__dragging=t==='pointerdown'},true));
+function smoDialog(){let m=document.getElementById('smoM');if(m)m.remove();m=document.createElement('div');m.id='smoM';m.className='prjm';m.setAttribute('role','dialog');m.setAttribute('aria-label','Smoothness check');
+ const L=SMO.log,mins=Math.max(1,(Date.now()-SMO.since)/60000),by={};L.forEach(x=>{(by[x.cause]=by[x.cause]||[]).push(x.gap)});
+ const rows=Object.entries(by).sort((a,b)=>b[1].length-a[1].length).map(([c,g])=>`<tr><td>${esc(c)}</td><td style="text-align:right">${g.length}</td><td style="text-align:right">${Math.max(...g)} ms</td></tr>`).join('');
+ const rep=`Depth Cut smoothness check · ${new Date().toLocaleString()}\n${L.length} pauses over 50 ms in ${mins.toFixed(0)} min · blur reused ${BLC.used||0}×, made ${BLC.made||0}×\n`+L.slice(-80).map(x=>`${new Date(x.t).toLocaleTimeString()} ${x.gap} ms while ${x.what}${x.scene?' ('+x.scene+')':''}: ${x.cause}${x.ops?' ['+x.ops+']':''}`).join('\n');
+ m.innerHTML=`<div class="prjbox" style="width:min(620px,100%)"><div class="prjh"><b>Smoothness check</b><span class="hint">Pauses over 50 ms since the app opened (${mins.toFixed(0)} min)</span><button class="btn" data-a="copy">Copy report</button><button class="btn" data-a="clr">Start again</button><button class="btn" data-a="x" aria-label="Close">✕</button></div>
+  <div style="padding:14px 16px;font-size:13px;line-height:1.5">${L.length?`<p style="margin:0 0 10px">${L.length} pause${L.length>1?'s':''} found. The most common causes:</p><table style="width:100%;border-collapse:collapse"><thead><tr style="color:var(--mut);text-align:left"><th>Cause</th><th style="text-align:right">Times</th><th style="text-align:right">Longest</th></tr></thead><tbody>${rows}</tbody></table><p class="hint" style="margin-top:10px">If something feels jerky, keep working normally for a minute, then press Copy report and paste it to Claude.</p>`:'<p style="margin:0">No pauses over 50 ms so far: editing has been smooth.</p>'}</div></div>`;
+ document.body.appendChild(m);m.addEventListener('click',async e=>{if(e.target===m){m.remove();return}const b=e.target.closest('button');if(!b)return;if(b.dataset.a==='x')m.remove();if(b.dataset.a==='clr'){SMO.log=[];SMO.since=Date.now();m.remove();toast('Smoothness check started again.')}
+  if(b.dataset.a==='copy'){try{await navigator.clipboard.writeText(rep);b.textContent='Copied'}catch(_){toast('Could not copy.')}}})}
+setTimeout(()=>{const v=document.getElementById('mView');if(!v||document.getElementById('bSmo'))return;const b=document.createElement('button');b.className='mi';b.id='bSmo';b.textContent='Smoothness check…';b.onclick=()=>{try{closeMenus()}catch(_){}smoDialog()};v.appendChild(b)},0);
+
+/* ================= Windows: clear saving, one folder per project =================
+   Documents\Depth Cut Projects\<name>\<name>.depthcut   the project (only the edit)
+                                     <name> v2.depthcut   versions
+                                     <name> media\        plain copies of everything imported (never zipped)
+                                     <name> media\Drawings\  every drawing layer as a PNG
+   The top bar always shows the file and its folder (click to show it in File Explorer); a dot means unsaved changes. */
+const DCP=(()=>{const N=window.dcNative;if(!window.DC_WIN||!N||typeof DCLINK==='undefined'||!DCLINK||!N.copyMedia)return null;
+ const X={root:'',savedSig:null,autoAt:0,drawSig:new Map()};N.projectsRoot().then(r=>X.root=r).catch(()=>{});
+ X.win=p=>String(p||'').replace(/\//g,'\\');X.dirOf=f=>X.win(f).replace(/\\[^\\]+$/,'');X.nameOf=f=>X.win(f).split('\\').pop();
+ X.stemOf=f=>X.nameOf(f).replace(/\.depthcut\.json$/i,'').replace(/\.depthcut$/i,'').replace(/\.json$/i,'');X.baseStem=f=>X.stemOf(f).replace(/ v\d+$/,'').replace(/ \(autosave\)$/,'');
+ X.mediaDir=f=>{const d=X.dirOf(f);return (/\\Autosave$/i.test(d)?d.replace(/\\Autosave$/i,''):d)+'\\'+X.baseStem(f)+' media'};
+ X.short=p=>{p=X.win(p);const h=X.root?X.root.replace(/\\Documents\\Depth Cut Projects$/i,''):'';if(h&&p.toLowerCase().startsWith(h.toLowerCase()))p='~'+p.slice(h.length);return p.length>52?'…'+p.slice(-50):p};
+ X.sig=()=>{try{return hist[hi]||''}catch(e){return''}};
+ X.dirty=()=>X.savedSig!==X.sig();
+ /* everything the project uses ends up in its media folder; links are stored relative to the project file */
+ X.collect=async(f,quiet)=>{const out={},want=usedFiles(),dir=X.dirOf(f),md=X.mediaDir(f),low=s=>s.toLowerCase();if(P.vo)want.push('vo:'+P.vo);
+  const rel=p=>{const q=X.win(p),d=X.dirOf(f)+'\\';return low(q).startsWith(low(d))?q.slice(d.length):q};const jobs=[];let made=0,copied=0;
+  for(const k of want){const isVO=k.startsWith('vo:'),n=isVO?k.slice(3):k,a=assets[n],dst=`${md}\\${fileSafe(n)}`;
+   if(a&&a.path){const src=X.win(a.path);if(low(src).startsWith(low(md)+'\\')){out[k]=rel(src);continue}if(quiet){out[k]=src;continue}jobs.push({k,n,a,src,dst});continue}
+   const b=isVO?(audio&&audio.blob)||(a&&a.blob):await blobOf(n);if(!b)continue;let same=false;try{same=(await N.fs('stat',dst)).size===b.size}catch(e){}
+   if(!same){await N.fs('mkdir',md);await N.fs('writeFile',dst,new Uint8Array(await b.arrayBuffer()));made++}
+   out[k]=rel(dst);if(a){a.path=dst;DCLINK.forget(n)}}
+  const fail=[];for(let i=0;i<jobs.length;i++){const J=jobs[i];X.prog(`Copying media into the project folder · ${i+1} of ${jobs.length} · ${J.n}`,i/jobs.length);
+   try{const r=await N.copyMedia(J.src,J.dst);if(r&&r.copied)copied++;out[J.k]=rel(J.dst);J.a.path=J.dst;try{IDB.put('p:'+J.n,{path:J.dst,t:Date.now()})}catch(e){}}catch(e){out[J.k]=J.src;fail.push(J.n)}}
+  X.prog(null);return{links:out,made,copied,fail}};
+ /* every drawing layer, as a PNG picture, rewritten only when it changed */
+ X.drawings=async f=>{const els=P.els.filter(e=>e.type==='shape'&&e.shape==='draw'&&e.dr&&e.dr.st&&e.dr.st.length);if(!els.length)return 0;const dd=X.mediaDir(f)+'\\Drawings',used={};let n=0;
+  for(const el of els){const D=el.dr,bb=drBounds(D);if(!bb)continue;let nm=fileSafe(el.name||'Drawing');used[nm]=(used[nm]||0)+1;if(used[nm]>1)nm+=' '+used[nm];
+   const p=`${dd}\\${nm}.png`,sig=[D.st.length,DREV.get(D)||0,D.wm||1,el.size].join('|');if(X.drawSig.get(p)===sig)continue;
+   const bw=bb.x1-bb.x0,bh=bb.y1-bb.y0,res=Math.min(4096/Math.max(bw,bh,1),Math.max(1,(el.size||D.w)/D.w)),pad=8,c=document.createElement('canvas');c.width=Math.ceil(bw*res)+2*pad;c.height=Math.ceil(bh*res)+2*pad;
+   const q=c.getContext('2d');q.setTransform(res,0,0,res,pad-bb.x0*res,pad-bb.y0*res);drPaint(q,D,null,res,+(D.wm||1));const b=await new Promise(r=>c.toBlob(r,'image/png'));
+   if(b){await N.fs('mkdir',dd);await N.fs('writeFile',p,new Uint8Array(await b.arrayBuffer()));X.drawSig.set(p,sig);n++}}return n};
+ /* small progress strip while media is copied (the app stays usable) */
+ X.prog=(t,f)=>{let p=document.getElementById('dcpProg');if(t==null){if(p)p.remove();return}if(!p){p=document.createElement('div');p.id='dcpProg';p.className='dcpprog';p.innerHTML='<span></span><b><i></i></b>';document.body.appendChild(p)}p.firstChild.textContent=t;p.querySelector('i').style.width=Math.round((f||0)*100)+'%'};
+ /* the card after a save */
+ X.card=(f,m,kind)=>{let c=document.getElementById('dcpCard');if(c)c.remove();c=document.createElement('div');c.id='dcpCard';c.className='dcpcard';c.setAttribute('role','status');
+  const bits=[];if(m&&m.copied)bits.push(`${m.copied} file${m.copied>1?'s':''} copied into “${X.baseStem(f)} media”`);if(m&&m.made)bits.push(`${m.made} made in Depth Cut`);if(m&&m.drawn)bits.push(`${m.drawn} drawing${m.drawn>1?'s':''} saved as PNG`);
+  c.innerHTML=`<div class="dch"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><b>${esc(kind||'Saved')} ${esc(X.nameOf(f))}</b><button type="button" class="ib" data-a="x" aria-label="Close">✕</button></div><div class="dcp">${esc(X.dirOf(f))}</div>${bits.length?`<div class="dcm">${esc(bits.join(' · '))}</div>`:''}${m&&m.fail&&m.fail.length?`<div class="dcm warn">Could not copy: ${esc(m.fail.join(', '))} (still linked from where it is)</div>`:''}<div class="acts"><button type="button" class="btn sm pri" data-a="open">Open folder</button><button type="button" class="btn sm" data-a="ver">Versions…</button></div>`;
+  document.body.appendChild(c);c.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.a==='open')N.reveal(f);if(b.dataset.a==='ver')X.versions();c.remove()});clearTimeout(X.cardT);X.cardT=setTimeout(()=>{if(c.isConnected)c.remove()},9000)};
+ /* the file and folder in the top bar */
+ X.bar=()=>{const pn=document.getElementById('pname');if(!pn)return;let b=document.getElementById('dcpPath');if(!b){b=document.createElement('button');b.type='button';b.id='dcpPath';b.className='dcppath';pn.after(b);b.onclick=()=>{if(lastDiskFile)N.reveal(lastDiskFile);else saveDisk()}}
+  const d=X.dirty(),k=[lastDiskFile||'',d,X.autoAt?Math.floor((Date.now()-X.autoAt)/60000):-1].join('|');if(b.dataset.k===k)return;b.dataset.k=k;
+  if(!lastDiskFile){b.innerHTML=`<i class="dot"></i><span>Not saved yet</span><small>Click to save</small>`;b.title='This project has not been saved to a file yet. Click (or Ctrl+S) to choose a name and place.';return}
+  const ago=X.autoAt&&d?` · autosaved ${Math.max(0,Math.floor((Date.now()-X.autoAt)/60000))||'<1'} min ago`:'';
+  b.innerHTML=`${d?'<i class="dot" title="Unsaved changes"></i>':'<svg class="i" aria-hidden="true"><use href="#i-check"/></svg>'}<span>${esc(X.nameOf(lastDiskFile))}</span><small>${esc(X.short(X.dirOf(lastDiskFile)))}${ago}</small>`;
+  b.title=`${lastDiskFile}\n${d?'Unsaved changes (Ctrl+S to save)':'All changes saved'}\nClick to show it in File Explorer`};
+ /* recent projects */
+ X.recentL=()=>{try{return JSON.parse(localStorage.getItem('dc-recent')||'[]')}catch(e){return[]}};
+ X.recent=f=>{const l=X.recentL().filter(x=>X.win(x.f).toLowerCase()!==X.win(f).toLowerCase());l.unshift({f:X.win(f),name:P.name,t:Date.now()});localStorage.setItem('dc-recent',JSON.stringify(l.slice(0,15)));localStorage.setItem('dc-cur-file',JSON.stringify({f:X.win(f),name:P.name}))};
+ X.list=(title,items,empty)=>{let m=document.getElementById('dcpL');if(m)m.remove();m=document.createElement('div');m.id='dcpL';m.className='prjm';m.setAttribute('role','dialog');m.setAttribute('aria-label',title);
+  m.innerHTML=`<div class="prjbox" style="width:min(640px,100%)"><div class="prjh"><b>${esc(title)}</b><span class="hint"></span><button class="btn" data-a="x" aria-label="Close">✕</button></div><div class="prjl">${items.length?items.map((x,i)=>`<div class="prjr"><div class="prjn"><b>${esc(x.title)}</b><small>${esc(x.sub)}</small></div><div class="prja"><button class="btn sm pri" data-o="${i}">Open</button><button class="btn sm" data-r="${i}">Show in folder</button></div></div>`).join(''):`<p class="hint" style="padding:16px">${esc(empty)}</p>`}</div></div>`;
+  document.body.appendChild(m);m.addEventListener('click',async e=>{if(e.target===m){m.remove();return}const b=e.target.closest('button');if(!b)return;if(b.dataset.a==='x'){m.remove();return}
+   if(b.dataset.o!=null){const x=items[+b.dataset.o];m.remove();if(X.dirty()&&!confirm('This project has unsaved changes. Open the other one anyway?'))return;try{await openDisk(x.f)}catch(err){toast('Could not open it: '+(err.message||err))}}
+   if(b.dataset.r!=null)N.reveal(items[+b.dataset.r].f)})};
+ const when=t=>{const d=new Date(t),s=(Date.now()-t)/1000;return s<90?'just now':s<3600?Math.round(s/60)+' min ago':s<86400?Math.round(s/3600)+' h ago':d.toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'})+', '+d.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'})};
+ X.recentDlg=async()=>{const l=X.recentL(),items=[];for(const x of l){if(await DCLINK.exists(x.f))items.push({f:x.f,title:X.stemOf(x.f),sub:`${X.dirOf(x.f)} · ${when(x.t)}`})}X.list('Recent projects',items,'Projects you save or open show up here.')};
+ X.versions=async()=>{if(!lastDiskFile){toast('Save the project first.');return}const dir=X.dirOf(lastDiskFile),base=X.baseStem(lastDiskFile),items=[];
+  const scan=async d=>{let ents=[];try{ents=await N.fs('readdir',d)}catch(e){}for(const e of ents){if(!e.isFile||!/\.depthcut(\.json)?$/i.test(e.name))continue;const f=d+'\\'+e.name;if(X.baseStem(f).toLowerCase()!==base.toLowerCase())continue;let st=null;try{st=await N.fs('stat',f)}catch(_){}items.push({f,title:X.stemOf(f)+(/\\Autosave$/i.test(d)?' (autosave)':''),sub:`${st?when(st.mtimeMs):''}${st?' · '+Math.max(1,Math.round(st.size/1024))+' KB':''}`,t:st?st.mtimeMs:0})}};
+  await scan(dir);await scan(dir+'\\Autosave');items.sort((a,b)=>b.t-a.t);X.list(`Versions of ${base}`,items,'No versions yet: File ▸ Save a version makes one.')};
+ return X})();
+if(DCP){
+ saveDisk=async function(opts){opts=opts||{};if(DCLINK.busy)return;let f=opts.file||(!opts.fresh&&lastDiskFile)||null;
+  if(!f){try{f=await window.dcNative.saveProjectAs(P.name)}catch(err){toast(String(err.message||err));return}if(!f)return}
+  DCLINK.busy=true;try{const sig=DCP.sig(),m=await DCP.collect(f);m.drawn=await DCP.drawings(f).catch(()=>0);
+   const j=JSON.parse(exportJSON());delete j.files;j.media={v:3,links:m.links};await window.dcNative.fs('writeFile',f,JSON.stringify(j));
+   lastDiskFile=DCP.win(f);DCP.savedSig=sig;DCP.recent(f);DCP.card(f,m);DCP.bar()}
+  catch(err){String(err.message||err).startsWith('EPERM')?fileAccessHelp('Saving'):toast('Could not save: '+(err.message||err))}finally{DCLINK.busy=false}};
+ window.saveVersion=async function(){if(!lastDiskFile){await saveDisk();if(!lastDiskFile)return}const dir=DCP.dirOf(lastDiskFile),base=DCP.baseStem(lastDiskFile);let n=2;
+  try{const re=new RegExp('^'+base.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+' v(\\d+)\\.depthcut(\\.json)?$','i');(await window.dcNative.fs('readdir',dir)).forEach(e=>{const q=re.exec(e.name);if(q)n=Math.max(n,+q[1]+1)})}catch(e){}
+  await saveDisk({file:`${dir}\\${base} v${n}.depthcut`})};
+ window.saveAsDisk=async function(){let f;try{f=await window.dcNative.saveProjectAs(P.name)}catch(err){toast(String(err.message||err));return}if(f)await saveDisk({file:f})};
+ /* opening: remember it, and show where it is */
+ const _openDiskP=openDisk;openDisk=async function(path){const r=await _openDiskP.apply(this,arguments);lastDiskFile=DCP.win(path);DCP.savedSig=DCP.sig();DCP.recent(path);DCP.bar();return r};
+ /* a new or different project is not saved over the last file */
+ const _loadPdcp=loadP;loadP=function(d,keep){const r=_loadPdcp.apply(this,arguments);if(!keep){lastDiskFile=null;DCP.savedSig=null}return r};
+ document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#bNew'))try{localStorage.removeItem('dc-cur-file')}catch(_){}},true);
+ /* after a restart the project still knows its file */
+ setTimeout(()=>{try{const c=JSON.parse(localStorage.getItem('dc-cur-file')||'null');if(c&&c.f&&c.name===P.name&&!lastDiskFile){lastDiskFile=c.f;DCP.savedSig=null}}catch(e){}DCP.bar()},1200);
+ /* autosave every 2 minutes into the project's Autosave folder (or Depth Cut Projects\Unsaved) */
+ setInterval(async()=>{if(DCLINK.busy||document.hidden||exporting||!DCP.dirty()||!P.els.length)return;const sig=DCP.sig();if(sig===DCP.autoSig)return;
+  try{const f=lastDiskFile?`${DCP.dirOf(lastDiskFile)}\\Autosave\\${DCP.baseStem(lastDiskFile)} (autosave).depthcut`:`${DCP.root}\\Unsaved\\${safeName(P.name)} (autosave).depthcut`;
+   const m=await DCP.collect(f,true);const j=JSON.parse(exportJSON());delete j.files;j.media={v:3,links:m.links};await window.dcNative.fs('writeFile',f,JSON.stringify(j));DCP.autoSig=sig;DCP.autoAt=Date.now()}catch(e){console.warn('autosave',e)}},120000);
+ setInterval(()=>DCP.bar(),1000);
+ /* double-clicked .depthcut files */
+ const openArg=async f=>{if(!f)return;if(DCP.dirty()&&P.els.length&&!confirm('This project has unsaved changes. Open '+DCP.nameOf(f)+' anyway?'))return;try{await openDisk(f)}catch(err){toast('Could not open it: '+(err.message||err))}};
+ window.dcNative.onOpenFile(openArg);setTimeout(()=>window.dcNative.pendingOpen().then(openArg).catch(()=>{}),1500);
+ /* File menu */
+ setTimeout(()=>{const mk=(id,txt,kbd,fn)=>{const b=document.createElement('button');b.className='mi';b.id=id;b.innerHTML=txt+(kbd?`<kbd>${kbd}</kbd>`:'');b.onclick=()=>{try{closeMenus()}catch(_){}fn()};return b};
+  const sa=document.getElementById('bSaveAs')||document.getElementById('bSaveDisk');if(!sa)return;const vs=mk('bVersions','Versions of this project…','',()=>DCP.versions()),sf=mk('bShowFolder','Show project folder','',()=>lastDiskFile?window.dcNative.reveal(lastDiskFile):toast('Save the project first.'));sa.after(vs);vs.after(sf);
+  const op=document.getElementById('bOpenFile');if(op){op.firstChild.textContent='Open project…';const rc=mk('bRecent','Recent projects…','',()=>DCP.recentDlg());op.after(rc)}
+  const nw=document.getElementById('bNew'),opf=document.getElementById('bOpenFile'),rec=document.getElementById('bRecent');if(nw&&opf){nw.after(opf);if(rec)opf.after(rec)}
+  const sd=document.getElementById('bSaveDisk');if(sd)sd.firstChild.textContent='Save';},50);
+ (()=>{const st=document.createElement('style');st.textContent=`
+ .dcppath{display:flex;align-items:center;gap:6px;min-width:0;max-width:360px;height:30px;padding:0 10px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--txt,#eee);font:inherit;cursor:pointer}
+ .dcppath:hover{background:rgba(255,255,255,.05);border-color:var(--line,#2a2a2e)}
+ .dcppath span{font-size:12px;font-weight:600;white-space:nowrap}.dcppath small{font-size:11px;color:var(--mut,#999);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+ .dcppath .dot{width:7px;height:7px;border-radius:50%;background:var(--acc,#f2b705);flex:none}.dcppath .i{width:13px;height:13px;stroke:#5fd38d;stroke-width:2.4;flex:none}
+ .dcpcard{position:fixed;right:18px;bottom:18px;z-index:120;width:min(420px,calc(100vw - 36px));background:var(--panel,#1c1d21);border:1px solid var(--line2,#34353b);border-radius:14px;padding:12px 14px;box-shadow:0 18px 50px rgba(0,0,0,.5);display:flex;flex-direction:column;gap:4px}
+ .dcpcard .dch{display:flex;align-items:center;gap:8px}.dcpcard .dch b{flex:1;font-size:13px}.dcpcard .dch .i{width:15px;height:15px;stroke:#5fd38d;stroke-width:2.4}
+ .dcpcard .dcp{font-size:11.5px;color:var(--mut,#999);word-break:break-all}.dcpcard .dcm{font-size:12px}.dcpcard .dcm.warn{color:#ff9a7a}.dcpcard .acts{display:flex;gap:6px;margin-top:6px}
+ .dcpprog{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:119;background:var(--panel,#1c1d21);border:1px solid var(--line2,#34353b);border-radius:12px;padding:10px 14px;box-shadow:0 12px 36px rgba(0,0,0,.45);font-size:12px;display:flex;flex-direction:column;gap:6px;min-width:320px;max-width:calc(100vw - 36px)}
+ .dcpprog b{display:block;height:4px;border-radius:2px;background:rgba(255,255,255,.08);overflow:hidden}.dcpprog i{display:block;height:100%;background:var(--acc,#f2b705);transition:width .2s}`;document.head.appendChild(st)})();
+}
+
+/* ================= polish: colours, spacing, an icon for everything =================
+   Icons are drawn with CSS masks (data-ic on the element), so no button's text or behaviour changes.
+   Draft preview stays on the bar under the preview; Safe zones moves into the ⋯ menu instead. */
+const ICP={
+ new:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11.5v6M9 14.5h6"/>',
+ open:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v1"/><path d="M3 7v11a2 2 0 0 0 2 2h12.4a2 2 0 0 0 1.9-1.4L21.6 12H7.2a2 2 0 0 0-1.9 1.4L3 20"/>',
+ recent:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/>',
+ demo:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m10 9 5 3-5 3z"/>',
+ save:'<path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7.5 3v4.5h7V3M7 21v-6.5h10V21"/>',
+ version:'<rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M16 8V5.5A2.5 2.5 0 0 0 13.5 3h-8A2.5 2.5 0 0 0 3 5.5v8A2.5 2.5 0 0 0 5.5 16H8M14.5 11.5v6M11.5 14.5h6"/>',
+ saveas:'<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4.5"/><path d="M14 3v5h5v2.5M18.6 13.4a2 2 0 0 1 2.8 2.8L15.5 22l-3.5.9.9-3.5z"/>',
+ history:'<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3 4v5h5M12 8v4.2l3 1.8"/>',
+ folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+ import:'<path d="M12 3v12M7 10l5 5 5-5M4 16v2.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V16"/>',
+ mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
+ wave:'<path d="M3 12h1.5M7 8v8M11 4.5v15M15 8.5v7M19 10.5v3M21 12h0"/>',
+ film:'<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7.5 4v16M16.5 4v16M3 9h4.5M3 15h4.5M16.5 9H21M16.5 15H21"/>',
+ export:'<path d="M12 21V9M7 13.5 12 8.5l5 5M4 8V5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5V8"/>',
+ spark:'<path d="M12 3.5 13.9 9l5.6 1.9-5.6 1.9L12 18.5l-1.9-5.7L4.5 11 10.1 9z"/><path d="M19 16.5l.6 1.7 1.7.6-1.7.6-.6 1.7-.6-1.7-1.7-.6 1.7-.6z"/>',
+ box:'<rect x="3" y="3" width="18" height="18" rx="3.5"/><path d="M9 15l6-6M10 9h5v5"/>',
+ zip:'<path d="M20.5 8v10.5A2.5 2.5 0 0 1 18 21H6a2.5 2.5 0 0 1-2.5-2.5V8"/><rect x="2" y="3" width="20" height="5" rx="1.5"/><path d="M10 12h4"/>',
+ unzip:'<path d="M20.5 8v10.5A2.5 2.5 0 0 1 18 21H6a2.5 2.5 0 0 1-2.5-2.5V8"/><rect x="2" y="3" width="20" height="5" rx="1.5"/><path d="M12 18v-6.5M9.5 14 12 11.5l2.5 2.5"/>',
+ json:'<path d="M8 3.5H7.5A2.5 2.5 0 0 0 5 6v3.5A2.5 2.5 0 0 1 2.5 12 2.5 2.5 0 0 1 5 14.5V18a2.5 2.5 0 0 0 2.5 2.5H8M16 3.5h.5A2.5 2.5 0 0 1 19 6v3.5a2.5 2.5 0 0 0 2.5 2.5 2.5 2.5 0 0 0-2.5 2.5V18a2.5 2.5 0 0 1-2.5 2.5H16"/>',
+ pc:'<rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
+ sound:'<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
+ pulse:'<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+ share:'<circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="m8.3 13.3 7.4 4M15.7 6.7 8.3 10.7"/>',
+ undo:'<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+ redo:'<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>',
+ scenep:'<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 9v6M9 12h6"/>',
+ cut:'<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/>',
+ key:'<path d="M12 3.5 19 12l-7 8.5L5 12z"/>',
+ text:'<path d="M5 6.5V4h14v2.5M12 4v16M9 20h6"/>',
+ nul:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="m4 4 16 16M20 4 4 20"/>',
+ cmt:'<path d="M20.5 15a2 2 0 0 1-2 2H8l-4.5 4V5.5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z"/>',
+ selall:'<rect x="3.5" y="3.5" width="17" height="17" rx="2.5" stroke-dasharray="3 3"/>',
+ copy:'<rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/>',
+ paste:'<rect x="8" y="2.5" width="8" height="4" rx="1"/><path d="M16 4.5h2a2 2 0 0 1 2 2V19a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2h2"/>',
+ pasteat:'<rect x="8" y="2.5" width="8" height="4" rx="1"/><path d="M16 4.5h2a2 2 0 0 1 2 2V19a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2h2M12 10v8"/>',
+ dup:'<rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M4 16V5a1 1 0 0 1 1-1h11M14.5 11.5v6M11.5 14.5h6"/>',
+ trash:'<path d="M3.5 6h17M8.5 6V4h7v2M18.5 6l-.9 13.1a2 2 0 0 1-2 1.9H8.4a2 2 0 0 1-2-1.9L5.5 6M10 10.5v6M14 10.5v6"/>',
+ work:'<rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/><path d="M2.5 6V3.5a1 1 0 0 1 1-1H6M18 2.5h2.5a1 1 0 0 1 1 1V6M21.5 18v2.5a1 1 0 0 1-1 1H18M6 21.5H3.5a1 1 0 0 1-1-1V18"/>',
+ safe:'<rect x="3" y="5" width="18" height="14" rx="2"/><rect x="6.5" y="8" width="11" height="8" rx="1" stroke-dasharray="2 2"/>',
+ iso:'<circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="8.5" stroke-dasharray="2.5 2.5"/>',
+ phone:'<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/>',
+ fit:'<path d="M8 3.5H5.5a2 2 0 0 0-2 2V8M20.5 8V5.5a2 2 0 0 0-2-2H16M3.5 16v2.5a2 2 0 0 0 2 2H8M16 20.5h2.5a2 2 0 0 0 2-2V16"/>',
+ hand:'<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V9.5a1.5 1.5 0 0 1 3 0V12M14 11a1.5 1.5 0 0 1 3 0v1M17 12a1.5 1.5 0 0 1 3 0v3.5a6.5 6.5 0 0 1-6.5 6.5h-1.6a6 6 0 0 1-4.7-2.3l-3-3.8a1.6 1.6 0 0 1 2.4-2.1L8 15"/>',
+ mouse:'<rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 7v4"/>',
+ simple:'<rect x="4" y="4" width="16" height="16" rx="4.5"/><path d="M9 12h6"/>',
+ pro:'<path d="M4 6.5h9M17 6.5h3M4 12h3M11 12h9M4 17.5h11M19 17.5h1"/><circle cx="15" cy="6.5" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17.5" r="2"/>',
+ element:'<path d="m5 4 6.5 16 2.3-6.7L20.5 11z"/>',
+ scene:'<rect x="3" y="9" width="18" height="12" rx="2"/><path d="m3.6 9-.5-2.6a1.5 1.5 0 0 1 1.2-1.8L17.4 2.3a1.5 1.5 0 0 1 1.8 1.2l.6 3.1M8 4.6l2.4 3.3M13.3 3.6l2.4 3.4"/>',
+ trans:'<path d="M4 8h14l-3.5-3.5M20 16H6l3.5 3.5"/>',
+ proj:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+ media:'<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m21 16-5-5L5 20"/>',
+ layers:'<path d="M12 3 21 8l-9 5-9-5z"/><path d="m3 12.5 9 5 9-5M3 17l9 5 9-5"/>',
+ all:'<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
+ video:'<rect x="2.5" y="6" width="13" height="12" rx="2.5"/><path d="m15.5 10.5 6-3.5v10l-6-3.5"/>',
+ audio:'<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+ draft:'<path d="M13 2.5 4.5 14H11l-1 7.5L19.5 10H13z"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>',
+ close:'<path d="M6 6l12 12M18 6 6 18"/>'};
+const icURI=k=>`url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>${ICP[k].replace(/"/g,"'")}</svg>`)}")`;
+(()=>{const st=document.createElement('style');st.id='icpCSS';st.textContent=Object.keys(ICP).map(k=>`[data-ic="${k}"]{--ic:${icURI(k)}}`).join('\n');document.head.appendChild(st)})();
+const ICMAP={bNew:'new',bOpenFile:'open',bPrjOpen:'open',bRecent:'recent',bDemo:'demo',bSaveDisk:'save',bPrjSave:'save',bSaveVer:'version',bPrjVer:'version',bSaveAs:'saveas',bVersions:'history',bShowFolder:'folder',
+ bPrjShare:'share',bPrjPack:'share',bBackup:'zip',bOpenBk:'unzip',bOpenJson:'json',bOpenDisk:'pc',bFiles:'import',bAudio:'mic',bFromAudio:'wave',bPlan:'spark',bExport:'spark',bAE:'box',bRender:'film',
+ bSndChk:'sound',bSmo:'pulse',bAR:'phone',bCmdK:'spark',bKeys:'key'};
+const ICTXT=[[/^Undo/,'undo'],[/^Redo/,'redo'],[/^Insert scene/,'scenep'],[/^Split scene/,'cut'],[/^Add keyframe/,'key'],[/^Add text/,'text'],[/^Null from/,'nul'],[/^Comment at/,'cmt'],[/^Select all/,'selall'],[/^Copy/,'copy'],[/^Paste on top/,'paste'],[/^Paste at/,'pasteat'],
+ [/^Duplicate/,'dup'],[/^Delete/,'trash'],[/Work area/,'work'],[/^Safe zones/,'safe'],[/^Isolate/,'iso'],[/^Fit timeline/,'fit'],[/^Switch frame/,'phone'],[/Smoothness/,'pulse'],[/Sound check/,'sound']];
+function icApply(){
+ document.querySelectorAll('.menu .mi').forEach(b=>{if(b.dataset.ic)return;let k=ICMAP[b.id];if(!k){const t=b.textContent.replace(/^[✓\s]+/,'');const m=ICTXT.find(([re])=>re.test(t));k=m&&m[1]}if(k)b.dataset.ic=k});
+ document.querySelectorAll('.right .ptabs [data-tab]').forEach(b=>{b.dataset.ic=({el:'element',shot:'scene',trans:'trans',notes:'cmt',proj:'proj'})[b.dataset.tab]||''});
+ document.querySelectorAll('.left .ptabs [data-ltab]').forEach(b=>{b.dataset.ic=({media:'media',layers:'layers'})[b.dataset.ltab]||''});
+ document.querySelectorAll('[data-uim]').forEach(b=>{const k=b.dataset.uim==='touch'?'hand':'mouse';if(b.dataset.ic!==k){b.dataset.ic=k;b.textContent=b.dataset.uim==='touch'?'Touch':'Mouse'}});
+ document.querySelectorAll('.uim [data-ui]').forEach(b=>{b.dataset.ic=b.dataset.ui==='simple'?'simple':'pro'});
+ [...document.querySelectorAll('button')].forEach(b=>{if(b.dataset.ic||b.closest('.menu'))return;const t=b.textContent.trim();if(t==='+ Scene'){b.textContent='Scene';b.dataset.ic='plus'}else if(t==='Fit'&&!b.id)b.dataset.ic='fit'})}
+/* the File menu, in sections */
+function fileMenuOrder(){const m=document.getElementById('mFile');if(!m||m.dataset.ord===String(m.children.length))return;
+ const S=[['Project',['bNew','bOpenFile','bPrjOpen','bRecent','bDemo']],['Save',['bSaveDisk','bPrjSave','bSaveVer','bPrjVer','bSaveAs','bVersions','bShowFolder']],['Import',['bFiles','bAudio','bFromAudio']],
+  ['Make the video',['bRender','bExport','bPlan','bAE']],['Share & backups',['bPrjShare','bPrjPack','bBackup','bOpenBk','bOpenJson','bOpenDisk']],['Help',['bSndChk','bSmo']]];
+ const placed=new Set(),frag=[];m.querySelectorAll(':scope>.msep,:scope>.mh.ord').forEach(x=>x.remove());
+ for(const[h,ids]of S){const items=ids.map(i=>document.getElementById(i)).filter(b=>b&&b.parentElement===m);if(!items.some(b=>!b.hidden))continue;const hd=document.createElement('div');hd.className='mh ord';hd.textContent=h;frag.push(hd);items.forEach(b=>{frag.push(b);placed.add(b)})}
+ const rest=[...m.children].filter(x=>!placed.has(x)&&!x.classList.contains('ord'));frag.forEach(x=>m.appendChild(x));rest.forEach(x=>m.appendChild(x));m.dataset.ord=String(m.children.length)}
+/* Draft stays on the bar; Safe zones lives in ⋯ (it is also in View) */
+(()=>{const lay=tboLayout;tboLayout=function(){const r=lay.apply(this,arguments);try{const pop=document.getElementById('tMoreP'),d=document.getElementById('bDraft'),s=document.getElementById('bSafe');if(!pop)return r;
+  if(d&&pop.contains(d)){const h=TBO.home.get(d);if(h&&h.ph.parentNode){h.ph.parentNode.replaceChild(d,h.ph);TBO.home.delete(d);d.classList.remove('inmore');d.removeAttribute('data-tbg')}}
+  if(s&&!pop.contains(s)&&s.parentNode){const ph=document.createComment('tbo');s.parentNode.replaceChild(ph,s);TBO.home.set(s,{ph});s.classList.add('inmore');s.dataset.tbg='view';if(!s.querySelector('.lbl')){const l=document.createElement('span');l.className='lbl tbgen';l.textContent='Safe zones';s.appendChild(l)}pop.insertBefore(s,pop.firstChild)}
+  pop.parentElement.hidden=!pop.children.length}catch(e){}return r}})();
+setTimeout(()=>{icApply();fileMenuOrder();try{tboLayout()}catch(e){}},700);setInterval(()=>{icApply();fileMenuOrder()},1500);
+document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('.mbtn'))setTimeout(()=>{icApply();fileMenuOrder()},0)},true);
+(()=>{const st=document.createElement('style');st.id='polishCSS';st.textContent=`
+:root{--bg:#0c0d10;--chrome:#121419;--panel:#171920;--p2:#1f222a;--p3:#292d37;--line:#242832;--line2:#323743;--ink:#eeede9;--mut:#9ba1ab;--dim:#6e7480;--r:10px}
+body{background:var(--bg)}
+.app{gap:6px;padding:0 6px 6px;background:var(--bg)}
+.top{background:var(--chrome);border-bottom:1px solid var(--line);margin:0 -6px;padding:0 12px}
+.left.pane,.right.pane{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.mon{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#0a0b0e}
+.tl{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel)}
+.ptabs{background:transparent;padding:6px 8px 0;gap:4px}
+.ptabs button{display:flex;align-items:center;gap:6px;border-radius:8px 8px 0 0;padding:8px 8px 9px}
+.right .ptabs{display:flex;gap:0;padding:6px 4px 0}
+.right .ptabs button{flex:1 1 auto;flex-direction:column;align-items:center;gap:4px;padding:7px 3px 7px;font-size:10.5px;font-weight:600;justify-content:center;letter-spacing:-.01em}
+.ptabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--acc)}
+.ptabs button:hover{color:var(--ink);background:rgba(255,255,255,.03)}
+[data-ic]::before{content:"";width:16px;height:16px;flex:none;background:currentColor;-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat;opacity:.9}
+.right .ptabs button[data-ic]::before{width:17px;height:17px}
+.menu .mi[data-ic]::before{width:15px;height:15px;opacity:.75}.menu .mi:not([data-ic]){padding-left:35px}.menu .mi .ck{order:3;margin-left:auto;color:var(--acc);font-weight:700}
+.menu{background:#1b1e25;border:1px solid var(--line2);border-radius:12px;padding:6px;box-shadow:0 18px 48px rgba(0,0,0,.55),0 0 0 1px rgba(0,0,0,.3);min-width:330px}
+.mi{padding:7px 10px;border-radius:7px;gap:10px;font-size:12.5px}.mi:hover:not(:disabled){background:var(--p3)}
+.mh.ord{padding:9px 10px 4px;font-size:10px;letter-spacing:.09em;color:var(--dim)}.mh.ord:first-child{padding-top:4px}
+.mh.ord:not(:first-child){border-top:1px solid var(--line);margin-top:5px;padding-top:9px}
+.uimode button,.uim button{display:inline-flex;align-items:center;gap:6px}.uim button[data-ic]::before,.uimode button[data-ic]::before{width:14px;height:14px}
+.uim{border-radius:9px}.uim button{padding:6px 11px}
+.ghostb,.btn,.cta{border-radius:9px}
+.btn{display:inline-flex;align-items:center;gap:6px}.btn[data-ic]::before{width:14px;height:14px}
+.ib{border-radius:8px}
+#mtools button[data-ic]{display:inline-flex;align-items:center;gap:5px}#mtools button[data-ic]::before{width:13px;height:13px}
+.trans{background:var(--chrome);border-top:1px solid var(--line);padding:7px 12px}
+#bDraft{border:1px solid var(--line2);height:30px;padding:0 10px}#bDraft .lbl{display:inline!important;font-size:12px;font-weight:600}
+#bDraft[aria-pressed=true]{background:rgba(242,183,5,.14);border-color:var(--acc);color:var(--acc)}
+.left .lview{display:flex;flex-direction:column;min-height:0}.left .lview .bin{flex:1;min-height:0;overflow:auto}
+.left .lview .drop{position:static!important;margin:8px 10px 10px;flex:none}
+.toast{border-radius:10px}
+.insp .ps>summary,.insp details>summary{border-radius:8px}
+::-webkit-scrollbar-thumb{background:#2c313c;border:2px solid var(--panel)}
+`;document.head.appendChild(st)})();
+
+/* ================= Ctrl+K: find any command by typing · Keyboard shortcuts you can change =================
+   Every menu item, toolbar button, panel tab and "Add" tile is a command. Type part of its name, press Enter. */
+const CMDK={open:false,keys:(()=>{try{return JSON.parse(localStorage.getItem('dc-keys')||'{}')}catch(e){return{}}})()};
+function cmdList(){const out=[],seen=new Set();const add=(el,label,sec,kbd)=>{label=String(label||'').replace(/\s+/g,' ').replace(/[…]$/,'').trim();if(!label||label.length<2)return;const id=el.id?'#'+el.id:sec+':'+label;if(seen.has(id))return;seen.add(id);out.push({id,el,label,sec,kbd:kbd||'',ic:el.dataset&&el.dataset.ic||''})};
+ document.querySelectorAll('.menu').forEach(m=>{const sec=({mFile:'File',mEdit:'Edit',mView:'View'})[m.id]||'Menu';m.querySelectorAll('.mi').forEach(b=>{if(b.hidden||b.disabled)return;const k=b.querySelector('kbd');add(b,[...b.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join(' ')||b.textContent.replace(k?k.textContent:'',''),sec,k&&k.textContent)})});
+ document.querySelectorAll('.trans button,#tMoreP button').forEach(b=>{if(b.hidden||b.disabled||b.id==='bTMore')return;const t=b.title||b.getAttribute('aria-label')||'';const m=/\(([^)]{1,9})\)\s*$/.exec(t);add(b,t.split(/[:(]/)[0],'Preview bar',m&&m[1])});
+ document.querySelectorAll('.top button').forEach(b=>{if(b.hidden||b.disabled||b.classList.contains('mbtn')||b.closest('.menu'))return;add(b,(b.textContent.trim()||b.title||b.getAttribute('aria-label')||'').split(/[:(]/)[0],'Top bar')});
+ document.querySelectorAll('.right .ptabs [data-tab]').forEach(b=>add(b,'Show the '+b.textContent.replace(/\(\d+\)/,'').trim()+' panel','Panels'));
+ document.querySelectorAll('.left .ptabs [data-ltab]').forEach(b=>add(b,'Show '+b.textContent.replace(/·.*$/,'').trim(),'Panels'));
+ document.querySelectorAll('.insp button').forEach(b=>{if(b.hidden||b.disabled)return;const t=(b.title||b.textContent||'').trim();if(t.length>2&&t.length<60&&b.closest('.tiles,.addg,.addt,.ag'))add(b,'Add '+t.split(/[:(]/)[0],'Add')});
+ out.push({id:'@keys',el:null,label:'Keyboard shortcuts',sec:'Help',kbd:'',run:keysDialog,ic:'key'});return out}
+const CMSYN=[[/^Insert scene/,'new scene add scene'],[/Render/,'export mp4 video make'],[/^Import images/,'add pictures photos videos clips media'],[/voiceover/i,'audio sound narration'],[/^Delete/,'remove'],[/^Duplicate/,'copy clone'],[/Split/,'cut'],[/Comment/,'note'],[/Undo/,'back'],[/Camera/,'3d'],[/Draw/,'pencil pen sketch'],[/Text/,'title type words'],[/Save a version/,'copy version'],[/Recent/,'open last'],[/Smoothness/,'lag slow performance'],[/Sound check/,'audio not working']];
+function cmdScore(q,c){const syn=(CMSYN.find(([re])=>re.test(c.label))||[0,''])[1],t=(c.label+' '+c.sec+' '+syn).toLowerCase();if(!q)return 1;let s=0;const words=q.toLowerCase().split(/\s+/).filter(Boolean);for(const w of words){const i=t.indexOf(w);if(i<0){if(w.length<4)return 0;let j=0,k=0;for(;k<t.length&&j<w.length;k++)if(t[k]===w[j])j++;if(j<w.length)return 0;s+=1}else s+=i===0||t[i-1]===' '?10:5}return s+(c.label.toLowerCase().startsWith(words[0]||'')?8:0)}
+function cmdRun(c){try{if(c.run)c.run();else if(c.el&&c.el.isConnected)c.el.click();else{const e=c.id.startsWith('#')&&document.querySelector(c.id);if(e)e.click()}}catch(e){toast('Could not run that: '+(e.message||e))}}
+function cmdOpen(){let m=document.getElementById('cmdK');if(m){m.remove();CMDK.open=false;return}CMDK.open=true;const all=cmdList();m=document.createElement('div');m.id='cmdK';m.className='cmdk';m.setAttribute('role','dialog');m.setAttribute('aria-label','Find a command');
+ m.innerHTML=`<div class="cmdb"><div class="cmdi"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="cmdQ" type="text" placeholder="Type a command: glow, new scene, render, save…" aria-label="Command" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div><div class="cmdl" id="cmdL" role="listbox"></div><div class="cmdf"><span>↑ ↓ to move · Enter to run</span><button type="button" class="btn sm" id="cmdKeys">Keyboard shortcuts…</button></div></div>`;
+ document.body.appendChild(m);const q=m.querySelector('#cmdQ'),L=m.querySelector('#cmdL');let cur=0,res=[];
+ const draw=()=>{res=all.map(c=>[cmdScore(q.value.trim(),c),c]).filter(x=>x[0]>0).sort((a,b)=>b[0]-a[0]).slice(0,40).map(x=>x[1]);if(cur>=res.length)cur=Math.max(0,res.length-1);
+  L.innerHTML=res.length?res.map((c,i)=>`<div class="ckr${i===cur?' on':''}" role="option" aria-selected="${i===cur}" data-i="${i}"><span class="ckic"${c.ic?` data-ic="${c.ic}"`:''}></span><span class="ckt">${esc(c.label)}</span><span class="cks">${esc(c.sec)}</span>${(CMDK.keys[c.id]||c.kbd)?`<kbd>${esc(CMDK.keys[c.id]||c.kbd)}</kbd>`:''}</div>`).join(''):'<p class="hint" style="padding:14px">No command matches.</p>';
+  const on=L.querySelector('.on');if(on)on.scrollIntoView({block:'nearest'})};
+ const close=()=>{m.remove();CMDK.open=false};
+ q.addEventListener('input',()=>{cur=0;draw()});q.addEventListener('keydown',e=>{if(e.key==='ArrowDown'){cur=Math.min(res.length-1,cur+1);draw();e.preventDefault()}else if(e.key==='ArrowUp'){cur=Math.max(0,cur-1);draw();e.preventDefault()}else if(e.key==='Enter'){const c=res[cur];close();if(c)setTimeout(()=>cmdRun(c),0);e.preventDefault()}else if(e.key==='Escape'){close();e.preventDefault()}e.stopPropagation()});
+ L.addEventListener('click',e=>{const r=e.target.closest('[data-i]');if(!r)return;const c=res[+r.dataset.i];close();if(c)setTimeout(()=>cmdRun(c),0)});
+ m.addEventListener('pointerdown',e=>{if(e.target===m)close()});m.querySelector('#cmdKeys').onclick=()=>{close();keysDialog()};draw();q.focus()}
+/* shortcuts: shown for every command; any command can get your own key */
+const keyName=e=>{const k=e.key.length===1?e.key.toUpperCase():e.key;if(['Control','Shift','Alt','Meta'].includes(e.key))return'';return[(e.ctrlKey||e.metaKey)?'Ctrl':'',e.altKey?'Alt':'',e.shiftKey?'Shift':'',k===' '?'Space':k].filter(Boolean).join('+')};
+function keysDialog(){let m=document.getElementById('keysM');if(m)m.remove();const all=cmdList().filter(c=>!c.run);m=document.createElement('div');m.id='keysM';m.className='prjm';m.setAttribute('role','dialog');m.setAttribute('aria-label','Keyboard shortcuts');
+ const row=c=>`<div class="kyr"><span class="ckic"${c.ic?` data-ic="${c.ic}"`:''}></span><span class="kyt">${esc(c.label)}<small>${esc(c.sec)}</small></span><kbd>${esc(CMDK.keys[c.id]||c.kbd||'—')}</kbd><button type="button" class="btn sm" data-set="${esc(c.id)}">${CMDK.keys[c.id]?'Change':'Set'}</button>${CMDK.keys[c.id]?`<button type="button" class="btn sm" data-clr="${esc(c.id)}" aria-label="Remove shortcut">✕</button>`:''}</div>`;
+ m.innerHTML=`<div class="prjbox" style="width:min(680px,100%)"><div class="prjh"><b>Keyboard shortcuts</b><input id="kyQ" type="search" placeholder="Search" aria-label="Search shortcuts" style="flex:1;max-width:220px"><button class="btn" data-a="x" aria-label="Close">✕</button></div><div class="prjl" id="kyL" style="max-height:62vh;overflow:auto;padding:6px 10px">${all.map(row).join('')}</div><p class="hint" style="padding:8px 16px 14px;margin:0">Press Set, then the keys you want (for example Ctrl+Shift+G). Ctrl+K opens the command search from anywhere.</p></div>`;
+ document.body.appendChild(m);const L=m.querySelector('#kyL'),q=m.querySelector('#kyQ');q.addEventListener('input',()=>{const v=q.value.toLowerCase();L.innerHTML=all.filter(c=>(c.label+' '+c.sec).toLowerCase().includes(v)).map(row).join('')});
+ m.addEventListener('click',e=>{if(e.target===m){m.remove();return}const b=e.target.closest('button');if(!b)return;if(b.dataset.a==='x'){m.remove();return}
+  if(b.dataset.clr){delete CMDK.keys[b.dataset.clr];localStorage.setItem('dc-keys',JSON.stringify(CMDK.keys));q.dispatchEvent(new Event('input'));return}
+  if(b.dataset.set){const id=b.dataset.set;b.textContent='Press keys…';const h=e2=>{e2.preventDefault();e2.stopPropagation();if(e2.key==='Escape'){document.removeEventListener('keydown',h,true);q.dispatchEvent(new Event('input'));return}const k=keyName(e2);if(!k)return;document.removeEventListener('keydown',h,true);
+    Object.keys(CMDK.keys).forEach(x=>{if(CMDK.keys[x]===k)delete CMDK.keys[x]});CMDK.keys[id]=k;localStorage.setItem('dc-keys',JSON.stringify(CMDK.keys));toast(`Shortcut ${k} set.`);q.dispatchEvent(new Event('input'))};document.addEventListener('keydown',h,true)}})}
+document.addEventListener('keydown',e=>{const tn=(e.target.tagName||'').toLowerCase(),typing=tn==='input'||tn==='textarea'||e.target.isContentEditable;
+ if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&(e.key==='k'||e.key==='K')){e.preventDefault();e.stopImmediatePropagation();cmdOpen();return}
+ if(typing||document.getElementById('keysM')||!Object.keys(CMDK.keys).length)return;const k=keyName(e);if(!k)return;const id=Object.keys(CMDK.keys).find(x=>CMDK.keys[x]===k);if(!id)return;
+ const c=cmdList().find(x=>x.id===id);if(c){e.preventDefault();e.stopImmediatePropagation();cmdRun(c)}},true);
+/* a search button in the top bar and two menu items */
+setTimeout(()=>{const top=document.querySelector('.top');if(top&&!document.getElementById('bCmdKTop')){const b=document.createElement('button');b.type='button';b.id='bCmdKTop';b.className='cmdkb';b.title='Find any command (Ctrl+K)';b.innerHTML='<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search commands</span><kbd>Ctrl K</kbd>';b.onclick=()=>cmdOpen();
+  const pn=document.getElementById('pname');const anchor=document.querySelector('.uim')||pn;if(anchor)anchor.before(b);else top.appendChild(b)}
+ const v=document.getElementById('mView');if(v&&!document.getElementById('bCmdK')){const mk=(id,t,k,f)=>{const b=document.createElement('button');b.className='mi';b.id=id;b.innerHTML=t+(k?`<kbd>${k}</kbd>`:'');b.onclick=()=>{try{closeMenus()}catch(_){}f()};return b};const sep=document.createElement('div');sep.className='msep';v.appendChild(sep);v.appendChild(mk('bCmdK','Find a command…','Ctrl+K',cmdOpen));v.appendChild(mk('bKeys','Keyboard shortcuts…','',keysDialog))}},300);
+(()=>{const st=document.createElement('style');st.textContent=`
+.cmdk{position:fixed;inset:0;z-index:300;background:rgba(5,6,9,.5);display:flex;justify-content:center;align-items:flex-start;padding-top:12vh}
+.cmdb{width:min(620px,calc(100vw - 32px));background:#1a1d24;border:1px solid var(--line2);border-radius:14px;box-shadow:0 30px 80px rgba(0,0,0,.6);overflow:hidden}
+.cmdi{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}.cmdi input{flex:1;border:0!important;background:none!important;outline:none;font-size:15px;color:var(--ink);box-shadow:none!important;padding:4px 0}.cmdi .i{color:var(--mut)}
+.cmdl{max-height:52vh;overflow:auto;padding:6px}.ckr{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;cursor:pointer}.ckr.on,.ckr:hover{background:var(--p3)}
+.ckt{flex:1;font-size:13px}.cks{font-size:11px;color:var(--dim)}.ckr kbd,.cmdi kbd,.kyr kbd,.cmdkb kbd{font:11px Inter,sans-serif;color:var(--mut);border:1px solid var(--line2);border-radius:5px;padding:1px 6px;background:var(--p2)}
+.ckic{width:16px;height:16px;flex:none;display:inline-flex}.ckic[data-ic]::before{width:16px;height:16px}
+.cmdf{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-top:1px solid var(--line);font-size:11.5px;color:var(--dim)}
+.kyr{display:flex;align-items:center;gap:10px;padding:7px 4px;border-bottom:1px solid var(--line)}.kyt{flex:1;font-size:12.5px}.kyt small{display:block;color:var(--dim);font-size:11px}
+.cmdkb{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 8px 0 10px;border:1px solid var(--line2);border-radius:9px;background:var(--p2);color:var(--mut);font-size:12px;margin-right:6px}.cmdkb:hover{color:var(--ink);border-color:var(--dim)}
+@media (max-width:1440px){.cmdkb span{display:none}}.cmdkb,.cmdkb kbd{white-space:nowrap;flex:none}`;document.head.appendChild(st)})();
+
+/* ================= Windows: faster renders =================
+   · the video encoder asks for the graphics card first (NVIDIA NVENC through Windows), then falls back
+   · long renders are split into parts drawn at the same time by hidden copies of the editor (one per two processor cores),
+     then joined without re-encoding; the sound is mixed and encoded here meanwhile
+   · while the helpers work, this window stays free: close the render box and keep editing; a strip shows the progress */
+const RWIN=new URLSearchParams(location.search).get('rw');
+async function vcfgPick(sz,fps,br){const codecs=sz.h>=2000||sz.w>=2000?['avc1.640033','avc1.4d0033','avc1.640034']:['avc1.640028','avc1.4d0028','avc1.42e028','avc1.640033'];
+ for(const hw of (window.DC_WIN?['prefer-hardware','no-preference']:['no-preference']))for(const c of codecs){const cfg={codec:c,width:sz.w,height:sz.h,bitrate:br,framerate:fps,avc:{format:'avc'}};if(hw!=='no-preference')cfg.hardwareAcceleration=hw;
+  try{const s=await VideoEncoder.isConfigSupported(cfg);if(s&&s.supported)return cfg}catch(e){}}return null}
+/* ---- helper window: draws its frames and sends the encoded video back ---- */
+if(RWIN&&window.dcNative&&window.dcNative.rwJob){window.DC_RW=true;try{DCLINK&&(DCLINK.busy=true)}catch(e){}try{bkBusy=true}catch(e){}
+ (async()=>{const N=window.dcNative,send=m=>N.rwSend(Object.assign({id:RWIN},m));let J;
+  try{const r=await N.rwJob();if(!r||!r.job)throw new Error('no job');J=r.job;
+   await new Promise(r=>setTimeout(r,600));loadP(JSON.parse(J.P),true);try{await restoreFiles()}catch(e){}
+   for(const[k,p]of Object.entries(J.links)){if(assets[k]&&assets[k].path===p)continue;try{delete assets[k];await DCLINK.loadPath(k,p)}catch(e){throw new Error('could not read '+k)}}
+   const until=Date.now()+60000;while(Date.now()<until){const bad=usedFiles().filter(k=>{const a=assets[k];return !a||!a.el||(a.type==='image'?!(a.el.complete&&a.el.naturalWidth):a.el.readyState<2)});if(!bad.length)break;await new Promise(r=>setTimeout(r,150))}
+   try{await document.fonts.ready}catch(e){}
+   exporting=true;rndCancel=false;draftQ=false;prevScale=J.sz.w/(P.size[0]>P.size[1]?960:540);sizeCanvas();try{txCache&&txCache.clear&&txCache.clear()}catch(e){}try{keyCache&&keyCache.clear&&keyCache.clear()}catch(e){}
+   let err=null,sentMeta=false;const venc=new VideoEncoder({output:(c,m)=>{if(!sentMeta&&m&&m.decoderConfig&&m.decoderConfig.description){const d=m.decoderConfig.description;send({type:'meta',desc:new Uint8Array(d.buffer?d.buffer.slice(d.byteOffset||0,(d.byteOffset||0)+d.byteLength):d).slice()});sentMeta=true}
+     const b=new Uint8Array(c.byteLength);c.copyTo(b);send({type:'chunk',ts:c.timestamp,dur:c.duration||Math.round(1e6/J.fps),key:c.type==='key',data:b})},error:e=>{err=e}});venc.configure(J.vcfg);
+   for(let f=J.f0;f<J.f1;f++){if(err)throw err;const t=Math.min(J.t1-1e-4,J.t0+f/J.fps);await seekVideos(t);renderFrame(t);
+    const vf=new VideoFrame(fb,{timestamp:Math.round(f*1e6/J.fps),duration:Math.round(1e6/J.fps)});venc.encode(vf,{keyFrame:f===J.f0||(f-J.f0)%Math.round(J.fps*2)===0});vf.close();
+    while(venc.encodeQueueSize>4)await new Promise(r=>setTimeout(r,4));if((f-J.f0)%4===0)send({type:'progress',n:f-J.f0+1})}
+   await venc.flush();if(err)throw err;venc.close();send({type:'progress',n:J.f1-J.f0});send({type:'done'})}
+  catch(e){send({type:'error',msg:String(e&&e.message||e)})}})()}
+/* ---- this window: splits the render, collects the parts, adds the sound ---- */
+const RWP={h:null};if(!RWIN&&window.dcNative&&window.dcNative.onRw)window.dcNative.onRw(m=>{if(RWP.h)RWP.h(m)});
+function rwStrip(t,f,stop){let s=document.getElementById('rwStrip');if(t==null){if(s)s.remove();return}if(!s){s=document.createElement('div');s.id='rwStrip';s.className='dcpprog rwstrip';s.innerHTML='<div class="rwh"><span></span><button type="button" class="btn sm">Stop</button></div><b><i></i></b>';document.body.appendChild(s);s.querySelector('button').onclick=()=>{rndCancel=true}}
+ s.querySelector('span').textContent=t;s.querySelector('i').style.width=Math.round((f||0)*100)+'%';s.querySelector('button').hidden=!stop}
+async function rndPar(){const N=window.dcNative;
+ const sz=rndSizes()[+$('#rnS').value]||rndSizes()[1],fps=+$('#rnF').value||30,q=$('#rnQ').value,range=$('#rnR').value,withA=!!($('#rnA')&&$('#rnA').checked&&anySnd());
+ const{a}=starts(),i=camScreen(),t0=range==='scene'?a[i]:0,t1=range==='scene'?a[i]+P.shots[i].dur:total(),NF=Math.max(1,Math.round((t1-t0)*fps)),br=Math.round(sz.w*sz.h*fps*({good:.09,high:.15,max:.25}[q]||.15));
+ const W=Math.max(2,Math.min(4,Math.floor((navigator.hardwareConcurrency||4)/2)));if(NF<fps*6)return'fallback';
+ const links={};for(const n of usedFiles()){if(typeof BUNDLED!=='undefined'&&BUNDLED[n]&&!(assets[n]&&assets[n].path))continue;const as=assets[n];if(!as||!as.path)return'fallback';links[n]=as.path}
+ if(DCLINK&&DCLINK.pending.size)await Promise.all([...DCLINK.pending]);
+ const vcfg=await vcfgPick(sz,fps,br);if(!vcfg)return'fallback';
+ const per=Math.ceil(NF/W),parts=[],PJ=exportJSON();for(let k=0;k<W;k++){const f0=k*per,f1=Math.min(NF,f0+per);if(f1>f0)parts.push({P:PJ,links,sz,fps,t0,t1,f0,f1,vcfg})}
+ const got=parts.map(()=>({chunks:[],desc:null,done:false,n:0})),T0=performance.now(),bar=$('#rnBar'),info=$('#rnInfo');let ids=[],err=null,last=Date.now();
+ RWP.h=m=>{const k=ids.indexOf(m.id);if(k<0)return;const g=got[k];last=Date.now();if(m.type==='chunk')g.chunks.push(m);else if(m.type==='meta')g.desc=m.desc;else if(m.type==='progress')g.n=m.n;else if(m.type==='done')g.done=true;else if(m.type==='error')err=m.msg};
+ $('#rnProg').hidden=false;$('#rnGo').hidden=true;$('#rnStop').hidden=false;['rnR','rnS','rnF','rnQ','rnA'].forEach(id=>{const n=document.getElementById(id);if(n)n.disabled=true});rndCancel=false;
+ const lock=()=>['rnR','rnS','rnF','rnQ','rnA'].forEach(id=>{const n=document.getElementById(id);if(n)n.disabled=false});
+ try{ids=await N.rwStart(parts);
+  /* the sound is prepared here while the helpers draw */
+  let acfg=null,AB=null;const aud=(async()=>{if(withA&&(AB=await mvMixAudio())){const ch=Math.min(2,AB.numberOfChannels);const pk=await pickAudioEnc(AB.sampleRate,ch);if(pk.cfg){acfg=pk.cfg;acfg.mux=pk.mux;if(acfg.sampleRate!==AB.sampleRate)AB=await resampleBuf(AB,acfg.sampleRate)}else toast('The video will be silent: '+pk.why)}})();
+  while(!got.every(g=>g.done)){if(err)throw new Error(err);if(rndCancel)throw new Error('cancelled');if(Date.now()-last>120000)throw new Error('a render helper stopped answering');
+   const n=got.reduce((s,g)=>s+g.n,0),f=n/NF,el=(performance.now()-T0)/1000,left=n?el/n*(NF-n):0;const txt=`${parts.length} parts at once · frame ${n} of ${NF} · ${Math.round(f*100)}%${n?` · about ${left<90?Math.ceil(left)+' s':Math.ceil(left/60)+' min'} left`:' · starting…'}`;
+   if(bar)bar.style.width=(f*100).toFixed(1)+'%';if(info)info.textContent=txt;rwStrip('Rendering · '+txt,f,true);await new Promise(r=>setTimeout(r,250))}
+  await aud;
+  /* the parts can only be joined if every encoder described the video the same way */
+  const d0=got[0].desc;if(!d0||got.some(g=>!g.desc||g.desc.length!==d0.length||g.desc.some((v,j)=>v!==d0[j]))){toast('The parts could not be joined, so the video is rendered in one go instead.');return'fallback'}
+  if(info)info.textContent='Joining the parts…';rwStrip('Joining the parts…',1,false);
+  const SINK=mkRenderSink(),M=new Mp4Muxer.Muxer({target:new Mp4Muxer.StreamTarget({onData:(d,p)=>SINK.onData(d,p),chunked:true,chunkSize:1<<20}),video:{codec:'avc',width:sz.w,height:sz.h,frameRate:fps%1?Math.round(fps*1000):fps},audio:acfg?{codec:acfg.mux||'aac',numberOfChannels:acfg.numberOfChannels,sampleRate:acfg.sampleRate}:undefined,fastStart:false,firstTimestampBehavior:'offset'});
+  let first=true;for(const g of got)for(const c of g.chunks){M.addVideoChunkRaw(c.data,c.key?'key':'delta',c.ts,c.dur,first?{decoderConfig:{codec:vcfg.codec,codedWidth:sz.w,codedHeight:sz.h,description:d0}}:undefined);first=false}
+  if(acfg){if(info)info.textContent='Adding the sound…';let aerr=null;const aenc=new AudioEncoder({output:(c,m)=>M.addAudioChunk(c,fixAudMeta(m,acfg,acfg.mux)),error:e=>{aerr=e}});aenc.configure({codec:acfg.codec,sampleRate:acfg.sampleRate,numberOfChannels:acfg.numberOfChannels,bitrate:acfg.bitrate});const sr=AB.sampleRate,s0=Math.floor(t0*sr),s1=Math.min(AB.length,Math.ceil(t1*sr)),ch=acfg.numberOfChannels,blk=4096;
+   for(let p=s0;p<s1;p+=blk){const n=Math.min(blk,s1-p),d=new Float32Array(n*ch);for(let c=0;c<ch;c++)d.set(AB.getChannelData(Math.min(c,AB.numberOfChannels-1)).subarray(p,p+n),c*n);const ad=new AudioData({format:'f32-planar',sampleRate:sr,numberOfFrames:n,numberOfChannels:ch,timestamp:Math.round((p-s0)/sr*1e6),data:d});aenc.encode(ad);ad.close();if(aenc.encodeQueueSize>16)await new Promise(r=>setTimeout(r,2))}
+   await aenc.flush();aenc.close();if(aerr)throw aerr}
+  M.finalize();const blob=SINK.blob('video/mp4'),secs=((performance.now()-T0)/1000).toFixed(0),name=`${safeName(P.name)}${range==='scene'?` scene ${i+1}`:''} ${sz.h}p.mp4`;
+  rwStrip(null);let r;try{r=await saveOut(blob,name,'Renders')}catch(e){r={where:'nowhere yet ('+(e.message||e)+')'}}
+  if(bar)bar.style.width='100%';if(info)info.innerHTML=`Done in ${secs} s · ${parts.length} parts drawn at the same time${vcfg.hardwareAcceleration?' · encoded on the graphics card':''} · ${(blob.size/1048576).toFixed(1)} MB · saved to ${esc(r.where)}`;
+  $('#rnGo').hidden=false;$('#rnGo').textContent='Render again';const sh=$('#rnShow');if(sh&&r.open){sh.hidden=false;sh.textContent='Show in folder';sh.onclick=r.open}toast(`Video rendered: ${name} (${secs} s)`);return'ok'}
+ catch(e){try{await N.rwStop()}catch(_){}rwStrip(null);if(String(e&&e.message)==='cancelled'){toast('Render cancelled.');$('#rnGo').hidden=false;$('#rnProg').hidden=true;return'ok'}console.warn(e);toast('Drawing in parts did not work ('+(e.message||e)+'), so the video is rendered in one go.');return'fallback'}
+ finally{RWP.h=null;$('#rnStop').hidden=true;lock()}}
+if(!RWIN&&window.DC_WIN&&window.dcNative&&window.dcNative.rwStart){const _rr1W=rndRun1;rndRun1=async function(){if(!exporting&&localStorage.getItem('dc-par')!=='off'){const r=await rndPar();if(r!=='fallback')return}return _rr1W.apply(this,arguments)}}
+(()=>{const st=document.createElement('style');st.textContent=`.rwstrip .rwh{display:flex;align-items:center;gap:10px}.rwstrip .rwh span{flex:1}`;document.head.appendChild(st)})();
 
 
 /* ---------- shell: menus, panes, project name ---------- */
