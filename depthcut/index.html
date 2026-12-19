@@ -11304,6 +11304,32 @@ function glColor(c,M){if(!GPU2.cal)setTimeout(gpCal,0);if(window.__gsz)__gsz.pus
  const o=GLF.run('gpc',GPC_FS,c,w,h,{m0:M.slice(0,4),m1:M.slice(5,9),m2:M.slice(10,14),m3:M.slice(15,19),mb:[M[4],M[9],M[14],M[19]]},document.createElement('canvas'));
  if(!o)return null;const q=c.getContext('2d');q.save();q.setTransform(1,0,0,1,0,0);q.globalCompositeOperation='copy';q.globalAlpha=1;q.drawImage(o,0,0);q.restore();GPU2.n++;return c}
 
+/* ================= flat panels again, and no squeezed labels in the side panel or preview bar ================= */
+(()=>{const st=document.createElement('style');st.textContent=`
+.app{gap:0!important;padding:0!important}
+.left.pane,.right.pane,.mon,.tl{border-radius:0!important;border:0!important}
+.left.pane{border-right:1px solid var(--line)!important}.right.pane{border-left:1px solid var(--line)!important}.tl{border-top:1px solid var(--line)!important}
+.left .ptabs{display:flex;flex-wrap:nowrap;align-items:flex-end;overflow:hidden}
+.left .ptabs>*{flex:none}.left .ptabs .sp{flex:1 1 0;min-width:4px}
+.left .ptabs button[role=tab]{white-space:nowrap}
+#lyrTitle .ln{display:inline-grid;place-items:center;min-width:18px;height:17px;padding:0 5px;border-radius:9px;background:rgba(255,255,255,.08);color:var(--mut);font-size:10.5px;font-weight:600;margin-left:2px}
+.left .mseg{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:2px}.left .mseg::-webkit-scrollbar{display:none}
+.left .mseg button{flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;padding:0 8px;font-size:12px}
+.left .mseg button span{color:var(--dim);font-weight:500;font-size:11px}
+.trans.tcompact #bFrameQ .lbl{display:none!important}.trans.tcompact #bFrameQ{padding:0 8px}`;document.head.appendChild(st)})();
+/* Layers tab: the scene number as a small badge, so the tab stays short */
+(()=>{const _bl=buildLayers;buildLayers=function(){const r=_bl.apply(this,arguments);try{const t=document.getElementById('lyrTitle');if(t&&!t.querySelector('.ln')){const m=/scene (\d+)/.exec(t.textContent);t.title=m?'Layers of scene '+m[1]:'Layers';t.innerHTML='Layers'+(m?`<span class="ln">${m[1]}</span>`:'')}}catch(e){}return r};try{buildLayers()}catch(e){}})();
+/* preview bar: Draft and Check frame always stay; if the bar is still too full, more buttons go into ⋯ */
+(()=>{const lay=tboLayout;tboLayout=function(){const r=lay.apply(this,arguments);if(TBO.busy)return r;TBO.busy=true;try{const tin=document.querySelector('.trans .tin'),pop=document.getElementById('tMoreP');if(!tin||!pop)return r;
+  const fits=()=>tin.scrollWidth<=tin.clientWidth+1;if(fits())return r;const tr=tin.closest('.trans');tr.classList.add('tcompact');if(fits())return r;
+  const keepIds=['bDraft','bFrameQ'],keep=n=>keepIds.some(id=>n.id===id||n.querySelector&&n.querySelector('#'+id))||n.classList.contains('tmorew')||n.classList.contains('tmenu');
+  pop.parentElement.hidden=false;let guard=60;
+  while(!fits()&&guard--){const view=[...tin.querySelectorAll('.tview > *')].filter(n=>!n.hidden&&!keep(n)).reverse(),tools=[...tin.querySelectorAll('.ttools > button')].filter(n=>!n.hidden).reverse();
+   const n=view[0]||tools[0];if(!n)break;const g=view[0]?'view':'tools',ph=document.createComment('tbo');n.parentNode.replaceChild(ph,n);TBO.home.set(n,{ph});n.dataset.tbg=g;n.classList.add('inmore');
+   if(n.tagName==='BUTTON'&&!n.querySelector('.lbl')){const l=document.createElement('span');l.className='lbl tbgen';l.textContent=(n.getAttribute('aria-label')||n.title||'').split(/[:(]/)[0].trim().slice(0,28);n.appendChild(l)}
+   pop.insertBefore(n,pop.firstChild)}}catch(e){console.warn(e)}finally{TBO.busy=false}return r}})();
+setTimeout(()=>{try{tboLayout()}catch(e){}},900);
+
 
 /* ---------- shell: menus, panes, project name ---------- */
 function syncChecks(){const set=(id,on)=>{const x=document.getElementById(id);if(x)x.textContent=on?'✓':''};set('ckWork',work);set('ckSafe',safe);set('ckIso',iso);const ar=$('#bAR');if(ar&&P)ar.innerHTML=`<span class="ck"></span>Switch frame to ${P.size[0]>P.size[1]?'9:16 (Shorts)':'16:9'}`}
