@@ -11453,6 +11453,44 @@ pxvRun=async function(){if(PXV.busy)return;PXV.busy=true;try{while(PXV.queue.len
   catch(e){console.warn('editing copy',n,e);j.err=String(e&&e.message||e);if(!j.cancel&&k)try{await IDB.put('pvx:'+k,{err:j.err,t:Date.now()})}catch(_){}}
   PXV.jobs.delete(n);pxvChip()}}finally{PXV.busy=false;pxvChip()}};
 
+/* ================= camera motion blur ================= */
+/* When the camera moves fast, the frame is drawn several times across a short shutter and blended, like a real camera.
+   On by default; strength in the Scene tab → 3D camera. Used in renders, Check frame and the paused preview
+   (skipped while playing, scrubbing or in Draft so editing stays quick). */
+function cmbCfg(){if(!P.cmb)P.cmb={on:true,amt:.5};return P.cmb}
+function cmbPts(c){const w=W(),h=H(),M=c.k?camMat(c):null,o=[];for(const [x,y] of [[0,0],[w,0],[0,h],[w,h],[w/2,h/2]]){let X=(x-c.cx*w)*c.s+w/2,Y=(y-c.cy*h)*c.s+h/2;if(M){const q=mp(M,X,Y);X=q[0];Y=q[1]}o.push([X,Y])}return o}
+/* how far the picture moves (project pixels) during the shutter */
+function cmbMove(t,sd){const i=shotAt(t),sh=P.shots[i];if(!sh)return 0;const a=starts().a[i];let c1,c2;try{c1=evalCam(sh,t-a-sd/2);c2=evalCam(sh,t-a+sd/2)}catch(e){return 0}if(!c1||!c2)return 0;
+ const p=cmbPts(c1),q=cmbPts(c2);let m=0;for(let j=0;j<p.length;j++)m=Math.max(m,Math.hypot(p[j][0]-q[j][0],p[j][1]-q[j][1]));return m}
+const CMB={acc:document.createElement('canvas'),busy:false,last:0};
+const _rfCMB=renderFrame;renderFrame=function(t){const C=P&&P.cmb||{on:true,amt:.5};
+ if(CMB.busy||!C.on||!(C.amt>0)||(!exporting&&(playing||draftQ||fchScrub())))return _rfCMB.apply(this,arguments);
+ const fps=P.fps||30,sd=Math.min(1,C.amt)/fps,mv=cmbMove(t,sd);CMB.last=mv;if(mv<3)return _rfCMB.apply(this,arguments);
+ let N=Math.round(Math.min(exporting?12:6,Math.max(3,mv/(exporting?2.5:6))));if(N%2===0)N++;
+ CMB.busy=true;const offOld=FCH.off;FCH.off=true;let r;
+ try{const A=CMB.acc;if(A.width!==fb.width||A.height!==fb.height){A.width=fb.width;A.height=fb.height}const ag=A.getContext('2d');ag.setTransform(1,0,0,1,0,0);ag.globalCompositeOperation='source-over';ag.clearRect(0,0,A.width,A.height);
+  /* the middle sample is drawn last, so the editor's click areas match the real frame */
+  const order=[];for(let k=0;k<N;k++)if(k!==(N-1)/2)order.push(k);order.push((N-1)/2);
+  order.forEach((k,j)=>{r=_rfCMB.call(this,t+sd*(k/(N-1)-.5));ag.globalAlpha=1/(j+1);ag.drawImage(fb,0,0)});
+  const g=fb.getContext('2d');g.save();g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.globalCompositeOperation='copy';if(hasFilter)g.filter='none';g.drawImage(A,0,0);g.restore()}
+ finally{FCH.off=offOld;CMB.busy=false}return r};
+/* Scene tab → 3D camera: the switch and the strength */
+(()=>{const f=cam3HTML;cam3HTML=function(sh,i,u){const c=cmbCfg();return f.apply(this,arguments)+`<div class="cmbbox">${tgl('cmbOn','Camera motion blur',c.on,'streaks when the camera moves fast · all scenes')}${c.on?`<div class="fld"><label for="cmbAmt">Shutter <output id="cmbAmtV">${Math.round(c.amt*360)}°</output></label><input type="range" id="cmbAmt" min=".1" max="1" step=".05" value="${c.amt}"></div>`:''}</div>`}})();
+document.addEventListener('change',e=>{const id=e.target&&e.target.id;if(id==='cmbOn'){cmbCfg().on=e.target.checked;commit();refresh();dirty=true}else if(id==='cmbAmt'){cmbCfg().amt=+e.target.value;commit();dirty=true}});
+document.addEventListener('input',e=>{if(e.target&&e.target.id==='cmbAmt'){const v=document.getElementById('cmbAmtV');if(v)v.textContent=Math.round(+e.target.value*360)+'°';cmbCfg().amt=+e.target.value;dirty=true}});
+(()=>{const st=document.createElement('style');st.textContent='.cmbbox{margin-top:10px;padding-top:8px;border-top:1px solid var(--line2)}';document.head.appendChild(st)})();
+/* ================= empty scenes are transparent: nothing of the placeholder reaches the camera ================= */
+(()=>{const f=drawBg;drawBg=function(g,sh,u){const a=sh&&sh.bg&&assets[sh.bg];if(a&&a.el)return f.apply(this,arguments)};
+ drawAroll=function(){}})();
+/* ================= "Motion blur · whole scene": every element of the scene streaks when it moves ================= */
+function sceneEls(i){return P.els.filter(e=>{try{return homeIdx(e)===i}catch(_){return false}})}
+function mbAllApply(){P.shots.forEach((sh,i)=>{if(!sh.mbAll)return;for(const e of sceneEls(i)){if(!e.look)continue;if(!e.look.mblur)e.look.mblur=true}})}
+(()=>{const f=sceneWigHTML;sceneWigHTML=function(sh){const i=P.shots.indexOf(sh);const n=i>=0?sceneEls(i).filter(e=>e.look).length:0;
+ return f.apply(this,arguments)+tgl('sMbAll','Motion blur · whole scene',!!sh.mbAll,`everything in this scene streaks when it moves${n?` (${n} item${n>1?'s':''})`:''}; camera blur is in 3D camera`)}})();
+(()=>{const b=bindFlowScene;bindFlowScene=function(sh){const r=b.apply(this,arguments);const t=document.getElementById('sMbAll');if(t)t.onchange=e=>{const i=P.shots.indexOf(sh);if(i<0)return;sh.mbAll=e.target.checked;
+ for(const el of sceneEls(i))if(el.look)el.look.mblur=sh.mbAll;commit();refresh();dirty=true;toast(sh.mbAll?'Motion blur on for everything in this scene.':'Motion blur off for this scene.')};return r}})();
+(()=>{const c=commit;commit=function(){try{mbAllApply()}catch(e){}return c.apply(this,arguments)}})();
+
 
 /* ---------- shell: menus, panes, project name ---------- */
 function syncChecks(){const set=(id,on)=>{const x=document.getElementById(id);if(x)x.textContent=on?'✓':''};set('ckWork',work);set('ckSafe',safe);set('ckIso',iso);const ar=$('#bAR');if(ar&&P)ar.innerHTML=`<span class="ck"></span>Switch frame to ${P.size[0]>P.size[1]?'9:16 (Shorts)':'16:9'}`}
