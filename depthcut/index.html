@@ -11365,6 +11365,74 @@ let PTG=null;function ptGrain(){if(PTG)return PTG;const N=384,c=document.createE
  q.lineCap='round';for(let i=0;i<260;i++){const x=Math.random()*N,y=Math.random()*N,a=Math.random()*Math.PI*2,l=4+Math.random()*16;q.strokeStyle=`rgba(${Math.random()<.5?'120,110,95':'255,255,250'},${(.12+Math.random()*.18).toFixed(2)})`;q.lineWidth=.4+Math.random()*.6;
   q.beginPath();q.moveTo(x,y);q.quadraticCurveTo(x+Math.cos(a+.6)*l*.5,y+Math.sin(a+.6)*l*.5,x+Math.cos(a)*l,y+Math.sin(a)*l);q.stroke()}return PTG=c}
 
+/* ================= a tool column beside the preview; the scene bar keeps playback, split, keyframe and the scene controls =================
+   The column sits along the left edge of the preview. When the preview gets too short (or too narrow) for it, it becomes a row
+   across the top of the preview, wrapping onto a second row if it has to. */
+const VTB={groups:[['bNull','bText','bShape','bPen','bDraw','bCmt','bMark'],['bFP','bGrid','bPick','bIso','bWork','bSafe'],['bLockSc','bRC','bFrameQ','bDraft']],mode:'v',last:null};
+function vtbSetup(){const mon=document.querySelector('.mon'),sw=document.getElementById('stagewrap'),note=document.getElementById('note');if(!mon||!sw||!note)return;
+ /* the old bar's folding is no longer needed: bring everything home first */
+ try{[...TBO.home.entries()].forEach(([n,h])=>{if(h.ph.parentNode)h.ph.parentNode.replaceChild(n,h.ph);n.classList.remove('inmore');n.removeAttribute('data-tbg');n.querySelectorAll('.lbl.tbgen').forEach(x=>x.remove())});TBO.home.clear()}catch(e){}
+ let row=document.getElementById('monrow'),bar=document.getElementById('vtb');
+ if(!row){row=document.createElement('div');row.id='monrow';row.className='monrow';sw.before(row);bar=document.createElement('div');bar.id='vtb';bar.className='vtb';bar.setAttribute('role','toolbar');bar.setAttribute('aria-label','Tools');row.appendChild(bar);row.appendChild(sw)}
+ VTB.groups.forEach((ids,gi)=>{let g=bar.querySelector(`.vg[data-g="${gi}"]`);if(!g){g=document.createElement('div');g.className='vg';g.dataset.g=gi;bar.appendChild(g)}
+  ids.forEach(id=>{const b=document.getElementById(id);if(b&&b.parentElement!==g)g.appendChild(b)})});
+ const z=document.getElementById('bZo');if(z&&z.parentElement&&!bar.contains(z)){const zg=z.parentElement;zg.classList.add('vg','vz');bar.appendChild(zg)}
+ /* menus that belonged to the old bar float next to their button */
+ ['tmenu','shmenu'].forEach(id=>{const m=document.getElementById(id);if(m&&m.parentElement!==document.body)document.body.appendChild(m)});
+ /* scene bar: playback + run time, split + keyframe, then the scene name, then Scene / Fit / Zoom */
+ let pb=document.getElementById('sbPlay');if(!pb){pb=document.createElement('span');pb.id='sbPlay';pb.className='sbplay';note.insertBefore(pb,note.firstChild)}
+ ['bStart','bPlay','time'].forEach(id=>{const b=document.getElementById(id);if(b&&b.parentElement!==pb)pb.appendChild(b)});
+ let ed=document.getElementById('sbEdit');if(!ed){ed=document.createElement('span');ed.id='sbEdit';ed.className='sbedit';pb.after(ed)}
+ ['bCut','bSplit'].forEach(id=>{const b=document.getElementById(id);if(b&&b.parentElement!==ed)ed.appendChild(b)});
+ const sv=document.getElementById('sbView');if(sv&&!sv.children.length)sv.remove();
+ const tr=document.querySelector('.trans');if(tr)tr.classList.add('gone');
+ vtbFit()}
+function vtbFit(){const bar=document.getElementById('vtb'),row=document.getElementById('monrow');if(!bar||!row)return;
+ /* one column if it fits, two columns if that fits, otherwise a row across the top */
+ const gs=[...bar.querySelectorAll('.vg')],cnt=g=>[...g.children].filter(b=>!b.hidden&&(b.tagName==='BUTTON')).length,BH=31,GP=10,PAD=14;
+ const hs=gs.map(g=>cnt(g)*BH+GP),one=hs.reduce((a,b)=>a+b,PAD),half=Math.ceil(gs.length/2),two=Math.max(hs.slice(0,half).reduce((a,b)=>a+b,PAD),hs.slice(half).reduce((a,b)=>a+b,PAD));
+ const H=row.clientHeight,W=row.clientWidth,m=W<520?'h':H>=one?'v1':H>=two?'v2':'h';
+ gs.forEach((g,i)=>{g.style.gridColumn=m==='v2'?String(i<half?1:2):'';g.style.gridRow=m==='v2'?String(i<half?i+1:i-half+1):''});
+ if(m!==VTB.mode){VTB.mode=m;row.classList.toggle('mv',m!=='h');row.classList.toggle('mh',m==='h');bar.classList.toggle('c2',m==='v2');bar.setAttribute('aria-orientation',m==='h'?'horizontal':'vertical')}}
+/* the old bar's layout function now just keeps the column in place */
+tboLayout=function(){try{vtbSetup()}catch(e){console.warn(e)}};
+setTimeout(vtbSetup,0);setTimeout(vtbSetup,1300);setTimeout(vtbSetup,3000);
+(()=>{const ro=new ResizeObserver(()=>vtbFit());const go=()=>{const r=document.getElementById('monrow');if(r)ro.observe(r);else setTimeout(go,200)};go()})();
+/* place the floating menus beside the column (or under the row) */
+document.addEventListener('pointerdown',e=>{const b=e.target.closest&&e.target.closest('#vtb button');if(b)VTB.last=b},true);
+function vtbPlace(m,anchor){const bar=document.getElementById('vtb');if(!bar||!anchor||!bar.contains(anchor))return;const r=anchor.getBoundingClientRect(),br=bar.getBoundingClientRect();
+ m.style.position='fixed';m.style.bottom='auto';m.style.right='auto';const h=m.offsetHeight,w=m.offsetWidth;
+ if(VTB.mode!=='h'){m.style.left=(br.right+8)+'px';m.style.top=Math.max(8,Math.min(innerHeight-h-8,r.top-6))+'px'}
+ else{m.style.left=Math.max(8,Math.min(innerWidth-w-8,r.left))+'px';m.style.top=(br.bottom+6)+'px'}}
+(()=>{const anc={tmenu:'bText',shmenu:'bShape',gsMenu:'bGrid'};const mo=new MutationObserver(ms=>{for(const x of ms){const m=x.target;if(!m.hidden){const a=document.getElementById(anc[m.id]);requestAnimationFrame(()=>vtbPlace(m,a))}}});
+ const hook=()=>{let all=true;for(const id in anc){const m=document.getElementById(id);if(m&&!m.__vtb){m.__vtb=1;mo.observe(m,{attributes:true,attributeFilter:['hidden']})}else if(!m)all=false}if(!all)setTimeout(hook,500)};hook();
+ /* the grid menu repositions itself on open; move it once more after it has */
+ document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#bGrid'))requestAnimationFrame(()=>{const m=document.getElementById('gsMenu');if(m&&!m.hidden)vtbPlace(m,document.getElementById('bGrid'))})})})();
+(()=>{const st=document.createElement('style');st.textContent=`
+.trans.gone{display:none!important}
+.monrow{flex:1;min-height:0;display:flex;position:relative}.monrow>.stagewrap{flex:1;min-width:0;min-height:0}
+.vtb{flex:none;display:flex;gap:0;background:var(--chrome);z-index:5}
+.vtb .vg{display:flex;align-items:center;gap:2px}
+.vtb .ib{width:34px;height:32px;padding:0;display:inline-grid;place-items:center;border-radius:8px;flex:none;margin:0}.vtb .ib .lbl{display:none!important}
+.vtb .ib svg{width:17px;height:17px}
+.vtb #bDraft{border:1px solid transparent}.vtb #bDraft[aria-pressed=true]{background:rgba(242,183,5,.16);color:var(--acc);border-color:rgba(242,183,5,.55)}
+.vtb #bFrameQ{border:0;margin:0;padding:0}
+.vtb .ib[aria-pressed=true],.vtb .ib.on{background:rgba(255,255,255,.09);color:var(--ink)}.vtb #bWork[aria-pressed=true]{background:rgba(242,183,5,.14);color:var(--acc)}
+.vtb .vz,#vtb .zgrp{border:0!important;background:none!important;padding:0!important;margin:0!important;box-shadow:none!important;height:auto!important}#vtb #bFrameQ .lbl,#vtb #bDraft .lbl,#vtb .ib .lbl{display:none!important}#vtb #bFrameQ,#vtb #bDraft{width:34px!important;padding:0!important;margin:0!important;border:1px solid transparent}#vtb #bDraft[aria-pressed=true]{border-color:rgba(242,183,5,.55)}
+.vtb .vz .zlab{font-size:10.5px;font-weight:600;width:34px}
+.monrow.mv{flex-direction:row}.monrow.mv .vtb{flex-direction:column;align-items:center;padding:6px 5px;border-right:1px solid var(--line);overflow:hidden}
+.monrow.mv .vtb .ib{height:29px}.monrow.mv .vtb .vg{flex-direction:column;padding:4px 0}.monrow.mv .vtb:not(.c2) .vg+.vg{border-top:1px solid var(--line2)}
+.monrow.mv .vtb.c2{display:grid;grid-template-columns:auto auto;align-content:start;column-gap:3px;padding:6px 4px}.monrow.mv .vtb.c2 .vg[data-g='1'],.monrow.mv .vtb.c2 .vz{border-top:1px solid var(--line2)}
+.monrow.mh{flex-direction:column}.monrow.mh .vtb{flex-direction:row;flex-wrap:wrap;align-items:center;padding:4px 8px;border-bottom:1px solid var(--line);row-gap:2px}
+.monrow.mh .vtb .vg{flex-direction:row;padding:0 4px}.monrow.mh .vtb .vg+.vg{border-left:1px solid var(--line2)}
+#note{display:flex;align-items:center;gap:8px;overflow:hidden;max-height:none;min-height:46px;padding:5px 12px}
+#note .sbplay{display:inline-flex;align-items:center;gap:6px;flex:none}#note .sbplay .play{width:32px;height:32px}#note .sbplay .time{white-space:nowrap;display:inline-flex;align-items:baseline;margin:0 4px 0 6px;flex:none;font-size:13px;color:var(--ink)}#note .time small{display:inline!important;color:var(--mut);font-weight:400;background:none!important;border:0!important;padding:0!important;margin:0 0 0 5px!important;font-size:12px;box-shadow:none!important;min-width:0!important;height:auto!important;white-space:pre}
+#note .sbedit{display:inline-flex;align-items:center;gap:2px;flex:none;padding:0 8px;border-left:1px solid var(--line2);border-right:1px solid var(--line2)}
+#note .sbedit .ib{width:32px;height:30px;padding:0;display:inline-grid;place-items:center}#note .sbedit .lbl{display:none!important}
+#note .time .ts,#note .time .tt{display:none!important}#note .tlc input[type=range]{width:120px;min-width:50px;flex:0 1 auto}#note .tlc{display:inline-flex;align-items:center;gap:6px;min-width:0}#note .tlc label{display:inline-flex;align-items:center;gap:6px;min-width:0}
+#noteTx{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#note .tlc{flex:none;margin-left:auto}#note .tlc>*{flex:none}
+.tmenu{z-index:60}`;document.head.appendChild(st)})();
+
 
 /* ---------- shell: menus, panes, project name ---------- */
 function syncChecks(){const set=(id,on)=>{const x=document.getElementById(id);if(x)x.textContent=on?'✓':''};set('ckWork',work);set('ckSafe',safe);set('ckIso',iso);const ar=$('#bAR');if(ar&&P)ar.innerHTML=`<span class="ck"></span>Switch frame to ${P.size[0]>P.size[1]?'9:16 (Shorts)':'16:9'}`}
