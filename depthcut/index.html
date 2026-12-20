@@ -11369,7 +11369,7 @@ let PTG=null;function ptGrain(){if(PTG)return PTG;const N=384,c=document.createE
    The column sits along the left edge of the preview. When the preview gets too short (or too narrow) for it, it becomes a row
    across the top of the preview, wrapping onto a second row if it has to. */
 /* most used at the top, least used at the bottom */
-const VTB={groups:[['bText','bShape','bDraw','bPen','bMark'],['bDraft','bFrameQ','bRC'],['bGrid','bFP','bPick'],['bLockSc']],hide:['bCmt','bIso','bWork','bSafe','bNull'],mode:null,last:null};
+const VTB={groups:[['bText','bShape','bDraw','bPen','bMark'],['bDraft','bFrameQ','bRC'],['bGrid','bFP','bPick']],hide:['bCmt','bIso','bWork','bSafe','bNull'],mode:null,last:null};
 function vtbSetup(){const mon=document.querySelector('.mon'),sw=document.getElementById('stagewrap'),note=document.getElementById('note');if(!mon||!sw||!note)return;
  /* the old bar's folding is no longer needed: bring everything home first */
  try{[...TBO.home.entries()].forEach(([n,h])=>{if(h.ph.parentNode)h.ph.parentNode.replaceChild(n,h.ph);n.classList.remove('inmore');n.removeAttribute('data-tbg');n.querySelectorAll('.lbl.tbgen').forEach(x=>x.remove())});TBO.home.clear()}catch(e){}
@@ -11389,7 +11389,7 @@ function vtbSetup(){const mon=document.querySelector('.mon'),sw=document.getElem
  let pb=document.getElementById('sbPlay');if(!pb){pb=document.createElement('span');pb.id='sbPlay';pb.className='sbplay';note.insertBefore(pb,note.firstChild)}
  ['bStart','bPlay','time'].forEach(id=>{const b=document.getElementById(id);if(b&&b.parentElement!==pb)pb.appendChild(b)});
  let ed=document.getElementById('sbEdit');if(!ed){ed=document.createElement('span');ed.id='sbEdit';ed.className='sbedit';pb.after(ed)}
- ['bCut','bSplit'].forEach(id=>{const b=document.getElementById(id);if(b&&b.parentElement!==ed)ed.appendChild(b)});
+ ['bCut','bSplit','bLockSc'].forEach(id=>{const b=document.getElementById(id);if(b)ed.appendChild(b)});
  const sv=document.getElementById('sbView');if(sv&&!sv.children.length)sv.remove();
  const tr=document.querySelector('.trans');if(tr)tr.classList.add('gone');
  vtbFit()}
@@ -11433,7 +11433,7 @@ function vtbPlace(m,anchor){const bar=document.getElementById('vtb');if(!bar||!a
 #note{display:flex;align-items:center;gap:8px;overflow:hidden;max-height:none;min-height:46px;padding:5px 12px}
 #note .sbplay{display:inline-flex;align-items:center;gap:6px;flex:none}#note .sbplay .play{width:32px;height:32px}#note .sbplay .time{white-space:nowrap;display:inline-flex;align-items:baseline;margin:0 4px 0 6px;flex:none;font-size:13px;color:var(--ink)}#note .time small{display:inline!important;color:var(--mut);font-weight:400;background:none!important;border:0!important;padding:0!important;margin:0 0 0 5px!important;font-size:12px;box-shadow:none!important;min-width:0!important;height:auto!important;white-space:pre}
 #note .sbedit{display:inline-flex;align-items:center;gap:2px;flex:none;padding:0 8px;border-left:1px solid var(--line2);border-right:1px solid var(--line2)}
-#note .sbedit .ib{width:32px;height:30px;padding:0;display:inline-grid;place-items:center}#note .sbedit .lbl{display:none!important}
+#note .sbedit .ib{width:32px;height:30px;padding:0;display:inline-grid;place-items:center}#note .sbedit .lbl{display:none!important}#note .sbedit #bLockSc[aria-pressed=true]{background:rgba(242,183,5,.14);color:var(--acc)}
 #note .time .ts,#note .time .tt{display:none!important}#note .tlc input[type=range]{width:120px;min-width:50px;flex:0 1 auto}#note .tlc{display:inline-flex;align-items:center;gap:6px;min-width:0}#note .tlc label{display:inline-flex;align-items:center;gap:6px;min-width:0}
 #noteTx{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#note .tlc{flex:none;margin-left:auto}#note .tlc>*{flex:none}
 .tmenu{z-index:60}`;document.head.appendChild(st)})();
