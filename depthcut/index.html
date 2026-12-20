@@ -11108,7 +11108,7 @@ body{background:var(--bg)}
 const CMDK={open:false,keys:(()=>{try{return JSON.parse(localStorage.getItem('dc-keys')||'{}')}catch(e){return{}}})()};
 function cmdList(){const out=[],seen=new Set();const add=(el,label,sec,kbd)=>{label=String(label||'').replace(/\s+/g,' ').replace(/[…]$/,'').trim();if(!label||label.length<2)return;const id=el.id?'#'+el.id:sec+':'+label;if(seen.has(id))return;seen.add(id);out.push({id,el,label,sec,kbd:kbd||'',ic:el.dataset&&el.dataset.ic||''})};
  document.querySelectorAll('.menu').forEach(m=>{const sec=({mFile:'File',mEdit:'Edit',mView:'View'})[m.id]||'Menu';m.querySelectorAll('.mi').forEach(b=>{if(b.hidden||b.disabled)return;const k=b.querySelector('kbd');add(b,[...b.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join(' ')||b.textContent.replace(k?k.textContent:'',''),sec,k&&k.textContent)})});
- document.querySelectorAll('.trans button,#tMoreP button').forEach(b=>{if(b.hidden||b.disabled||b.id==='bTMore')return;const t=b.title||b.getAttribute('aria-label')||'';const m=/\(([^)]{1,9})\)\s*$/.exec(t);add(b,t.split(/[:(]/)[0],'Preview bar',m&&m[1])});
+ document.querySelectorAll('.trans button,#tMoreP button,#vtb button,#note .sbedit button').forEach(b=>{if(b.hidden||b.disabled||b.id==='bTMore')return;const t=b.title||b.getAttribute('aria-label')||'';const m=/\(([^)]{1,9})\)\s*$/.exec(t);add(b,t.split(/[:(]/)[0],'Preview bar',m&&m[1])});
  document.querySelectorAll('.top button').forEach(b=>{if(b.hidden||b.disabled||b.classList.contains('mbtn')||b.closest('.menu'))return;add(b,(b.textContent.trim()||b.title||b.getAttribute('aria-label')||'').split(/[:(]/)[0],'Top bar')});
  document.querySelectorAll('.right .ptabs [data-tab]').forEach(b=>add(b,'Show the '+b.textContent.replace(/\(\d+\)/,'').trim()+' panel','Panels'));
  document.querySelectorAll('.left .ptabs [data-ltab]').forEach(b=>add(b,'Show '+b.textContent.replace(/·.*$/,'').trim(),'Panels'));
@@ -11369,7 +11369,7 @@ let PTG=null;function ptGrain(){if(PTG)return PTG;const N=384,c=document.createE
    The column sits along the left edge of the preview. When the preview gets too short (or too narrow) for it, it becomes a row
    across the top of the preview, wrapping onto a second row if it has to. */
 /* most used at the top, least used at the bottom */
-const VTB={groups:[['bText','bShape','bDraw','bPen','bMark'],['bDraft','bFrameQ','bRC'],['bGrid','bFP','bPick','bIso'],['bWork','bSafe','bLockSc','bNull']],hide:['bCmt'],mode:null,last:null};
+const VTB={groups:[['bText','bShape','bDraw','bPen','bMark'],['bDraft','bFrameQ','bRC'],['bGrid','bFP','bPick'],['bLockSc']],hide:['bCmt','bIso','bWork','bSafe','bNull'],mode:null,last:null};
 function vtbSetup(){const mon=document.querySelector('.mon'),sw=document.getElementById('stagewrap'),note=document.getElementById('note');if(!mon||!sw||!note)return;
  /* the old bar's folding is no longer needed: bring everything home first */
  try{[...TBO.home.entries()].forEach(([n,h])=>{if(h.ph.parentNode)h.ph.parentNode.replaceChild(n,h.ph);n.classList.remove('inmore');n.removeAttribute('data-tbg');n.querySelectorAll('.lbl.tbgen').forEach(x=>x.remove())});TBO.home.clear()}catch(e){}
@@ -11394,9 +11394,10 @@ function vtbSetup(){const mon=document.querySelector('.mon'),sw=document.getElem
  const tr=document.querySelector('.trans');if(tr)tr.classList.add('gone');
  vtbFit()}
 function vtbFit(){const bar=document.getElementById('vtb'),row=document.getElementById('monrow');if(!bar||!row)return;
- /* one column if it fits, otherwise a row across the top of the preview */
- const n=bar.querySelectorAll('.vg:not([hidden]) > button:not([hidden])').length,g=bar.querySelectorAll('.vg:not([hidden])').length,one=n*34+g*9+14;
- const H=row.clientHeight,W=row.clientWidth,m=(W<520||H<one)?'h':'v';
+ /* stay a column: squeeze the spacing first (buttons 34px down to 24px); only when they would touch, move to a row on top */
+ const n=bar.querySelectorAll('.vg:not([hidden]) > button:not([hidden])').length,g=bar.querySelectorAll('.vg:not([hidden])').length,H=row.clientHeight,W=row.clientWidth;
+ const sep=H>=n*34+g*11+12?11:5,bh=Math.min(34,Math.floor((H-12-g*sep)/Math.max(1,n))),m=(W<420||bh<24)?'h':'v';
+ bar.style.setProperty('--vb',(m==='v'?bh:32)+'px');bar.style.setProperty('--vs',(sep/2)+'px');
  if(m!==VTB.mode){VTB.mode=m;row.classList.toggle('mv',m==='v');row.classList.toggle('mh',m==='h');bar.setAttribute('aria-orientation',m==='h'?'horizontal':'vertical')}}
 /* the old bar's layout function now just keeps the column in place */
 tboLayout=function(){try{vtbSetup()}catch(e){console.warn(e)}};
@@ -11424,8 +11425,8 @@ function vtbPlace(m,anchor){const bar=document.getElementById('vtb');if(!bar||!a
 .vtb .ib[aria-pressed=true],.vtb .ib.on{background:rgba(255,255,255,.09);color:var(--ink)}.vtb #bWork[aria-pressed=true]{background:rgba(242,183,5,.14);color:var(--acc)}
 .vtb .vz,#vtb .zgrp{border:0!important;background:none!important;padding:0!important;margin:0!important;box-shadow:none!important;height:auto!important}#vtb #bFrameQ .lbl,#vtb #bDraft .lbl,#vtb .ib .lbl{display:none!important}#vtb #bFrameQ,#vtb #bDraft{width:34px!important;padding:0!important;margin:0!important;border:1px solid transparent}#vtb #bDraft[aria-pressed=true]{border-color:rgba(242,183,5,.55)}
 .vtb .vz .zlab{font-size:10.5px;font-weight:600;width:34px}
-.monrow.mv{flex-direction:row}.monrow.mv .vtb{flex-direction:column;align-items:center;padding:4px 6px;border-right:1px solid var(--line);overflow:hidden}
-.monrow.mv .vtb .ib{height:32px}.monrow.mv .vtb .vg{flex-direction:column;padding:5px 0;gap:2px}.monrow.mv .vtb .vg:not([hidden])~.vg:not([hidden]){border-top:1px solid var(--line2)}.monrow.mv .vtb .vg{width:34px}
+.monrow.mv{flex-direction:row}.monrow.mv .vtb{flex-direction:column;align-items:center;padding:2px 6px;border-right:1px solid var(--line);overflow:hidden}
+.monrow.mv .vtb .ib{height:calc(var(--vb,32px) - 2px)}.monrow.mv .vtb .vg{flex-direction:column;padding:var(--vs,5px) 0;gap:2px}.monrow.mv .vtb .vg:not([hidden])~.vg:not([hidden]){border-top:1px solid var(--line2)}.monrow.mv .vtb .vg{width:34px}
 .monrow.mv .vtb.c2{display:grid;grid-template-columns:auto auto;align-content:start;column-gap:3px;padding:6px 4px}.monrow.mv .vtb.c2 .vg[data-g='1'],.monrow.mv .vtb.c2 .vz{border-top:1px solid var(--line2)}
 .monrow.mh{flex-direction:column}.monrow.mh .vtb{flex-direction:row;flex-wrap:wrap;align-items:center;padding:4px 8px;border-bottom:1px solid var(--line);row-gap:2px}
 .monrow.mh .vtb .vg{flex-direction:row;padding:0 4px}.monrow.mh .vtb .vg:not([hidden])~.vg:not([hidden]){border-left:1px solid var(--line2)}
