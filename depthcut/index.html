@@ -11438,6 +11438,21 @@ function vtbPlace(m,anchor){const bar=document.getElementById('vtb');if(!bar||!a
 #noteTx{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#note .tlc{flex:none;margin-left:auto}#note .tlc>*{flex:none}
 .tmenu{z-index:60}`;document.head.appendChild(st)})();
 
+/* ================= editing copies: made once, then reused ================= */
+/* A video bigger than 720p gets a light 720p copy for smooth editing (renders use the original). The copy is kept and reused.
+   Before, the app started a copy as soon as a linked video was opened, before the file had been read, so the
+   "Making an editing copy" strip appeared on every open, and a video that could not be copied was retried every time.
+   Now it waits for the file, looks for the kept copy first, and remembers videos that cannot be copied. */
+PXV.chk=new Set();
+pxvQueue=async function(n){if(!PXV.on||PXV.jobs.has(n)||PXV.chk.has(n))return;const a=assets[n];if(!a||a._vprox)return;
+ if(!(a.blob||a.full_blob))return; /* the full read is still running; it calls pxvScan again when done */
+ const k=pxvKey(n,a);PXV.chk.add(n);try{if(await pxvLoad(n))return;const bad=await IDB.get('pvx:'+k);if(bad&&bad.err)return}finally{PXV.chk.delete(n)}
+ if(PXV.jobs.has(n)||a._vprox||!PXV.on)return;PXV.jobs.set(n,{n,p:0});PXV.queue.push(n);pxvChip();pxvRun()};
+pxvRun=async function(){if(PXV.busy)return;PXV.busy=true;try{while(PXV.queue.length){const n=PXV.queue.shift(),j=PXV.jobs.get(n);if(!j)continue;const a=assets[n],k=a&&pxvKey(n,a);
+  try{if(await pxvLoad(n)){PXV.jobs.delete(n);continue}const blob=await pxvMake(n,j);if(blob){pxvAttach(n,blob);try{await IDB.put(k,{blob,t:Date.now()})}catch(e){}}}
+  catch(e){console.warn('editing copy',n,e);j.err=String(e&&e.message||e);if(!j.cancel&&k)try{await IDB.put('pvx:'+k,{err:j.err,t:Date.now()})}catch(_){}}
+  PXV.jobs.delete(n);pxvChip()}}finally{PXV.busy=false;pxvChip()}};
+
 
 /* ---------- shell: menus, panes, project name ---------- */
 function syncChecks(){const set=(id,on)=>{const x=document.getElementById(id);if(x)x.textContent=on?'✓':''};set('ckWork',work);set('ckSafe',safe);set('ckIso',iso);const ar=$('#bAR');if(ar&&P)ar.innerHTML=`<span class="ck"></span>Switch frame to ${P.size[0]>P.size[1]?'9:16 (Shorts)':'16:9'}`}
