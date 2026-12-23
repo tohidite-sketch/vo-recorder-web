@@ -3,6 +3,7 @@ import { A, commit, select, seek, redraw, emit } from './state.js';
 import * as M from '../core/model.js';
 import { valueAt } from '../core/keys.js';
 import { camValues } from '../render/frame.js';
+import { VQ, viewVals, setView, hasView, stepsToKeys } from '../render/map.js';
 import { groupsOf, usedGroups, timesOf, keysOf, gapsOf, setGap, isPause, stateAt, setAt, waitAt, waitFrom } from '../core/flow.js';
 import { h, icon, drag, hold, menu, toast, touch } from './dom.js';
 A.open = A.open || new Set(); export const isOpen = (id) => A.open.has(id);
@@ -10,10 +11,10 @@ export const toggleOpen = (id) => { A.open.has(id) ? A.open.delete(id) : A.open.
 export const hasTracks = (it) => !!(usedGroups(it).length || (it.in && it.in.k !== 'none') || (it.out && it.out.k !== 'none'));
 /** the small arrow in front of a name */
 export const caret = (id, on, what) => h('button.car', { type: 'button', cls: isOpen(id) ? 'on' : on ? '' : 'none', title: isOpen(id) ? 'Fold its animations away' : 'Show each animation on its own row', 'aria-label': (isOpen(id) ? 'Fold ' : 'Unfold ') + (what || 'animations'), 'aria-expanded': String(isOpen(id)), onclick: (e) => { e.stopPropagation(); toggleOpen(id); } }, icon('next'));
-const cam = (o) => !o.type, defs = (o) => (cam(o) ? M.CAM : M.PROPS), valNow = (o, q, t) => (cam(o) ? camValues({ cam: o }, t)[q] : M.valuesAt(o, t)[q]);
+const cam = (o) => !o.type, defs = (o) => (cam(o) ? M.CAM : M.PROPS), valNow = (o, q, t) => (cam(o) ? camValues({ cam: o }, t)[q] : o.map && VQ.includes(q) ? viewVals(o, t)[q] : M.valuesAt(o, t)[q]);
 /** key one group at time t with what it shows now */
-function keyGroup(o, g, t) { const P = groupsOf(o)[g][1], V = P.map((q) => valNow(o, q, t)); P.forEach((q, i) => { const tr = o.k[q] || (o.k[q] = []), k = tr.find((x) => Math.abs(x.t - t) < 1 / 120); if (k) k.v = V[i]; else tr.push({ t, v: V[i], e: 'inout' }); tr.sort((a, b) => a.t - b.t); }); }
-const dropKeys = (o, g, ks) => { for (const q of groupsOf(o)[g][1]) { const tr = o.k[q]; if (!tr) continue; const last = valueAt(tr, 1e9, o.a[q]); o.k[q] = tr.filter((k) => !ks.includes(k)); if (!o.k[q].length) { delete o.k[q]; o.a[q] = last; } } };
+function keyGroup(o, g, t) { if (o.map && VQ.includes(groupsOf(o)[g][1][0])) stepsToKeys(o); const P = groupsOf(o)[g][1], V = P.map((q) => valNow(o, q, t)); P.forEach((q, i) => { const tr = o.k[q] || (o.k[q] = []), k = tr.find((x) => Math.abs(x.t - t) < 1 / 120); if (k) k.v = V[i]; else tr.push({ t, v: V[i], e: 'inout' }); tr.sort((a, b) => a.t - b.t); }); }
+const dropKeys = (o, g, ks) => { const v = o.map && viewVals(o, A.t); for (const q of groupsOf(o)[g][1]) { const tr = o.k[q]; if (!tr) continue; const last = valueAt(tr, 1e9, o.a[q]); o.k[q] = tr.filter((k) => !ks.includes(k)); if (!o.k[q].length) { delete o.k[q]; if (o.map && VQ.includes(q)) { if (!hasView(o)) setView(o, A.t, v); } else o.a[q] = last; } } };
 const EN = { inout: 'Smooth start and stop', out: 'Soft landing', in: 'Slow start', linear: 'Even speed', back: 'Overshoot', spring: 'Spring', hold: 'Jump' };
 /** o: item or camera; off: its time 0 on the timeline; lo, hi: the part it may use (own time); T: { X, snapT } */
 export function trackRows(o, id, T, off, lo, hi) {

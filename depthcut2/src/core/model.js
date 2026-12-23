@@ -98,7 +98,7 @@ export function setProp(o, q, t, v, { auto = false, start = 0, table = PROPS } =
 /** save a pose: key every property that already moves, or position + scale + rotation the first time */
 export function addPose(o, t, table = PROPS) {
   const ks = Object.keys(o.k), qs = ks.length ? ks : table === PROPS ? ['x', 'y', 'sc', 'rot'] : ['x', 'y', 'z', 'zoom'];
-  for (const q of qs) { const tr = o.k[q] || (o.k[q] = []); setKey(tr, t, valueAt(tr, t, o.a[q] ?? table[q].d)); }
+  for (const q of qs) { const tr = o.k[q] || (o.k[q] = []); setKey(tr, t, valueAt(tr, t, o.a[q] ?? table[q]?.d ?? 0)); }
 }
 export function removePose(o, t) { for (const q of Object.keys(o.k)) { o.k[q] = o.k[q].filter((k) => Math.abs(k.t - t) > 1 / 120); if (!o.k[q].length) delete o.k[q]; } }
 export function keysAt(o, t) { const r = []; for (const q in o.k) for (const k of o.k[q]) if (Math.abs(k.t - t) < 1 / 120) r.push(k); return r; }

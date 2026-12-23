@@ -55,7 +55,7 @@ function textSecs(it) {
 }
 export function keyKids(g) { const L = A.P.items.filter((x) => x.parent === g.id && A.t >= x.start - 1e-4 && A.t <= x.end + 1e-4), t = M.frame(A.P, A.t); if (!L.length) return toast('Nothing in this group is on screen at the playhead.'); [g, ...L].forEach((x) => M.addPose(x, Math.max(x.start, Math.min(x.end, t)))); commit('Keyframes for the whole group'); toast(`A keyframe is saved for all ${L.length} items in the group.`); }
 function look(it) { const o = [], L = it.look;
-  if (it.caps) o.push(...capsSec(it)); if (it.type === 'text') o.push(...(it.caps ? textSecs(it).slice(1) : textSecs(it))); if (it.type === 'map') o.push(...mapSec(it));
+  if (it.caps) o.push(...capsSec(it)); if (it.type === 'text') o.push(...(it.caps ? textSecs(it).slice(1) : textSecs(it))); if (it.type === 'map') o.push(...mapSec(it, poseBox));
   if (it.type === 'shape') o.push(...F.shapeSec(it)); if (it.type === 'mark') o.push(...F.markSec(it)); if (it.type === 'callout') o.push(...F.calloutSec(it)); if (it.type === 'char') o.push(...F.charSec(it).flat()); if (it.type === 'fx') return F.fxSec(it, prop(it, 'op'));
   if (it.type === 'ink') o.push(sec('Drawing', plain('Draws in', { min: 0, max: 8, step: 0.05, d: 0.6, u: 's' }, it, 'draw'), num('Speed', { min: 0.1, max: 5, step: 0.1, u: '×' }, () => { const b = 0.6 * it.strokes.length; return it.draw > 0 ? b / it.draw : 5; }, (v) => (it.draw = M.r3((0.6 * it.strokes.length) / Math.max(0.05, v)))), strokeSec(it)));
   if (it.type === 'legacy') { o.push(sec('From Depth Cut 1', h('p.hint', { style: { margin: 0 } }, 'Depth Cut 2 does not know this kind of item. It is kept in the project, untouched.'))); return o; }

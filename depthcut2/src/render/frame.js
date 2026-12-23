@@ -10,7 +10,7 @@ import * as D from '../pack/draw.js';
 import { wire, setEnv, view_ as view, elGeom } from '../pack/env.js';
 import { animPicture, readyPages } from '../pack/pages.js';
 import { modelPicture } from '../pack/model.js';
-import { drawMap, geo } from './map.js';
+import { drawMap, geo, settleMaps } from './map.js';
 
 const io = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2), o3 = (x) => 1 - Math.pow(1 - x, 3), expo = (x) => (x >= 1 ? 1 : 1 - Math.pow(2, -10 * x)), back = (x) => 1 + 2.70158 * Math.pow(x - 1, 3) + 1.70158 * Math.pow(x - 1, 2);
 const R = Math.PI / 180, hash = (n) => { const x = Math.sin(n * 91.7 + 3.1) * 43758.5453; return x - Math.floor(x); };
@@ -113,7 +113,7 @@ const cutOut = (it) => it.look.key || (it.erase && it.erase.some((q) => q.on));
 function body(g, P, it, tt, media, o) { if (!it.flip) return body0(g, P, it, tt, media, o); g.save(); g.scale(-1, 1); try { return body0(g, P, it, tt, media, o); } finally { g.restore(); } }
 function body0(g, P, it, tt, media, o) {
   if (it.type === 'text') return drawText(g, it, tt, o.sc);
-  if (it.type === 'map') return drawMap(g, it.map, it.size, it.size * (it.map.asp || 0.5625), tt, { k: (o.k || 1) * (o.sc || 1) });
+  if (it.type === 'map') return drawMap(g, it.map, it.size, it.size * (it.map.asp || 0.5625), tt, { k: (o.k || 1) * (o.sc || 1), it, final: NOW && NOW.final, fast: NOW && NOW.fast, thumb: NOW && NOW.thumb });
   if (it.type === 'ink') return drawInk(g, it, tt, o);
   if (it.type === 'mark') return D.drawMarkup(g, view(it), tt, !!it._live);
   if (it.type === 'callout') return D.drawCallout(g, view(it), it._live ? 99 : tt, o);
@@ -219,11 +219,12 @@ function intoArea(g, P, A, t, p, o, X, side) {
 }
 let NOW = null;
 wire({ geom: (P, it, t, media, st) => geom(P, it, t, media, st), half: (P, it, media) => half(P, it, media), home: (P, it) => homeOf(P, it), inout: (it, t) => { const o = inout(it, t); return { ...o, wipe: o.wipe }; }, drawItem, body, camera: (P, s, u) => cameraAt(P, s, u), op: (it, t) => valueAt(it.k.op, t, it.a.op ?? 1), scenePic: (c, j, tt) => NOW.pics(c, j, tt), cut: (it, a, c) => cut(it, a, c) });
+const chop = (P, t) => { const s = P.scenes[sceneAt(P, t)]; return s.choppy ? Math.floor(t * s.choppy + 1e-6) / s.choppy : t; }, mapsAt = (P, t) => P.items.filter((i) => i.type === 'map' && !i.hidden && t >= i.start - 1 && t < i.end + 1);
 /** everything that has to be loaded or worked out before a frame is final */
-export async function settle(P, t, media) { setEnv({ P, st: starts(P), final: true, draft: false, playing: false }); await Promise.all([P.items.some((i) => i.type === 'map' && t >= i.start - 2 && t < i.end + 2) ? geo().catch(() => null) : null, media.seek(P, t), D.seekClips(t), readyPages(t), D.ready()]); }
+export async function settle(P, t, media) { setEnv({ P, st: starts(P), final: true, draft: false, playing: false }); await Promise.all([P.items.some((i) => i.type === 'map' && t >= i.start - 2 && t < i.end + 2) ? geo().then(() => settleMaps(mapsAt(P, t), chop(P, t)), () => null) : null, media.seek(P, t), D.seekClips(t), readyPages(t), D.ready()]); }
 
 /** draw time t into ctx (canvas size sets the detail). opt: media, final (export), draft (fast) */
-export function render(g, P, t, opt) { const st = starts(P), s = P.scenes[sceneAt(P, t)]; if (s.choppy) t = Math.floor(t * s.choppy + 1e-6) / s.choppy; t = clamp(t, 0, Math.max(0, st.total - 1e-4)); const X = (NOW = { media: opt.media, final: !!opt.final, draft: !!opt.draft, dim: opt.dim || null, k: g.canvas.width / P.size[0], st }); opt.media.P = P; opt.media.pass = (opt.media.pass || 0) + 1; opt.media.still = !!opt.final; setEnv({ P, st, X, k: X.k, w: g.canvas.width, h: g.canvas.height, t, final: X.final, draft: X.draft, playing: !!opt.playing, fb: g.canvas, edit: opt.edit || null }); g.canvas.width && g.setTransform(1, 0, 0, 1, 0, 0);
+export function render(g, P, t, opt) { const st = starts(P), s = P.scenes[sceneAt(P, t)]; if (s.choppy) t = Math.floor(t * s.choppy + 1e-6) / s.choppy; t = clamp(t, 0, Math.max(0, st.total - 1e-4)); const X = (NOW = { fast: !!(opt.playing || opt.draft), thumb: !!opt.thumb, media: opt.media, final: !!opt.final, draft: !!opt.draft, dim: opt.dim || null, k: g.canvas.width / P.size[0], st }); opt.media.P = P; opt.media.pass = (opt.media.pass || 0) + 1; opt.media.still = !!opt.final; setEnv({ P, st, X, k: X.k, w: g.canvas.width, h: g.canvas.height, t, final: X.final, draft: X.draft, playing: !!opt.playing, fb: g.canvas, edit: opt.edit || null }); g.canvas.width && g.setTransform(1, 0, 0, 1, 0, 0);
   const on = s.blur === 'on' || (s.blur !== 'off' && P.camBlur); let mv = 0; if (on && !opt.draft) { const i = sceneAt(P, t), u = t - st[i], h = P.shutter / P.fps / 2, a = cameraAt(P, s, u - h), b = cameraAt(P, s, u + h), [w, H] = P.size; const q = (c, x, y) => { let X0 = (x - c.cx * w) * c.s + w / 2, Y0 = (y - c.cy * H) * c.s + H / 2; if (c.M) return [c.M[0] * X0 + c.M[2] * Y0 + c.M[4], c.M[1] * X0 + c.M[3] * Y0 + c.M[5]]; return [X0, Y0]; }; for (const [x, y] of [[0, 0], [w, 0], [0, H], [w, H], [w / 2, H / 2]]) { const p = q(a, x, y), r = q(b, x, y); mv = Math.max(mv, Math.hypot(p[0] - r[0], p[1] - r[1])); } }
   g.imageSmoothingQuality = 'high'; if (mv < 3) { frame1(g, P, t, X); return; }
   const n = Math.round(clamp(mv / (opt.final ? 2.5 : 7), 3, opt.final ? 13 : 5)), c = tmp('mb', g.canvas.width, g.canvas.height), q = c.getContext('2d'); for (let i = 0; i < n; i++) { frame1(q, P, clamp(t + (((i + 0.5) / n - 0.5) * P.shutter) / P.fps, 0, st.total - 1e-4), X); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1 / (i + 1); g.drawImage(c, 0, 0); } g.globalAlpha = 1; }

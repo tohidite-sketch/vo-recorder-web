@@ -281,3 +281,8 @@ html[data-ui=touch] .gm{width:26px;height:26px;margin:-13px}html[data-ui=touch] 
 canvas.bw{position:absolute;left:0;bottom:0;width:100%;height:60%;pointer-events:none}.bar2 .t{position:relative}
 .rw.v{--row:34px}html[data-ui=touch] .rw.v{--row:46px}.rw.f{--row:30px}html[data-ui=touch] .rw.f{--row:46px}
 .flow{margin-top:12px}.flow .sub:first-child{margin-top:4px}
+
+/* ---- maps from the internet ---- */
+.mst i.sat{background:radial-gradient(circle at 30% 75%,#54613f 0 22%,#0000 40%),radial-gradient(circle at 78% 30%,#8c7b57 0 18%,#0000 42%),linear-gradient(135deg,#123050,#2f4a34 45%,#6b6a48)!important}.mst i.sat u{display:none}
+.mst i.str::after{content:"";position:absolute;left:22%;right:0;top:26%;bottom:0;background:linear-gradient(100deg,#0000 38%,var(--rd) 39% 46%,#0000 47%),linear-gradient(12deg,#0000 40%,var(--rd) 41% 50%,#0000 51%)}.mst i.str em{z-index:1}
+.plist button.web{color:var(--key);border-top:1px solid #ffffff14;border-radius:0 0 6px 6px}.plist button.web svg{width:15px;height:15px;flex:none}.plist button.web b{white-space:normal;line-height:1.25}.plist small{max-width:55%;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

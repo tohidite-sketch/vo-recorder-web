@@ -4,6 +4,11 @@
 import { mix, progress, sortKeys } from './keys.js';
 export const GROUPS = { pos: ['Position', ['x', 'y']], sc: ['Scale', ['sc']], rot: ['Rotation', ['rot']], op: ['Opacity', ['op']], dz: ['Push back', ['dz']], tilt: ['3D turn', ['rx', 'ry']], blur: ['Blur', ['blur']], bri: ['Brightness', ['bri']] };
 export const CGROUPS = { move: ['Slide', ['x', 'y']], z: ['Travel', ['z']], lens: ['Lens', ['zoom']], turn: ['Pan and tilt', ['pan', 'tilt', 'roll']], focus: ['Focus', ['focus', 'fstop']] };
+/** the view of a map: where it looks, how close, how tilted and turned */
+export const MGROUPS = { place: ['Place', ['lon', 'lat']], zm: ['Zoom', ['zm']], tl: ['Tilt', ['tl']], tn: ['Turn', ['tn']] };
+/** styles that only exist on the internet map; the others can use it too */
+export const NETST = { sat: 1, streets: 1, city: 1 };
+export const netOn = (m) => !!(m.net || NETST[m.st] || m.steps.some((s) => s.k === 'look' && NETST[s.st]));
 const EPS = 1 / 120, same = (a, b) => Math.abs(a - b) < 1e-5, FADE = { op: 1, bri: 1, blur: 1, focus: 1, fstop: 1 };
 export const flows = (tr) => tr.some((k) => k.g || k.z);
 /** value of a track whose keys can each stop or be passed through */
@@ -21,7 +26,8 @@ export function perKey(o) {
   const G = o.glide; if (!G) return; for (const q in o.k) { const L = sortKeys(o.k[q]), n = L.length - 1; if (n < 1) continue; L.forEach((k, i) => { if (i && i < n && !k.p) k.g = 1; delete k.p; }); if (G.begin && !FADE[q]) L[0].g = 1; if (G.end && !FADE[q]) L[n].g = 3; } delete o.glide;
 }
 /* ---- tracks: the properties that move, in groups ---- */
-export const groupsOf = (o) => (isCam(o) ? CGROUPS : GROUPS);
+const MFLAT = { place: MGROUPS.place, zm: MGROUPS.zm, ...GROUPS }, MNET = { ...MGROUPS, ...GROUPS };
+export const groupsOf = (o) => (isCam(o) ? CGROUPS : o.map ? (netOn(o.map) ? MNET : MFLAT) : GROUPS);
 export const usedGroups = (o) => Object.entries(groupsOf(o)).filter(([, [, P]]) => P.some((q) => o.k[q] && o.k[q].length)).map(([k]) => k);
 const tracks = (o, g) => groupsOf(o)[g][1].map((q) => o.k[q]).filter((t) => t && t.length);
 export const timesOf = (o, g) => { const T = []; for (const tr of tracks(o, g)) for (const k of tr) if (!T.some((x) => Math.abs(x - k.t) < EPS)) T.push(k.t); return T.sort((a, b) => a - b); };
