@@ -167,3 +167,17 @@ export function duplicateScene(P, i) {
 }
 /** depth 0..1 for the colour scale: 0 near, 1 far */
 export const depthN = (z) => clamp((Math.atan(z * 1.1) / Math.PI + 0.5 - 0.22) / 0.7, 0, 1);
+/* ---- taking stretches of time out of the whole video ---- */
+/** cuts: [[from, to], …] in project time, in order. Returns where every old moment lands; scene starts stay on whole frames */
+export function timeMap(P, cuts) {
+  const gone = (t) => cuts.reduce((s, [a, b]) => s + Math.max(0, Math.min(t, b) - a), 0), f = (t) => t - gone(t), a = starts(P), E = [...a, a.total], N = [0], one = 1 / P.fps; for (let i = 1; i < E.length; i++) N.push(Math.max(N[i - 1] + one, frame(P, f(E[i]))));
+  return { N, E, at: (t) => { if (t >= a.total) return N.at(-1) + (t - a.total); let i = P.scenes.length - 1; while (i > 0 && t < E[i] - NEAR) i--; return Math.min(N[i + 1], Math.max(N[i], N[i] + f(t) - f(E[i]))); } };
+}
+export function cutTime(P, cuts) {
+  if (!cuts.length) return 0; const m = timeMap(P, cuts), g = m.at, a = starts(P), T0 = a.total, one = 1 / P.fps;
+  P.scenes.forEach((s, i) => { for (const q in s.cam.k) { s.cam.k[q].forEach((k) => (k.t = r3(g(a[i] + k.t) - m.N[i]))); s.cam.k[q] = s.cam.k[q].filter((k, n, L) => !n || k.t > L[n - 1].t + 1e-3); } s.moves.forEach((v) => { const e = g(a[i] + v.at + v.dur); v.at = r3(g(a[i] + v.at) - m.N[i]); v.dur = r3(Math.max(0.15, e - m.N[i] - v.at)); }); });
+  for (const it of P.items) { if (it.caps) { for (const l of it.caps.list) { l.a = r3(g(l.a)); l.b = r3(g(l.b)); l.w.forEach((w) => { w[1] = r3(g(w[1])); w[2] = r3(g(w[2])); }); } it.caps.list = it.caps.list.filter((l) => l.b > l.a + 0.02); continue; } if (it.main) continue; const s0 = it.start, S = g(it.start), E = Math.max(S + one, g(it.end)); if (it.map) for (const s of it.map.steps) s.at = r3(g(s0 + s.at) - S); for (const q in it.k) { it.k[q].forEach((k) => (k.t = r3(g(k.t)))); it.k[q] = it.k[q].filter((k, n, L) => !n || k.t > L[n - 1].t + 1e-3); } if (it.shp) for (const h of it.shp) if (h.t != null) h.t = r3(g(h.t)); it.start = t3(S); it.end = t3(E); }
+  for (const s of P.sounds || []) if (s.kind === 'fx') s.at = r3(g(s.at)); for (const x of [...P.markers, ...P.comments]) x.t = r3(g(x.t));
+  if (P.main) for (const [x, y] of [...cuts].reverse()) { splitPiece(P.main.pcs, x); splitPiece(P.main.pcs, y); P.main.pcs = P.main.pcs.filter((p) => !(p.t >= x - 0.04 && p.t + pieceLen(p) <= y + 0.04)); for (const p of P.main.pcs) if (p.t >= y - 0.04) p.t = r3(p.t - (y - x)); }
+  P.scenes.forEach((s, i) => { s.dur = m.N[i + 1] - m.N[i]; }); syncMain(P); syncCaps(P); syncSound(P); snapEdges(P); return T0 - total(P);
+}

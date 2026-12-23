@@ -1,9 +1,11 @@
 package com.tohid.depthcut2;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
@@ -12,6 +14,7 @@ import android.provider.MediaStore;
 import android.util.Base64;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -40,6 +43,8 @@ import java.util.UUID;
 public class MainActivity extends Activity {
     static final String HOST = "appassets.androidplatform.net";
     static final int PICK = 7;
+    static final int MIC = 8;
+    PermissionRequest micAsk;
     WebView web;
     ValueCallback<Uri[]> fileCb;
     long lastBack = 0;
@@ -100,6 +105,22 @@ public class MainActivity extends Activity {
         });
         web.setWebChromeClient(new WebChromeClient() {
             @Override
+            public void onPermissionRequest(PermissionRequest q) {
+                runOnUiThread(() -> {
+                    boolean mic = false;
+                    for (String k : q.getResources()) if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(k)) mic = true;
+                    if (!mic || !HOST.equals(q.getOrigin().getHost())) { q.deny(); return; }
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        q.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                        return;
+                    }
+                    if (micAsk != null) micAsk.deny();
+                    micAsk = q;
+                    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MIC);
+                });
+            }
+
+            @Override
             public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams fp) {
                 if (fileCb != null) fileCb.onReceiveValue(null);
                 fileCb = cb;
@@ -155,6 +176,15 @@ public class MainActivity extends Activity {
         if (q.endsWith(".zip") || q.endsWith(".dcut")) return "application/zip";
         if (q.endsWith(".txt")) return "text/plain";
         return "application/octet-stream";
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] names, int[] got) {
+        super.onRequestPermissionsResult(req, names, got);
+        if (req != MIC || micAsk == null) return;
+        if (got.length > 0 && got[0] == PackageManager.PERMISSION_GRANTED) micAsk.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+        else micAsk.deny();
+        micAsk = null;
     }
 
     @Override

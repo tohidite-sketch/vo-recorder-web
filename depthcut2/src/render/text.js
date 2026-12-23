@@ -1,7 +1,8 @@
 // Text. The painter is the one from Depth Cut 1 (pack/draw.js); this file gives it an item and says how large the text is.
 import { drawItem as paint, txLayout, FONTMAP } from '../pack/draw.js';
 import { view_ as view, W } from '../pack/env.js';
-export { TXANIM, TXCASE, FONTS } from '../pack/draw.js';
+import { TXANIM as T0 } from '../pack/draw.js'; export { TXCASE, FONTS } from '../pack/draw.js';
+export const TXANIM = { ...T0, bounce: 'Pop letters', pop: 'Pop words', slide: 'Slide words', blur: 'Fade in soft', track: 'Spread out', wave: 'Wave', hilite: 'Word lights up', hlword: 'Word in a box', karaoke: 'Karaoke', flicker: 'Neon flicker', glitch: 'Glitch', fadeup: 'Rise by line', count: 'Count up', sweep: 'Marker sweep' };
 const m = document.createElement('canvas').getContext('2d');
 export const fontOf = (it) => `${it.tx.italic ? 'italic ' : ''}${it.tx.weight} ${it.size}px "${it.tx.font}", Montserrat, sans-serif`;
 export const layout = (it, tt = 1e9) => txLayout(view(it), tt);

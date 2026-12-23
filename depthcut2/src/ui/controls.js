@@ -14,8 +14,9 @@ export function num(name, p, get, put, o = {}) {
 export const plain = (name, p, o, q, x) => num(name, p, () => o[q], (v) => (o[q] = v), x);
 export const tog = (name, v, f, sub) => { const e = h('button.tg', { type: 'button', role: 'switch', 'aria-checked': String(!!v), cls: v ? 'on' : '', onclick: () => f(!v) }, h('span', null, name, sub && h('small', null, sub)), h('i')); return e; };
 export const color = (name, v, f) => h('div.cl', null, h('span', null, name), h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(v) ? v : '#ffffff', 'aria-label': name, oninput: (e) => { f(e.target.value); redraw(); }, onchange: () => commit(name) }));
-export const chips = (map, v, f, c = '') => h('div.ch', { cls: c }, Object.entries(map).map(([k, n]) => h('button', { type: 'button', cls: k === v ? 'on' : '', 'aria-pressed': String(k === v), onclick: () => f(k) }, n)));
-export const seg = (map, v, f) => h('div.seg', null, Object.entries(map).map(([k, n]) => h('button', { type: 'button', cls: k === String(v) ? 'on' : '', onclick: () => f(k) }, n)));
+const pairs = (m) => (Array.isArray(m) ? m : Object.entries(m));
+export const chips = (map, v, f, c = '') => h('div.ch', { cls: c }, pairs(map).map(([k, n]) => h('button', { type: 'button', cls: k === v ? 'on' : '', 'aria-pressed': String(k === v), onclick: () => f(k) }, n)));
+export const seg = (map, v, f) => h('div.seg', null, pairs(map).map(([k, n]) => h('button', { type: 'button', cls: String(k) === String(v) ? 'on' : '', onclick: () => f(k) }, n)));
 export const sec = (t, ...k) => h('section.sec', null, t && h('h4', null, t), k);
 export const put = (o, q, label) => (v) => { o[q] = v; commit(label); };
 /** a drop-down */

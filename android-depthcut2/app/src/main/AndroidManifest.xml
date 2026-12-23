@@ -2,6 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- used once to fetch the speech model for captions, and for web fonts -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- recording a voiceover, asked for only when Record is pressed -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <application
         android:label="Depth Cut 2"
         android:icon="@mipmap/ic_launcher"

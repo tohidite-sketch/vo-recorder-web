@@ -11,6 +11,7 @@ import { wire, setEnv, view_ as view, elGeom } from '../pack/env.js';
 import { animPicture, readyPages } from '../pack/pages.js';
 import { modelPicture } from '../pack/model.js';
 import { drawMap, geo, settleMaps } from './map.js';
+import { drawChart } from './chart.js';
 
 const io = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2), o3 = (x) => 1 - Math.pow(1 - x, 3), expo = (x) => (x >= 1 ? 1 : 1 - Math.pow(2, -10 * x)), back = (x) => 1 + 2.70158 * Math.pow(x - 1, 3) + 1.70158 * Math.pow(x - 1, 2);
 const R = Math.PI / 180, hash = (n) => { const x = Math.sin(n * 91.7 + 3.1) * 43758.5453; return x - Math.floor(x); };
@@ -57,6 +58,7 @@ export function half(P, it, media) {
     case 'mark': return D.mkHalf(view(it));
     case 'callout': return D.coHalf(view(it));
     case 'char': return [it.size * 0.6, it.size / 2];
+    case 'chart': return [it.size / 2, (it.size * (it.ch.asp || 0.5625)) / 2];
     case 'map': return [it.size / 2, (it.size * (it.map.asp || 0.5625)) / 2];
     default: return [60, 60];
   }
@@ -113,6 +115,7 @@ const cutOut = (it) => it.look.key || (it.erase && it.erase.some((q) => q.on));
 function body(g, P, it, tt, media, o) { if (!it.flip) return body0(g, P, it, tt, media, o); g.save(); g.scale(-1, 1); try { return body0(g, P, it, tt, media, o); } finally { g.restore(); } }
 function body0(g, P, it, tt, media, o) {
   if (it.type === 'text') return drawText(g, it, tt, o.sc);
+  if (it.type === 'chart') return drawChart(g, it.ch, it.size, it.size * (it.ch.asp || 0.5625), it._live ? 99 : tt);
   if (it.type === 'map') return drawMap(g, it.map, it.size, it.size * (it.map.asp || 0.5625), tt, { k: (o.k || 1) * (o.sc || 1), it, final: NOW && NOW.final, fast: NOW && NOW.fast, thumb: NOW && NOW.thumb });
   if (it.type === 'ink') return drawInk(g, it, tt, o);
   if (it.type === 'mark') return D.drawMarkup(g, view(it), tt, !!it._live);
