@@ -1,0 +1,87 @@
+// Music and sound effects: where they sit, how loud they are at every moment, and how the music makes room for the voice.
+// sound = { id, kind: 'music' | 'fx', media, name, at: when it starts, s: from which second of the file, d: how long, vol, fi: fade in, fo: fade out, loop, duck }
+import { uid, r3, starts, pieceLen } from '../core/model.js';
+import { srcSlice, wsola } from '../pack/draw.js';
+
+export const mkSound = (o) => ({ id: uid('n'), kind: 'music', media: '', name: '', at: 0, s: 0, d: 5, vol: 1, fi: 0, fo: 0, loop: false, duck: false, ...o });
+/** how far the music drops under the voice (1 = not at all), and how fast it gets out of the way and comes back */
+export const DUCK = { to: 0.22, down: 0.3, up: 0.8 };
+
+/* ---- when somebody is speaking ---- */
+const talkOf = new WeakMap();
+/** stretches with speech in a voice recording: [[from, to], …] in seconds of the file */
+export function speech(b) {
+  if (talkOf.has(b)) return talkOf.get(b); const d = b.getChannelData(0), r = b.sampleRate, w = Math.max(1, Math.floor(r * 0.03)), e = []; for (let i = 0; i < d.length; i += w) { let s = 0, n = 0; for (let j = i; j < i + w && j < d.length; j += 3) { s += d[j] * d[j]; n++; } e.push(Math.sqrt(s / Math.max(1, n))); }
+  const so = [...e].sort((x, y) => x - y), lo = so[Math.floor(so.length * 0.08)] || 0, hi = so[Math.floor(so.length * 0.92)] || 0, th = Math.max(0.004, lo + (hi - lo) * 0.13), out = []; let a = -1, q = 0; const step = w / r;
+  e.forEach((v, i) => { if (v > th) { if (a < 0) a = i; q = i; } else if (a >= 0 && (i - q) * step > 0.55) { if ((q - a) * step > 0.08) out.push([a * step, (q + 1) * step]); a = -1; } }); if (a >= 0) out.push([a * step, (q + 1) * step]); talkOf.set(b, out); return out;
+}
+/** everything spoken in the project, on its own clock: the voiceover, or the main video when there is none */
+export async function spoken(P, media) {
+  try { if (P.voice && media.get(P.voice.media)) { const o = P.voice.at || 0; return speech(await media.decode(P.voice.media)).map(([a, b]) => [a + o, b + o]); } if (P.main && media.get(P.main.media)) { const L = speech(await media.decode(P.main.media)), out = []; for (const p of P.main.pcs) if ((p.v ?? 1) > 0) for (const [a, b] of L) { const x = Math.max(a, p.s), y = Math.min(b, p.s + p.d); if (y > x) out.push([p.t + (x - p.s) / (p.r || 1), p.t + (y - p.s) / (p.r || 1)]); } return out; } } catch { /* no sound in it */ } return [];
+}
+/** the level of one sound at time t, 0 and up */
+export function levelAt(P, s, t, talk) {
+  const u = t - s.at; if (u < 0 || u > s.d) return 0; let v = s.vol ?? 1; if (s.fi > 0) v *= Math.min(1, u / s.fi); if (s.fo > 0) v *= Math.min(1, (s.d - u) / s.fo);
+  if (s.duck && talk.length) { const D = { ...DUCK, ...(P.duck || {}) }; let k = 0; for (const [a, b] of talk) { if (t < a - D.down || t > b + D.up) continue; k = Math.max(k, t < a ? (t - a + D.down) / D.down : t <= b ? 1 : 1 - (t - b) / D.up); } k = k * k * (3 - 2 * k); v *= 1 - (1 - D.to) * k; } return v;
+}
+
+/* ---- playing: the same plan for the preview and the finished video ---- */
+const stretched = (ac, b, off, len, r) => { const o = ac.createBuffer(b.numberOfChannels, Math.max(1, Math.ceil((len / r) * 48000)), 48000); for (let c = 0; c < b.numberOfChannels; c++) { const y = wsola(srcSlice(b.getChannelData(c), b.sampleRate, 48000, off, len), r, 48000); o.copyToChannel(y.subarray(0, o.length), c); } return o; };
+/** put every music and effect between from and to on an audio clock; at is the clock's time for the moment `from` */
+export async function planSounds(ac, out, P, media, from, to, at) {
+  const L = (P.sounds || []).filter((s) => !s.off && s.at < to && s.at + s.d > from && media.get(s.media)), nodes = []; if (!L.length) return nodes; const talk = L.some((s) => s.duck) ? await spoken(P, media) : [];
+  for (const s of L) try {
+    const b = await media.decode(s.media), a = Math.max(from, s.at), e = Math.min(to, s.at + s.d, s.loop ? 1e9 : s.at + b.duration - s.s); if (e - a < 0.005) continue; const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = b;
+    const n = Math.max(2, Math.min(60000, Math.ceil((e - a) / 0.05) + 1)), c = new Float32Array(n); for (let i = 0; i < n; i++) c[i] = levelAt(P, s, a + ((e - a) * i) / (n - 1), talk);
+    const w = at + a - from; g.gain.value = c[0]; const now = Math.max(w, ac.currentTime || 0); g.gain.setValueCurveAtTime(c, now, Math.max(0.01, e - a)); src.connect(g).connect(out); let off = s.s + (a - s.at); const len = b.duration - s.s;
+    if (s.loop && len > 0.1) { src.loop = true; src.loopStart = s.s; src.loopEnd = b.duration; off = s.s + ((a - s.at) % len); src.start(now, off); src.stop(now + e - a); } else src.start(now, off, e - a); nodes.push(src);
+  } catch (x) { console.warn('sound', x); }
+  return nodes;
+}
+/** the whole sound of the video between two moments: voiceover, videos, music and effects */
+export async function mix(P, media, from, to) {
+  const need = [], voice = P.voice && media.get(P.voice.media); if (voice) need.push({ n: P.voice.media, at: P.voice.at || 0, off: 0, vol: P.voice.vol ?? 1, end: 1e9, r: 1 });
+  const pieces = (n, pcs, base, vol, a, b) => { for (const p of pcs) { const s = base + p.t, e = s + pieceLen(p), x = Math.max(s, a), y = Math.min(e, b); if (y - x > 0.01 && p.v > 0) need.push({ n, at: x, off: p.s + (x - s) * p.r, vol: vol * p.v, end: y, r: p.r }); } };
+  if (P.main && media.get(P.main.media)) pieces(P.main.media, P.main.pcs, 0, P.main.vol ?? 1, 0, 1e9);
+  for (const i of P.items) { const a = media.get(i.media); if (!a || a.kind !== 'video' || i.hidden || i.mute || i.main) continue; if (i.pcs) pieces(i.media, i.pcs, i.start - (i.trim || 0), i.vol ?? 1, i.start, i.end); else need.push({ n: i.media, at: i.start, off: i.trim || 0, vol: i.vol ?? 1, end: i.end, r: 1 }); }
+  const own = (P.sounds || []).some((s) => !s.off && s.at < to && s.at + s.d > from && media.get(s.media)); if ((!need.length && !own) || typeof OfflineAudioContext === 'undefined') return null; const oc = new OfflineAudioContext(2, Math.max(1, Math.ceil((to - from) * 48000)), 48000); let n = 0, out = oc.destination;
+  if (own) { const lim = oc.createDynamicsCompressor(); lim.threshold.value = -2; lim.knee.value = 2; lim.ratio.value = 16; lim.attack.value = 0.002; lim.release.value = 0.12; lim.connect(oc.destination); out = lim; }
+  for (const x of need) { try { let b = await media.decode(x.n); const st = Math.max(x.at, from), len = Math.min(x.end, to, x.at + (b.duration - x.off) / x.r) - st; if (len <= 0) continue; let off = x.off + (st - x.at) * x.r; if (Math.abs(x.r - 1) > 1e-3) { b = stretched(oc, b, off, len * x.r, x.r); off = 0; } const s = oc.createBufferSource(), g = oc.createGain(); s.buffer = b; g.gain.value = x.vol; s.connect(g).connect(out); s.start(st - from, off, len); n++; } catch { /* a video without sound */ } }
+  n += (await planSounds(oc, out, P, media, from, to, 0)).length; return n ? oc.startRendering() : null;
+}
+
+/* ---- sound effects made here, note by note: nothing to download and free to use ---- */
+const R = 48000, make = (d, f) => { const n = Math.ceil(d * R), o = new Float32Array(n); f(o, n); let m = 0; for (const v of o) m = Math.max(m, Math.abs(v)); const k = m > 0 ? 0.85 / m : 1, q = Math.min(n, 240); for (let i = 0; i < n; i++) o[i] *= k * Math.min(1, (n - i) / q); return o; };
+const rnd = (s) => () => { s = (s * 16807) % 2147483647; return (s / 2147483647) * 2 - 1; };
+/** noise through a band that moves: fc(t) is the pitch of the band, q how narrow it is, a(t) its level */
+const band = (o, seed, fc, q, a) => { const z = rnd(seed); let l = 0, b = 0; for (let i = 0; i < o.length; i++) { const t = i / R, f = 2 * Math.sin(Math.PI * Math.min(0.24, fc(t) / R)), h = z() - l - q * b; b += f * h; l += f * b; o[i] += b * a(t); } };
+const tone = (o, f, a, w = Math.sin) => { let p = 0; for (let i = 0; i < o.length; i++) { const t = i / R; p += (2 * Math.PI * f(t)) / R; o[i] += w(p) * a(t); } };
+const hump = (t, c, w) => Math.exp(-(((t - c) / w) ** 2)), exp = (t, k) => Math.exp(-t * k), at = (t, s, f) => (t < s ? 0 : f(t - s));
+export const EFFECTS = {
+  whoosh: ['Whoosh', 0.7, (o) => band(o, 7, (t) => 350 + 3600 * hump(t, 0.36, 0.16), 0.55, (t) => hump(t, 0.34, 0.15))],
+  swish: ['Quick swish', 0.32, (o) => band(o, 11, (t) => 1500 + 6500 * (t / 0.32), 0.5, (t) => hump(t, 0.13, 0.065))],
+  whooshlow: ['Deep whoosh', 1.3, (o) => { band(o, 5, (t) => 90 + 700 * hump(t, 0.7, 0.3), 0.5, (t) => hump(t, 0.68, 0.28)); tone(o, () => 46, (t) => 0.12 * hump(t, 0.7, 0.3)); }],
+  pop: ['Pop', 0.14, (o) => tone(o, (t) => 260 + 900 * exp(t, 45), (t) => Math.min(1, t * 900) * exp(t, 34))],
+  click: ['Click', 0.05, (o) => { band(o, 3, () => 3800, 0.5, (t) => exp(t, 260)); tone(o, () => 1900, (t) => 0.3 * exp(t, 210)); }],
+  hit: ['Impact', 1.6, (o) => { tone(o, (t) => 44 + 95 * exp(t, 17), (t) => Math.min(1, t * 500) * exp(t, 3.4)); band(o, 13, (t) => 260 + 2600 * exp(t, 22), 0.9, (t) => 0.5 * exp(t, 15)); }],
+  boom: ['Cinema boom', 3, (o) => { tone(o, (t) => 32 + 42 * exp(t, 6), (t) => Math.min(1, t * 200) * exp(t, 1.5), (p) => Math.tanh(1.8 * Math.sin(p))); band(o, 17, (t) => 90 + 900 * exp(t, 5), 0.8, (t) => 0.5 * exp(t, 2.6)); }],
+  riser: ['Riser', 2.4, (o) => { band(o, 19, (t) => 250 * Math.pow(24, t / 2.4), 0.35, (t) => Math.pow(t / 2.4, 2.2) * (t > 2.36 ? 0 : 1)); tone(o, (t) => 110 * Math.pow(4, t / 2.4), (t) => 0.12 * Math.pow(t / 2.4, 2)); }],
+  ding: ['Ding', 1.5, (o) => { for (const [f, g, k] of [[1318.5, 1, 3.4], [2637, 0.4, 5], [3951, 0.18, 7.5], [5600, 0.07, 11]]) tone(o, () => f, (t) => g * Math.min(1, t * 900) * exp(t, k)); }],
+  coin: ['Coins', 0.75, (o) => { for (const [s, f] of [[0, 2093], [0.075, 2794], [0.16, 2349]]) { tone(o, () => f, (t) => at(t, s, (u) => exp(u, 9))); tone(o, () => f * 2.76, (t) => at(t, s, (u) => 0.4 * exp(u, 15))); } }],
+  type: ['Typing', 1.2, (o) => { const z = rnd(29); for (let k = 0; k < 11; k++) { const s = 0.02 + k * 0.105 + z() * 0.018, g = 0.75 + z() * 0.25, p = new Float32Array(o.length); band(p, 31 + k * 7, () => 2700 + k * 90, 0.45, (t) => at(t, s, (u) => g * exp(u, 170))); tone(p, () => 210, (t) => at(t, s, (u) => 0.25 * g * exp(u, 90))); for (let i = 0; i < o.length; i++) o[i] += p[i]; } }],
+  shutter: ['Camera shutter', 0.3, (o) => { for (const [s, f, g] of [[0, 3300, 1], [0.018, 1700, 0.7], [0.115, 2500, 0.85], [0.135, 1300, 0.6]]) band(o, 37 + s * 1000, () => f, 0.6, (t) => at(t, s, (u) => g * exp(u, 95))); }],
+  paper: ['Paper', 0.6, (o) => { const z = rnd(41), e = Array.from({ length: 60 }, () => Math.abs(z()) ** 2); band(o, 43, (t) => 3200 + 2400 * Math.sin(t * 21), 0.6, (t) => hump(t, 0.27, 0.17) * (0.25 + e[Math.floor(t * 100) % 60])); }],
+  glitch: ['Glitch', 0.5, (o) => { const z = rnd(47), f = Array.from({ length: 26 }, () => 120 + Math.abs(z()) * 2600), g = Array.from({ length: 26 }, () => (z() > -0.25 ? 1 : 0)); tone(o, (t) => f[Math.floor(t * 50) % 26], (t) => g[Math.floor(t * 50) % 26] * 0.8 * (1 - t / 0.5), (p) => Math.sign(Math.sin(p))); band(o, 53, () => 5200, 0.8, (t) => 0.5 * g[(Math.floor(t * 50) + 7) % 26] * (1 - t / 0.5)); }],
+  heart: ['Heartbeat', 1.7, (o) => { for (const [s, g] of [[0.03, 1], [0.28, 0.65], [0.88, 1], [1.13, 0.65]]) tone(o, (t) => 46 + 34 * exp(Math.max(0, t - s), 26), (t) => at(t, s, (u) => g * Math.min(1, u * 160) * exp(u, 13))); }],
+  tick: ['Clock ticking', 2, (o) => { for (let k = 0; k < 4; k++) band(o, 59 + k, () => (k % 2 ? 2500 : 3300), 0.2, (t) => at(t, k * 0.5 + 0.01, (u) => exp(u, 105))); }],
+  drum: ['War drum', 1.5, (o) => { tone(o, (t) => 68 + 55 * exp(t, 26), (t) => Math.min(1, t * 700) * exp(t, 4.6), (p) => Math.tanh(1.4 * Math.sin(p))); band(o, 61, () => 420, 0.7, (t) => 0.55 * exp(t, 26)); }],
+  crowd: ['Crowd', 3.5, (o) => { const z = rnd(67), v = Array.from({ length: 9 }, () => [300 + Math.abs(z()) * 1100, 0.6 + Math.abs(z()) * 2.2, z() * 6]); v.forEach(([f, s, ph], i) => band(o, 71 + i * 3, (t) => f * (1 + 0.16 * Math.sin(t * s * 3 + ph)), 0.22, (t) => (0.45 + 0.4 * Math.sin(t * s * 5 + ph)) * Math.min(1, t * 1.6) * Math.min(1, (3.5 - t) * 1.2))); }],
+};
+const made = new Map(); export function effectSamples(k) { if (!made.has(k)) made.set(k, make(EFFECTS[k][1], EFFECTS[k][2])); return made.get(k); }
+/** one channel of samples as a .wav file */
+export function wav(o, rate = R) { const b = new ArrayBuffer(44 + o.length * 2), v = new DataView(b), w = (p, s) => { for (let i = 0; i < s.length; i++) v.setUint8(p + i, s.charCodeAt(i)); }; w(0, 'RIFF'); v.setUint32(4, 36 + o.length * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, o.length * 2, true); for (let i = 0; i < o.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, o[i])) * 32767, true); return new Blob([b], { type: 'audio/wav' }); }
+export const effectFile = (k) => wav(effectSamples(k));
+let one = null; /** hear one effect */
+export function tryEffect(k) { try { one = one || new (window.AudioContext || window.webkitAudioContext)(); one.resume(); const o = effectSamples(k), b = one.createBuffer(1, o.length, R), s = one.createBufferSource(), g = one.createGain(); b.copyToChannel(o, 0); g.gain.value = 0.6; s.buffer = b; s.connect(g).connect(one.destination); s.start(); } catch { /* no sound on this device */ } }
+export const sceneOfSound = (P, s) => { const a = starts(P); for (let i = P.scenes.length - 1; i >= 0; i--) if (s.at >= a[i] - 1e-4) return i; return 0; };
+export { r3 };

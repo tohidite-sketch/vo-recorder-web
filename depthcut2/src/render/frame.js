@@ -2,13 +2,14 @@
 import { nativeFilter } from './filters.js';
 import { clamp, ease } from '../core/ease.js';
 import { valueAt, glideAt } from '../core/keys.js';
-import { valuesAt, starts, sceneAt, homeOf, clipTime, CAM, CAMK } from '../core/model.js';
+import { valuesAt, starts, sceneAt, homeOf, clipTime, CAM, CAMK, capAt } from '../core/model.js';
 import { drawText, textHalf } from './text.js';
 import { drawInk, inkHalf } from './ink.js';
 import * as D from '../pack/draw.js';
 import { wire, setEnv, view_ as view, elGeom } from '../pack/env.js';
 import { animPicture, readyPages } from '../pack/pages.js';
 import { modelPicture } from '../pack/model.js';
+import { drawMap, geo } from './map.js';
 
 const io = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2), o3 = (x) => 1 - Math.pow(1 - x, 3), expo = (x) => (x >= 1 ? 1 : 1 - Math.pow(2, -10 * x)), back = (x) => 1 + 2.70158 * Math.pow(x - 1, 3) + 1.70158 * Math.pow(x - 1, 2);
 const R = Math.PI / 180, hash = (n) => { const x = Math.sin(n * 91.7 + 3.1) * 43758.5453; return x - Math.floor(x); };
@@ -55,10 +56,12 @@ export function half(P, it, media) {
     case 'mark': return D.mkHalf(view(it));
     case 'callout': return D.coHalf(view(it));
     case 'char': return [it.size * 0.6, it.size / 2];
+    case 'map': return [it.size / 2, (it.size * (it.map.asp || 0.5625)) / 2];
     default: return [60, 60];
   }
 }
 export function geom(P, it, t, media, st = starts(P)) {
+  if (it.caps) it = capAt(it, t) || { ...it, caps: null };
   const [W, H] = P.size, tt = clamp(t, it.start, it.end), v = valuesAt(it, tt); let X = v.x * W, Y = v.y * H, { sc, rot, op, blur, bri, rx, ry, dz } = v;
   const i = homeOf(P, it), s = P.scenes[i], u = t - st[i]; if (it.plate && it.drift) { X += it.drift[0] * u; Y += it.drift[1] * u; }
   const par = it.parent && P.items.find((p) => p.id === it.parent);
@@ -109,6 +112,7 @@ const cutOut = (it) => it.look.key || (it.erase && it.erase.some((q) => q.on));
 function body(g, P, it, tt, media, o) { if (!it.flip) return body0(g, P, it, tt, media, o); g.save(); g.scale(-1, 1); try { return body0(g, P, it, tt, media, o); } finally { g.restore(); } }
 function body0(g, P, it, tt, media, o) {
   if (it.type === 'text') return drawText(g, it, tt, o.sc);
+  if (it.type === 'map') return drawMap(g, it.map, it.size, it.size * (it.map.asp || 0.5625), tt, { k: (o.k || 1) * (o.sc || 1) });
   if (it.type === 'ink') return drawInk(g, it, tt, o);
   if (it.type === 'mark') return D.drawMarkup(g, view(it), tt, !!it._live);
   if (it.type === 'callout') return D.drawCallout(g, view(it), it._live ? 99 : tt, o);
@@ -129,6 +133,7 @@ let nest = 0;
 const active = (it) => it.layers && it.layers.some((f) => f.on !== false);
 /** g carries the scale from project pixels to the picture; everything is drawn through it, so it works on cropped helper canvases too */
 export function drawItem(g, P, it, t, X) {
+  if (it.caps) { it = capAt(it, t); if (!it) return; }
   if (it.hidden || it.type === 'group' || it.type === 'fx' || it.type === 'legacy' || t < it.start - 1e-6 || t >= it.end - 1e-6 && !X.keep) return;
   if (it.parent) { const p = P.items.find((q) => q.id === it.parent); if (p && (p.hidden || t < p.start - 1e-6 || t > p.end + 1e-6)) return; }
   if (it.main || it.pcs) { if (!clipTime(P, it, t)) return; }
@@ -186,7 +191,7 @@ function scenePic(g, P, i, t, X, pick, cut) { const s = P.scenes[i], [w, h] = P.
   for (const it of order(P, i)) { g.setTransform(X.k, 0, 0, X.k, 0, 0); drawItem(g, P, it, t < X.st[i] ? it.start : Math.min(t, it.end - 1e-3), X); }
   const u = t - X.st[i], b = s.grade === 'bw' ? 1 : s.grade === 'bw2color' ? 1 - io(clamp(u / (s.dur * 0.6), 0, 1)) : 0; if (b > 0) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'saturation'; g.globalAlpha = b; g.fillStyle = '#808080'; g.fillRect(0, 0, g.canvas.width, g.canvas.height); g.restore(); }
   for (const it of P.items) {
-    if (it.plate || it.type === 'fx' || !pick(it)) continue; let u2 = t, nx = false;
+    if (it.plate || it.type === 'fx' || it.caps || !pick(it)) continue; let u2 = t, nx = false;
     if (cut) { if (cut.before) { if (it.end >= cut.T - 0.1 && t > it.end - 2e-3) { u2 = it.end - 2e-3; nx = true; } } else if (it.start <= cut.T + 0.05 && t < it.start + 2e-3) u2 = it.start + 2e-3; } // whatever stands at the cut stays through the transition
     g.setTransform(X.k, 0, 0, X.k, 0, 0); drawItem(g, P, it, u2, nx ? { ...X, nx } : X);
   } }
@@ -202,9 +207,9 @@ function frame1(g, P, t, X) {
     const o = P.scenes[A].out, T = st[A + 1], over = (x) => (x.start < T - 0.02 && x.end > T + 0.02) || (o.type === 'object' && (x.id === o.el || x.id === o.el2)), side = (c, j, tt) => scenePic(c.getContext('2d'), P, j, tt, X, (x) => !over(x) && (j === A ? homeOf(P, x) <= A : homeOf(P, x) > A), { T, before: j === A });
     if (o.type === 'zoomarea') intoArea(g, P, A, t, p, o, X, side);
     else { setEnv({ t }); X.pics = (c, j, tt) => side(c, j, tt); D.transition(g, A, p, t); setEnv({ w: W, h: H }); }
-    for (const x of P.items) if (!x.plate && x.type !== 'fx' && over(x)) { base(); drawItem(g, P, x, t, X); }
+    for (const x of P.items) if (!x.plate && !x.caps && x.type !== 'fx' && over(x)) { base(); drawItem(g, P, x, t, X); }
   }
-  base(); D.drawOvEls(g, t); g.setTransform(1, 0, 0, 1, 0, 0);
+  base(); D.drawOvEls(g, t); for (const x of P.items) if (x.caps && !x.hidden) { base(); drawItem(g, P, x, t, X); } g.setTransform(1, 0, 0, 1, 0, 0);
 }
 /** the camera flies into one part of the scene, which becomes the next one */
 function intoArea(g, P, A, t, p, o, X, side) {
@@ -214,7 +219,7 @@ function intoArea(g, P, A, t, p, o, X, side) {
 let NOW = null;
 wire({ geom: (P, it, t, media, st) => geom(P, it, t, media, st), half: (P, it, media) => half(P, it, media), home: (P, it) => homeOf(P, it), inout: (it, t) => { const o = inout(it, t); return { ...o, wipe: o.wipe }; }, drawItem, body, camera: (P, s, u) => cameraAt(P, s, u), op: (it, t) => valueAt(it.k.op, t, it.a.op ?? 1), scenePic: (c, j, tt) => NOW.pics(c, j, tt), cut: (it, a, c) => cut(it, a, c) });
 /** everything that has to be loaded or worked out before a frame is final */
-export async function settle(P, t, media) { setEnv({ P, st: starts(P), final: true, draft: false, playing: false }); await Promise.all([media.seek(P, t), D.seekClips(t), readyPages(t), D.ready()]); }
+export async function settle(P, t, media) { setEnv({ P, st: starts(P), final: true, draft: false, playing: false }); await Promise.all([P.items.some((i) => i.type === 'map' && t >= i.start - 2 && t < i.end + 2) ? geo().catch(() => null) : null, media.seek(P, t), D.seekClips(t), readyPages(t), D.ready()]); }
 
 /** draw time t into ctx (canvas size sets the detail). opt: media, final (export), draft (fast) */
 export function render(g, P, t, opt) { const st = starts(P), s = P.scenes[sceneAt(P, t)]; if (s.choppy) t = Math.floor(t * s.choppy + 1e-6) / s.choppy; t = clamp(t, 0, Math.max(0, st.total - 1e-4)); const X = (NOW = { media: opt.media, final: !!opt.final, draft: !!opt.draft, dim: opt.dim || null, k: g.canvas.width / P.size[0], st }); opt.media.P = P; opt.media.pass = (opt.media.pass || 0) + 1; opt.media.still = !!opt.final; setEnv({ P, st, X, k: X.k, w: g.canvas.width, h: g.canvas.height, t, final: X.final, draft: X.draft, playing: !!opt.playing, fb: g.canvas, edit: opt.edit || null }); g.canvas.width && g.setTransform(1, 0, 0, 1, 0, 0);
@@ -222,5 +227,8 @@ export function render(g, P, t, opt) { const st = starts(P), s = P.scenes[sceneA
   g.imageSmoothingQuality = 'high'; if (mv < 3) { frame1(g, P, t, X); return; }
   const n = Math.round(clamp(mv / (opt.final ? 2.5 : 7), 3, opt.final ? 13 : 5)), c = tmp('mb', g.canvas.width, g.canvas.height), q = c.getContext('2d'); for (let i = 0; i < n; i++) { frame1(q, P, clamp(t + (((i + 0.5) / n - 0.5) * P.shutter) / P.fps, 0, st.total - 1e-4), X); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1 / (i + 1); g.drawImage(c, 0, 0); } g.globalAlpha = 1; }
 
+/** the same moment without the edges of the frame, for the work area: the frame's corner sits at ox, oy and is k times its size */
+export function renderAround(g, P, t, opt, ox, oy, k) { const st = starts(P), i = sceneAt(P, t), X = { media: opt.media, final: false, draft: true, dim: opt.dim || null, k, st }; NOW = X; opt.media.P = P; setEnv({ P, st, X, k, w: g.canvas.width, h: g.canvas.height, t, final: false, draft: true, playing: false, fb: g.canvas }); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, g.canvas.width, g.canvas.height); g.imageSmoothingQuality = 'medium'; for (const it of [...order(P, i), ...P.items.filter((x) => !x.plate && x.type !== 'fx')]) { if (t < it.start - 1e-6 || t >= it.end) continue; g.setTransform(k, 0, 0, k, ox, oy); drawItem(g, P, it, t, X); } g.setTransform(1, 0, 0, 1, 0, 0); }
+
 /** which item is under a point (project pixels)? front first; again=skip past the given id */
-export function hit(P, t, x, y, media, after) { const st = starts(P), i = sceneAt(P, t), L = [...order(P, i), ...P.items.filter((q) => !q.plate && q.type !== 'fx' && q.type !== 'group')].filter((q) => !q.hidden && !q.locked && t >= q.start && t < q.end).reverse(), H = L.filter((q) => { const G = geom(P, q, t, media, st), r = -G.rot * R, dx = x - G.X, dy = y - G.Y, X = dx * Math.cos(r) - dy * Math.sin(r), Y = dx * Math.sin(r) + dy * Math.cos(r); return G.op > 0.02 && Math.abs(X) <= G.hw * G.sc + 6 && Math.abs(Y) <= G.hh * G.sc + 6; }); if (!H.length) return null; const n = after ? H.findIndex((q) => q.id === after) : -1; return H[(n + 1) % H.length]; }
+export function hit(P, t, x, y, media, after) { const st = starts(P), i = sceneAt(P, t), L = [...order(P, i), ...P.items.filter((q) => !q.plate && q.type !== 'fx' && q.type !== 'group')].filter((q) => !q.hidden && !q.locked && t >= q.start && t < q.end && (!q.caps || capAt(q, t))).reverse(), H = L.filter((q) => { const G = geom(P, q, t, media, st), r = -G.rot * R, dx = x - G.X, dy = y - G.Y, X = dx * Math.cos(r) - dy * Math.sin(r), Y = dx * Math.sin(r) + dy * Math.cos(r); return G.op > 0.02 && Math.abs(X) <= G.hw * G.sc + 6 && Math.abs(Y) <= G.hh * G.sc + 6; }); if (!H.length) return null; const n = after ? H.findIndex((q) => q.id === after) : -1; return H[(n + 1) % H.length]; }

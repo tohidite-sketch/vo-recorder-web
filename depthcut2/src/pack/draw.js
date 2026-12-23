@@ -64,7 +64,7 @@ function txShadow(g,x,dK,on){if(on){g.shadowColor=x.shC;g.shadowBlur=(+x.shB||0)
 function drawTx(g,el,tt,sc){const x=el.tx||mkTx(),L=txLayout(el,tt);if(!L)return;const sz=el.size,an=x.anim,ad=Math.max(.05,+x.adur||.5),st=Math.max(0,+x.stag||0),qb=an==='none'?1:clamp(tt/ad,0,1),dK=K*(sc||1);
  g.save();g.font=L.font;g.textAlign='left';g.textBaseline='middle';
  const anyHi=L.lines.some(l=>l.ch.some(c=>c.hi)),whole=an==='none'||an==='wipe'||an==='blur'||an==='count'||an==='slam'||an==='track'||an==='wave'||an==='hlword'||an==='karaoke'||an==='flicker'||an==='glitch'||an==='hilite';
- const act=an==='hilite'||an==='hlword'?Math.min(L.nw-1,Math.floor(tt/ad)):-1,kc=an==='karaoke'?tt/(ad*Math.max(1,L.nw))*L.nc:-1,gf=Math.floor(tt*30);
+ const cw=el.capw,wAt=(i,s)=>cw?(cw[Math.min(i,cw.length-1)]||[0])[0]:i*s,act=an==='hilite'||an==='hlword'?(cw?capWord(cw,tt,L.nw):Math.min(L.nw-1,Math.floor(tt/ad))):-1,aw=cw?wAt(Math.max(0,act),0):act*ad,kc=an==='karaoke'?(cw?capChars(L,cw,tt):tt/(ad*Math.max(1,L.nw))*L.nc):-1,gf=Math.floor(tt*30);
  if(an==='flicker'&&tt<ad)g.globalAlpha*=rnd(gf+3)>.42?1:.12;
  if(an==='glitch'&&tt<ad){g.globalAlpha*=Math.min(1,tt/ad*4);g.translate((rnd(gf)-.5)*sz*.14,(rnd(gf+7)-.5)*sz*.05)}
  const rgbD=an==='glitch'&&tt<ad?sz*(.05+rnd(gf+2)*.1):(+x.rgb||0);
@@ -83,19 +83,19 @@ function drawTx(g,el,tt,sc){const x=el.tx||mkTx(),L=txLayout(el,tt);if(!L)return
  if(x.hud){const pd=sz*.45,hx=L.bw/2+pd,hy=L.bh/2+pd*.7,cl=Math.min(hx,hy)*.5,lw=Math.max(2,sz*.05);g.save();g.strokeStyle=x.hi;g.lineWidth=lw;g.lineCap='square';g.globalAlpha*=whole?1:E.o3(qb);
   [[-1,-1],[1,-1],[1,1],[-1,1]].forEach(([a,b])=>{g.beginPath();g.moveTo(a*hx,b*hy+(-b)*cl);g.lineTo(a*hx,b*hy);g.lineTo(a*hx+(-a)*cl,b*hy);g.stroke()});
   g.globalAlpha*=.35;g.lineWidth=Math.max(1,lw*.3);g.beginPath();g.moveTo(-hx,hy+lw*3);g.lineTo(hx*.2,hy+lw*3);g.stroke();g.restore()}
- if(an==='hlword'&&act>=0){const w=L.words[act];if(w){const q=clamp((tt-act*ad)/Math.min(.14,ad),0,1),pw=sz*.18;g.save();g.fillStyle=x.hi;g.globalAlpha*=.95;const cx=(w.x0+w.x1)/2,ww=(w.x1-w.x0+2*pw)*(.85+.15*E.o3(q));rr(g,cx-ww/2,w.y-sz*.58,ww,sz*1.16,sz*.18);g.fill();g.restore()}}
+ if(an==='hlword'&&act>=0){const w=L.words[act];if(w){const q=clamp((tt-aw)/Math.min(.14,ad),0,1),pw=sz*.18;g.save();g.fillStyle=x.hi;g.globalAlpha*=.95;const cx=(w.x0+w.x1)/2,ww=(w.x1-w.x0+2*pw)*(.85+.15*E.o3(q));rr(g,cx-ww/2,w.y-sz*.58,ww,sz*1.16,sz*.18);g.fill();g.restore()}}
  let fillS=el.color;if(x.fill==='grad'){const a=(+x.ang||0)*Math.PI/180,dx=Math.cos(a),dy=Math.sin(a),hl=Math.abs(L.bw/2*dx)+Math.abs(L.bh/2*dy)+1,gr=g.createLinearGradient(-dx*hl,-dy*hl,dx*hl,dy*hl);gr.addColorStop(0,el.color);gr.addColorStop(1,x.c2);fillS=gr}
  const place=(l,c)=>{let px=l.x0+c.x+c.w/2,py=l.y,rot=0;if(L.R){const th=px/L.R,s=L.A>0?1:-1;py=l.y+s*(L.R*(1-Math.cos(th))-L.cu/2);px=L.R*Math.sin(th);rot=s*th}
   let al=1,k=1,dy=0,kx=null,dx=0,rr=0;
   if(an==='track'){const f=.55+.45*E.o3(qb);px*=f}
   else if(an==='bounce'){const q=clamp((tt-c.ci*Math.max(.02,st))/ad,0,1);k=q<=0?0:1-Math.cos(q*Math.PI*2.5)*Math.exp(-4*q);al=q>0?1:0;dy=-Math.abs(Math.sin(q*Math.PI*2))*(1-q)*sz*.22;kx=[px,py]}
-  else if(an==='slide'){const q=clamp((tt-c.wi*Math.max(.04,st*3))/ad,0,1);al=E.o3(q);dx=-(1-E.o3(q))*sz*1.1}
+  else if(an==='slide'){const q=clamp((tt-wAt(c.wi,Math.max(.04,st*3)))/ad,0,1);al=E.o3(q);dx=-(1-E.o3(q))*sz*1.1}
   else if(an==='drop'){const q=clamp((tt-c.ci*Math.max(.02,st))/ad,0,1);al=q>0?Math.min(1,q*5):0;dy=-(1-bounceOut(q))*sz*1.6}
   else if(an==='wave'){const ph=tt*5-c.ci*.55;dy=Math.sin(ph)*sz*.09;rr=Math.sin(ph+1.2)*.07}
-  else if(an==='hilite'){al=c.wi<=act?1:0;if(c.wi===act){const w=L.words[c.wi],q=clamp((tt-act*ad)/Math.min(.16,ad),0,1);k=1+.14*E.back(q);if(w)kx=[(w.x0+w.x1)/2,l.y]}}
+  else if(an==='hilite'){al=c.wi<=act?1:0;if(c.wi===act){const w=L.words[c.wi],q=clamp((tt-aw)/Math.min(.16,ad),0,1);k=1+.14*E.back(q);if(w)kx=[(w.x0+w.x1)/2,l.y]}}
   else if(an==='type')al=tt>=c.ci*Math.max(.02,st)?1:0;
-  else if(an==='word'){const q=clamp((tt-c.wi*Math.max(.04,st*3))/ad,0,1);al=E.o3(q);dy=(1-E.o3(q))*sz*.35}
-  else if(an==='pop'){const q=clamp((tt-c.wi*Math.max(.04,st*2.5))/ad,0,1);k=q>0?E.back(q):0;al=q>0?1:0;const w=L.words[c.wi];if(w)kx=[(w.x0+w.x1)/2,l.y]}
+  else if(an==='word'){const q=clamp((tt-wAt(c.wi,Math.max(.04,st*3)))/ad,0,1);al=E.o3(q);dy=(1-E.o3(q))*sz*.35}
+  else if(an==='pop'){const q=clamp((tt-wAt(c.wi,Math.max(.04,st*2.5)))/ad,0,1);k=q>0?E.back(q):0;al=q>0?1:0;const w=L.words[c.wi];if(w)kx=[(w.x0+w.x1)/2,l.y]}
   else if(an==='fadeup'){const q=clamp((tt-l.j*Math.max(.05,st*4))/ad,0,1);al=E.o3(q);dy=(1-E.o3(q))*sz*.6}
   return{px:px+dx,py:py+dy,rot:rot+rr,al,k,kx}};
  const each=fn=>L.lines.forEach(l=>l.ch.forEach(c=>{if(c.sp)return;const p=place(l,c);if(p.al<=0||p.k<=0)return;g.save();g.globalAlpha*=p.al;if(p.kx&&p.k!==1){g.translate(p.kx[0],p.kx[1]);g.scale(p.k,p.k);g.translate(-p.kx[0],-p.kx[1])}g.translate(p.px,p.py);if(p.rot)g.rotate(p.rot);fn(c,p);g.restore()}));
@@ -1750,5 +1750,9 @@ export const wrapFx = (fn) => fn;
 export async function ready() { const L = [...document.fonts].filter((f) => f.status === 'loading').map((f) => f.loaded.catch(() => {})); for (const e of P.els) { const k = (e.ov && e.ov.kind === 'texture' && e.ov.tex) || e.look.tex; if (k) texSrc(k); if (e.type === 'overlay' && e.ov && e.ov.kind === 'dust') texSrc('r:dust'); } for (const k in rtxImg) { const i = rtxImg[k]; if (i && i.decode && !i.complete) L.push(i.decode().catch(() => {})); } await Promise.all(L); }
 /** fonts finished loading: measure every text again */
 export const clearText = () => { txCache.clear(); shCache.clear(); };
+
+/* captions: which word is being said, and how many letters have been said */
+function capWord(cw, tt, n) { let a = -1; for (let i = 0; i < cw.length; i++) if (tt >= cw[i][0] - 0.02) a = i; return Math.min(a, n - 1); }
+function capChars(L, cw, tt) { const n = {}; L.lines.forEach((l) => l.ch.forEach((c) => { if (!c.sp) n[c.wi] = (n[c.wi] || 0) + 1; })); let k = 0; for (let i = 0; i < L.nw; i++) { const w = cw[Math.min(i, cw.length - 1)]; k += (n[i] || 0) * clamp((tt - w[0]) / Math.max(0.05, w[1] - w[0]), 0, 1); } return k; }
 
 export { comp, zoomComp, tdirOf, TGROUPS, TRANS, FXINFO, TXP, FXEL, FXT, FXHALF, twin, rampT, drawCallout, cleanCo, CON, COFAM, coBoxes, drawMarkup, cleanMk, MKN, COFN, mkHalf, coHalf, drawFxo, drawPaper, drawTexOv, drawClipOv, clipSync, clipVidFor, cleanOv, FXO, FXP, cleanFxp, texSrc, RTX, TXGEN, CLIPS, FXT2, fxReach, fxDefaults, cleanFxs, fxp, fxClear, lightMaps, lightCanvas, LPRE, mkLight, mkLights, cleanLights, LTYPES, lightAt, lightScr, lmCache, drawVShape, shHalf, mkSh, cleanSh, SHAPELIB, SHDEF, OPENSH, drawShape, drawHL, hlActive, hlWin, regionPath, regionCanvas, regionCenter, rigPaint, rigMake, rigPlace, RIGT, RIGM, RIGG, RIGR, cleanRig, rigPose, charPaint, charSync, charGeo, charTex, cleanCb, CSLOT, CGRP, CGRPJ, cslotName, PMV, partXfs, partPose, partCentroid, charAlpha, PG, MX, edgeDraw, EDGEP, cleanEdge, eraseApply, eraseLive, wsola, srcSlice, rnd, hashId, OVN, BLENDS, FXBL, deepGlow, texEl, shpEl, fxElDraw, draw3D, rleEnc, rleDec, grainDraw, rigTalkV, drawOvEls, shpAt, drawItem, drawDrawing, isDraw, cleanDr, drBounds, mkTx, txLayout, FONTS, FONTMAP, TXANIM, TXCASE, ensureFont, pageTurn, TPARAM, cjTip, cjCentre, cjSet, cjNames, cjDisp, CJA, HLEDGE, HLOV, HLSPOT, TDESC, clamp, uid, num, E as EZ, ease as easeOld };

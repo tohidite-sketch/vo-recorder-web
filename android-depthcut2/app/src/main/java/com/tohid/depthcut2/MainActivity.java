@@ -134,6 +134,7 @@ public class MainActivity extends Activity {
         if (q.endsWith(".html")) return "text/html";
         if (q.endsWith(".js") || q.endsWith(".mjs")) return "application/javascript";
         if (q.endsWith(".css")) return "text/css";
+        if (q.endsWith(".wasm")) return "application/wasm";
         if (q.endsWith(".json")) return "application/json";
         if (q.endsWith(".webmanifest")) return "application/manifest+json";
         if (q.endsWith(".woff2")) return "font/woff2";

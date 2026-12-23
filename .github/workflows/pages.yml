@@ -30,6 +30,7 @@ jobs:
           cp -r video site/
           cp -r depthcut site/
           cp -r depthcut2 site/
+          cp -r depthcut2-ai site/
           pip install --quiet pillow
           python3 - <<'PY'
           from PIL import Image, ImageDraw

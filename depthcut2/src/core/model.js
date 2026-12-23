@@ -77,6 +77,8 @@ export const frame = (P, t) => Math.round(t * P.fps) / P.fps;
 export const byId = (P, id) => P.items.find((x) => x.id === id) || null;
 export const kids = (P, id) => P.items.filter((x) => x.parent === id);
 const FADES = { op: 1, bri: 1, blur: 1 };
+/** captions: one text item that says another line at every moment. it.caps = { list: [{ a, b, w: [[word, from, to], …] }] }, on the project's clock. Gives the line at time t as a plain text item */
+export function capAt(it, t) { const L = it.caps.list; let lo = 0, hi = L.length - 1, l = null; while (lo <= hi) { const m = (lo + hi) >> 1; if (t < L[m].a) hi = m - 1; else if (t >= L[m].b) lo = m + 1; else { l = L[m]; break; } } return l && l.w.length ? { ...it, caps: null, text: l.w.map((w) => w[0]).join(' '), start: l.a, end: l.b, capw: l.w.map((w) => [w[1] - l.a, w[2] - l.a]) } : null; }
 /** glide: one flowing move through every keyframe of this item, instead of stopping at each */
 export function valuesAt(it, t) { const o = {}, G = it.glide; for (const q of KEYS) o[q] = G && it.k[q] && it.k[q].length > 1 ? glideAt(it.k[q], t, it.a[q] ?? PROPS[q].d, G.begin && !FADES[q], G.end && !FADES[q] ? 3 : 0) : valueAt(it.k[q], t, it.a[q] ?? PROPS[q].d); return o; }
 export const poseTimes = (o) => keyTimes(Object.values(o.k));
@@ -114,9 +116,14 @@ export function syncMain(P) {
   P.scenes.forEach((s, j) => { let it = P.items.find((i) => i.main && i.scene === s.id); if (!it) { if (M.off[s.id]) return; const like = P.items.find((i) => i.main); it = like ? structuredClone(like) : mkItem('image', 0, 1, { name: 'Main video', size: P.size[0], space: 'screen' }); Object.assign(it, { id: uid('i'), main: true, scene: s.id, k: {} }); P.items.unshift(it); } it.media = M.media; const d = a[j] - it.start; if (Math.abs(d) > 1e-4) shiftItem(it, d); it.start = t3(a[j]); it.end = t3(a[j] + s.dur); });
 }
 
+/** captions belong to the voice, not to a scene: they always span the video */
+export function syncCaps(P) { const T = total(P); for (const i of P.items) if (i.caps) { i.start = 0; i.end = t3(T); i.parent = null; } }
+/** music that runs to the end of the video follows its length */
+export function syncSound(P) { const T = total(P); for (const s of P.sounds || []) if (s.full) s.d = r3(Math.max(0.1, T - s.at)); }
+
 /* ---- scene edits ---- */
 /** shift everything that begins at or after time T */
-export function ripple(P, T, dt) { for (const it of P.items) { if (it.start >= T - 1e-4) shiftItem(it, dt); } for (const m of P.markers) if (m.t >= T - 1e-4) m.t = r3(m.t + dt); for (const c of P.comments) if (c.t >= T - 1e-4) c.t = r3(c.t + dt); }
+export function ripple(P, T, dt) { for (const s of P.sounds || []) if (s.kind === 'fx' && s.at >= T - 1e-4) s.at = r3(s.at + dt); for (const it of P.items) { if (!it.caps && it.start >= T - 1e-4) shiftItem(it, dt); } for (const m of P.markers) if (m.t >= T - 1e-4) m.t = r3(m.t + dt); for (const c of P.comments) if (c.t >= T - 1e-4) c.t = r3(c.t + dt); }
 function shiftCam(s, dt, drop) { for (const q in s.cam.k) s.cam.k[q].forEach((k) => (k.t += dt)); s.moves.forEach((m) => (m.at += dt)); if (drop) s.moves = s.moves.filter((m) => m.at + m.dur > 0); }
 export function splitScene(P, t) {
   const a = starts(P), i = sceneAt(P, t), s = P.scenes[i], u = frame(P, t - a[i]), min = 1 / P.fps;
@@ -136,18 +143,20 @@ export function joinScenes(P, i, j) {
 }
 export function removeScene(P, i) {
   if (P.scenes.length < 2) return false;
-  const a = starts(P)[i], d = P.scenes[i].dur, gone = new Set(P.items.filter((x) => x.start >= a - 1e-4 && x.start < a + d - 1e-4).map((x) => x.id));
-  P.items = P.items.filter((x) => !gone.has(x.id)); for (const it of P.items) { if (gone.has(it.parent)) it.parent = null; if (it.start < a && it.end > a) it.end = r3(Math.max(a, it.end - d)); }
-  P.scenes.splice(i, 1); ripple(P, a + d, -d); return true;
+  const a = starts(P)[i], d = P.scenes[i].dur, gone = new Set(P.items.filter((x) => !x.caps && x.start >= a - 1e-4 && x.start < a + d - 1e-4).map((x) => x.id));
+  P.items = P.items.filter((x) => !gone.has(x.id)); for (const it of P.items) { if (gone.has(it.parent)) it.parent = null; if (!it.caps && it.start < a && it.end > a) it.end = r3(Math.max(a, it.end - d)); }
+  if (P.sounds) P.sounds = P.sounds.filter((x) => x.kind !== 'fx' || x.at < a - 1e-4 || x.at >= a + d - 1e-4); P.scenes.splice(i, 1); ripple(P, a + d, -d); return true;
 }
 export function resizeScene(P, i, dur) {
-  dur = Math.max(1 / P.fps, frame(P, dur)); const a = starts(P)[i], s = P.scenes[i], end = a + s.dur, dt = dur - s.dur; if (Math.abs(dt) < 1e-6) return;
-  for (const it of P.items) if (it.start < end - 1e-4 && Math.abs(it.end - end) < 0.02) it.end = r3(Math.max(it.start + 1 / P.fps, it.end + dt));
+  dur = Math.max(1 / P.fps, frame(P, dur)); const a = starts(P)[i], s = P.scenes[i], end = a + s.dur, dt = dur - s.dur, to = a + dur, one = 1 / P.fps; if (Math.abs(dt) < 1e-6) return;
+  for (const it of P.items) { if (it.caps || it.start >= end - 1e-4) continue; const inside = it.start >= a - 1e-4; if (dt < 0 && inside && !it.main && it.start > to - one / 2 && it.end <= end + 0.02) { shiftItem(it, Math.max(a, to - (it.end - it.start)) - it.start); it.end = t3(Math.min(it.end, to)); continue; } if (it.end > end - 0.02) it.end = t3(Math.max(it.start + one, it.end + dt)); // it stays to the end of the scene, or runs on into the next one
+    if (dt < 0 && inside && !it.main) { if (it.start > to - one / 2) shiftItem(it, Math.max(a, to - (it.end - it.start)) - it.start); if (it.end > to && it.end <= end + 1e-4) it.end = t3(to); } }
+  if (dt < 0) for (const x of P.sounds || []) if (x.kind === 'fx' && x.at >= to && x.at < end - 1e-4) x.at = r3(Math.max(a, to - x.d));
   ripple(P, end, dt); s.dur = dur;
 }
 export function duplicateScene(P, i) {
   const a = starts(P)[i], s = P.scenes[i], n = structuredClone(s), end = a + s.dur, map = {}; n.id = uid('s'); n.name = s.name + ' copy';
-  const cp = P.items.filter((x) => x.start >= a - 1e-4 && x.start < end - 1e-4).map((x) => structuredClone(x)); ripple(P, end, s.dur); P.scenes.splice(i + 1, 0, n);
+  const cp = P.items.filter((x) => !x.caps && x.start >= a - 1e-4 && x.start < end - 1e-4).map((x) => structuredClone(x)), sn = (P.sounds || []).filter((x) => x.kind === 'fx' && x.at >= a - 1e-4 && x.at < end - 1e-4).map((x) => ({ ...x, id: uid('n'), at: r3(x.at + s.dur) })); ripple(P, end, s.dur); if (sn.length) P.sounds.push(...sn); P.scenes.splice(i + 1, 0, n);
   cp.forEach((c) => { map[c.id] = uid('i'); }); cp.forEach((c) => { c.id = map[c.id]; c.parent = map[c.parent] || c.parent; shiftItem(c, s.dur); P.items.push(c); });
 }
 /** depth 0..1 for the colour scale: 0 near, 1 far */

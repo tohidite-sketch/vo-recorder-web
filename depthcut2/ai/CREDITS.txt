@@ -1,0 +1,5 @@
+Speech and depth are worked out on this device with ONNX Runtime Web (Microsoft, MIT licence).
+
+Depth: Depth Anything V2 Small (Lihe Yang and others), Apache License 2.0; ONNX export by Fabio Milentiansen Sim, stored in 8 bits here.
+Hindi speech: Omnilingual ASR CTC 300M (Meta), Apache License 2.0; ONNX export by the k2-fsa sherpa-onnx project.
+English speech: Parakeet TDT-CTC 110M (NVIDIA NeMo and Suno), Creative Commons Attribution 4.0 (creativecommons.org/licenses/by/4.0); ONNX export of its CTC part by the k2-fsa sherpa-onnx project, unchanged.
