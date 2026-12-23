@@ -2,6 +2,7 @@
 import { nativeFilter } from './filters.js';
 import { clamp, ease } from '../core/ease.js';
 import { valueAt, glideAt } from '../core/keys.js';
+import { flowAt, flows } from '../core/flow.js';
 import { valuesAt, starts, sceneAt, homeOf, clipTime, CAM, CAMK, capAt } from '../core/model.js';
 import { drawText, textHalf } from './text.js';
 import { drawInk, inkHalf } from './ink.js';
@@ -28,7 +29,7 @@ function finish(g, c, L, G, k) { const w = c.width, h = c.height, z = c.getConte
 
 /* ---- camera ---- */
 const SPACE = { x: 1, y: 1, z: 1, zoom: 1, pan: 1, tilt: 1, roll: 1 };
-export function camValues(s, u) { const o = {}; for (const q of CAMK) o[q] = s.cam.smooth ? glideAt(s.cam.k[q], u, s.cam.a[q] ?? CAM[q].d, SPACE[q] && s.cam.begin, SPACE[q] && (s.cam.end ?? 1)) : valueAt(s.cam.k[q], u, s.cam.a[q] ?? CAM[q].d); o.zoom = clamp(o.zoom, 8, 400); return o; }
+export function camValues(s, u) { const o = {}; for (const q of CAMK) o[q] = s.cam.smooth ? glideAt(s.cam.k[q], u, s.cam.a[q] ?? CAM[q].d, SPACE[q] && s.cam.begin, SPACE[q] && (s.cam.end ?? 1)) : s.cam.k[q] && flows(s.cam.k[q]) ? flowAt(s.cam.k[q], u, s.cam.a[q] ?? CAM[q].d) : valueAt(s.cam.k[q], u, s.cam.a[q] ?? CAM[q].d); o.zoom = clamp(o.zoom, 8, 400); return o; }
 /** a flowing camera is already moving when its scene appears, and still moving when it leaves */
 const spill = (P, s) => { const i = P.scenes.findIndex((x) => x.id === s.id), pv = i > 0 ? P.scenes[i - 1].out : null, nx = i >= 0 && i < P.scenes.length - 1 ? s.out : null, on = (o) => (o && o.type !== 'cut' && o.type !== 'zoomarea' ? o.dur / 2 : 0); return [on(pv) + s.lead, on(nx) + s.lead]; };
 function flowing(P, s) { const [L, E] = spill(P, s); return s.moves.map((m) => { let a = m.at, b = m.at + Math.max(0.05, m.dur); if (a <= 0.5) a = Math.min(a, 0) - L; if (b >= s.dur - 0.5 && m.k !== 'rack') b = Math.max(b, s.dur) + E; return { ...m, at: a, dur: b - a }; }); }
@@ -105,7 +106,7 @@ export function pictureOf(P, it, tt, media, px = 1280) {
   const a = media.get(it.media); if (!a) return null;
   if (a.kind === 'anim') return cut(it, a, animPicture(view(it), tt));
   if (a.kind === 'model') return it.m3 ? cut(it, a, modelPicture(view(it), tt, px)) : null;
-  return cut(it, a, media.draw(it, tt));
+  return cut(it, a, media.draw(it, tt, px));
 }
 function cut(it, a, c) { if (!c || !it.erase || !it.erase.some((q) => q.on && q.poly && q.poly.length > 2)) return c; return a.kind === 'image' ? D.eraseApply(view(it), c) : D.eraseLive(view(it), c); }
 const cutOut = (it) => it.look.key || (it.erase && it.erase.some((q) => q.on));
