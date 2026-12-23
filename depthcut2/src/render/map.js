@@ -34,8 +34,8 @@ export const STYLES = {
   atlas: { n: 'Atlas', sea: '#a3cfe2', land: '#d3e3b5', line: '#76895b', text: '#2f3b22', hi: '#e2622f', way: '#b3261e' },
   red: { n: 'Red alert', sea: '#160708', land: '#3b1416', line: '#8a3a3c', text: '#ffd9d3', hi: '#ff3b30', way: '#ffd21f' },
   sat: { n: 'Satellite', sea: '#0b1a2b', land: '#2c3b2c', line: '#ffffff', text: '#ffffff', hi: '#f2b705', way: '#ffd21f' },
-  streets: { n: 'Streets', sea: '#a5d2e8', land: '#f3f0e9', line: '#9b9187', text: '#2f3337', hi: '#e4462f', way: '#1f5fd0', road: '#ffffff', main: '#f8d58c', edge: '#d9d2c6', green: '#cce4b4', build: '#ded7ca' },
-  city: { n: 'City at night', sea: '#0a1420', land: '#151b23', line: '#5d7285', text: '#cfd8df', hi: '#f2b705', way: '#ff6a4a', road: '#3b4754', main: '#c08f3c', edge: '#0d1218', green: '#16271f', build: '#28343f' },
+  streets: { n: 'Streets', sea: '#a5d2e8', land: '#ece7dc', line: '#8d8377', text: '#2f3337', hi: '#e4462f', way: '#1f5fd0', road: '#ffffff', main: '#f8d58c', edge: '#c9c0b0', green: '#cce4b4', build: '#d5ccbc' },
+  city: { n: 'City at night', sea: '#0a1420', land: '#18202a', line: '#5d7285', text: '#cfd8df', hi: '#f2b705', way: '#ff6a4a', road: '#51637a', main: '#d9a04a', edge: '#0c1117', green: '#1b3328', build: '#33424f' },
 };
 const base = (st, col) => ({ ...(STYLES[st] || STYLES.night), ...(col || {}) }), PC = ['sea', 'land', 'line', 'text', 'hi', 'way'];
 /** the style at time t: a, and b when it is changing into another one, q of the way there */
