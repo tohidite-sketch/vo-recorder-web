@@ -1,0 +1,9 @@
+Depth Cut built-in texture scans (all CC0 / public domain or free for commercial use)
+
+paper.jpg, crumpled.jpg   "Free Note Texture" by Mang_Fatih (Fatih Bilhaq), OpenGameArt: https://opengameart.org/content/free-note-texture  (author readme: free for commercial use)
+oldpaper.jpg, corrugated.jpg   "Revised Texture Photo Pack" by Drummyfish, OpenGameArt (CC0): https://opengameart.org/content/revised-texture-photo-pack
+kraft.jpg   "CC0 PBR Paper 02 Texture" by plaggy, OpenGameArt (CC0): https://opengameart.org/content/cc0-pbr-paper-02-texture
+cardboard.jpg   "Tiling Cardboard Texture" by qubodup, OpenGameArt (CC0): https://opengameart.org/content/tiling-cardboard-texture
+grunge.jpg, dust_dark.jpg, dust_light.jpg   derived from "high-res texture pack 2" by rubberduck, OpenGameArt (CC0): https://opengameart.org/content/high-res-texture-pack-2
+
+Files were taken from the CC0 mirror at https://github.com/zuujis-cc0 and processed (resized, made tileable, brightness-balanced, dust extracted).

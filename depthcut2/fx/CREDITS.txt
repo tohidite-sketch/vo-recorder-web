@@ -1,0 +1,11 @@
+Depth Cut built-in film footage overlays. Source: Pexels (https://www.pexels.com), free under the Pexels licence (free to use and modify; no attribution required).
+Clips were trimmed, scaled and re-encoded for use as looping overlay layers.
+
+grunge_dust.mp4    "Abstract grunge overlay textures and effects"  https://www.pexels.com/video/abstract-grunge-overlay-textures-and-effects-30124650/
+scratch_loop.mp4   "Abstract black scratched texture loop"         https://www.pexels.com/video/abstract-black-scratched-texture-loop-29668392/
+film_burn.mp4      "Overlay of burned film with scratches"          https://www.pexels.com/video/overlay-of-burned-film-with-scratches-12987888/
+vhs_lines.mp4      "Analog VHS style effect"                        https://www.pexels.com/video/analog-vhs-style-effect-10438234/
+vhs_static.mp4     "VHS static effect on a dark screen"             https://www.pexels.com/video/vhs-static-effect-on-a-dark-screen-14904129/
+leak_warm.mp4      "Vibrant abstract light leak overlay effect"     https://www.pexels.com/video/vibrant-abstract-light-leak-overlay-effect-30042778/
+leak_burst.mp4     "Dynamic light leak transitions for vintage videos" https://www.pexels.com/video/dynamic-light-leak-transitions-for-vintage-videos-30042779/
+leak_orb.mp4       "Light leak overlay"                             https://www.pexels.com/video/light-leak-overlay-7762080/

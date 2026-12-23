@@ -1,0 +1,39 @@
+// The controls every panel is made of: numbers, switches, colours, choices, folding sections.
+import { emit, commit, redraw } from './state.js';
+import * as M from '../core/model.js';
+import { h, drag, icon } from './dom.js';
+const L = { live: [] };
+export const live = () => L.live; export const resetLive = () => (L.live = []);
+/** a number: name you can drag, slider, box, and (when it can move) a keyframe button */
+export function num(name, p, get, put, o = {}) {
+  const k = p.pct ? 100 : 1, dec = p.pct ? 0 : p.step < 0.1 ? 2 : p.step < 1 ? 1 : 0, u = p.pct ? '%' : p.u || '', f = (v) => (Math.round(v * k * 10 ** dec) / 10 ** dec).toString() + (u ? (u === '°' ? '°' : ' ' + u) : ''), pos = (v) => ((v - p.min) / (p.max - p.min)) * 100, r = h('input', { type: 'range', min: String(p.min), max: String(p.max), step: String(p.step), 'aria-label': name }), n = h('input.nf', { type: 'text', inputmode: 'decimal', 'aria-label': name + ' value' }), lb = h('label', { title: name }, name), zero = Math.max(0, Math.min(100, pos(p.min < 0 && p.max > 0 && !p.pct ? 0 : p.min)));
+  const show = () => { const v = get(); if (document.activeElement !== n) n.value = f(v); r.value = v; r.style.setProperty('--v', Math.max(0, Math.min(100, pos(v))) + '%'); r.style.setProperty('--z', zero + '%'); if (kb) { const s = o.key(); kb.className = 'kb ' + (s === 2 ? 'on' : s ? 'tr' : ''); } }, go = (v) => { put(v); redraw(); show(); }, kb = o.key ? h('button.kb', { type: 'button', 'aria-label': 'Keyframe ' + name, title: 'Add or remove a keyframe here', onclick: () => { o.toggle(); commit('Keyframe'); } }) : null, done = () => { if (o.apply) o.apply(); commit(o.label || name); };
+  r.addEventListener('input', () => go(+r.value)); r.addEventListener('change', done); r.addEventListener('dblclick', () => { if (p.d != null) { go(p.d); done(); } }); n.addEventListener('focus', () => n.select()); n.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') n.blur(); if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); go(M.r3(get() + (e.key === 'ArrowUp' ? 1 : -1) * p.step * (e.shiftKey ? 10 : 1))); n.value = f(get()); } }); n.addEventListener('change', () => { let v = parseFloat(n.value.replace(',', '.')); if (isFinite(v)) { v /= k; if (p.hard) v = Math.max(p.min, Math.min(p.max, v)); go(v); done(); } });
+  lb.addEventListener('pointerdown', (e) => { const v = get(); drag(e, { move: (dx, dy, q) => go(M.r3(Math.round((v + dx * p.step * (q.shiftKey ? 5 : 1)) / p.step) * p.step)), up: (m) => m && done() }); }); show(); L.live.push(show); return h('div.p.sc2', { cls: kb ? '' : 'nk' }, lb, r, n, kb);
+}
+export const plain = (name, p, o, q, x) => num(name, p, () => o[q], (v) => (o[q] = v), x);
+export const tog = (name, v, f, sub) => { const e = h('button.tg', { type: 'button', role: 'switch', 'aria-checked': String(!!v), cls: v ? 'on' : '', onclick: () => f(!v) }, h('span', null, name, sub && h('small', null, sub)), h('i')); return e; };
+export const color = (name, v, f) => h('div.cl', null, h('span', null, name), h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(v) ? v : '#ffffff', 'aria-label': name, oninput: (e) => { f(e.target.value); redraw(); }, onchange: () => commit(name) }));
+export const chips = (map, v, f, c = '') => h('div.ch', { cls: c }, Object.entries(map).map(([k, n]) => h('button', { type: 'button', cls: k === v ? 'on' : '', 'aria-pressed': String(k === v), onclick: () => f(k) }, n)));
+export const seg = (map, v, f) => h('div.seg', null, Object.entries(map).map(([k, n]) => h('button', { type: 'button', cls: k === String(v) ? 'on' : '', onclick: () => f(k) }, n)));
+export const sec = (t, ...k) => h('section.sec', null, t && h('h4', null, t), k);
+export const put = (o, q, label) => (v) => { o[q] = v; commit(label); };
+/** a drop-down */
+export const pickOne = (name, map, v, f, sub) => h('label.pk', null, h('span', null, name, sub && h('small', null, sub)), h('select.sel', { 'aria-label': name, onchange: (e) => f(e.target.value) }, Object.entries(map).map(([k, n]) => h('option', { value: k, selected: String(v) === k }, n))));
+/** a section that folds; it remembers whether it was open */
+const open = {}; export function fold(key, title, on, ...k) { const d = h('details.sec.fold', { open: open[key] ?? on }, h('summary', null, h('span', null, title), icon('down')), k); d.addEventListener('toggle', () => { open[key] = d.open; }); return d; }
+export const unfold = (key) => { open[key] = true; };
+export const gap = (px = 8) => h('div', { style: { height: px + 'px' } });
+export const hint = (t) => h('p.hint', null, t);
+export const text = (name, v, f, rows) => { const e = rows ? h('textarea.ta', { 'aria-label': name }) : h('input.nf.wide', { type: 'text', 'aria-label': name }); e.value = v || ''; e.addEventListener('input', () => { f(e.value); redraw(); }); e.addEventListener('change', () => commit(name)); e.addEventListener('keydown', (q) => { q.stopPropagation(); if (!rows && q.key === 'Enter') e.blur(); }); return e; };
+/** a colour that can also be off */
+export const colorOff = (name, v, d, f) => h('div', null, tog(name, !!v, (x) => { f(x ? d : ''); commit(name); }), v ? color('Colour', v, f) : null);
+/** controls from a table: [key, label, 'rng'|'n'|'sel'|'col'|'colopt', …]. The two number kinds list their default in a different place. */
+export function rows(T, o, label, redo) {
+  return T.map((r) => { const [k, name, kind] = r, set = (v) => { o[k] = v; }, done = (v) => { set(v); commit(label || name); };
+    if (kind === 'sel') return pickOne(name, r[3], o[k] ?? r[4], done);
+    if (kind === 'col') return color(name, o[k] ?? (r.length > 5 ? r[7] : r[3]), set);
+    if (kind === 'colopt') return colorOff(name, o[k], '#ffd27a', set);
+    const [, , , a, b, st] = r, d = kind === 'n' ? r[7] : r[6], u = kind === 'n' ? r[6] : r[7]; return num(name, { min: a, max: b, step: st, d, u: (u || '').trim() }, () => +(o[k] ?? d), set, { label });
+  });
+}

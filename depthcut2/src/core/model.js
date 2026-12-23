@@ -1,7 +1,9 @@
 // The project model (format 6). Plain JSON, so it saves, undoes and travels between devices as is.
 //
 // item = { id, type, name, start, end, parent, space, plate, depth, a:{base values}, k:{prop:[keys]}, … }
-//   type   image | text | shape | ink | group | fx | legacy
+//   type   image | text | shape | ink | mark | callout | char | group | fx | legacy
+//          image also holds videos, animations (.dcanim.html) and 3D models (.glb); m3 is the view of a model, ap the settings of an animation
+//   layers effect layers · hl highlights · erase cut-outs · rig pins and moves · pcs pieces of a cut-up clip
 //   space  'world' (the scene camera sees it) or 'screen' (fixed on the frame)
 //   plate  true for a full-frame picture placed at a depth behind the items
 //   depth  0 = the subject plane, + farther, − nearer
@@ -40,24 +42,26 @@ export const uid = (p) => p + Date.now().toString(36).slice(-5) + (seq++).toStri
 export const r3 = (v) => Math.round(v * 1000) / 1000;
 
 export const LOOK = () => ({ shadow: 0, glow: 0, glowC: '#f2b705', edge: 0, edgeC: '#ffffff', card: false, bw: false, mblur: false, blend: 'source-over', key: null, wig: 0 });
-export const TX = () => ({ font: 'Montserrat', weight: 800, italic: false, track: 0, lh: 1.08, align: 'center', tcase: 'none', stroke: 0, strokeC: '#000000', ext: 0, extC: '#7a5200', box: false, boxC: '#111111', boxPad: 0.35, boxR: 0.25, boxA: 0.92, hi: '#ffd21f', anim: 'none', adur: 0.5, stag: 0.06 });
+export const TX = () => ({ font: 'Montserrat', weight: 800, italic: false, track: 0, lh: 1.08, align: 'center', tcase: 'none', fill: 'solid', c2: '#ff8a00', ang: 90, stroke: 0, strokeC: '#000000', shadow: false, shC: '#000000', shB: 14, shX: 0, shY: 6, ext: 0, extC: '#7a5200', extA: 45, box: false, boxC: '#111111', boxPad: 0.35, boxR: 0.25, boxA: 0.92, hi: '#ffd21f', curve: 0, anim: 'none', adur: 0.5, stag: 0.06, rgb: 0, hud: false, acc: false, accC: '#f2b705', bubble: false, glass: false, boxS: 0, boxSC: '#000000' });
 
+/** how a scene leaves: a hard cut, until a transition is chosen */
+export const cutOut = () => ({ type: 'cut', dur: 0.6, tdir: '', ease: 'inout', str: 0.5, mblur: true, fill: 1, swap: 'hard', zdir: 'in', zio: 'in', soft: 6, edge: 'outline', dir: 'auto', fx: {} });
 export function mkScene(o = {}) {
-  return Object.assign({ id: uid('s'), name: 'Scene', dur: 4, note: '', bg: '#000000', dof: 0, drift: 0, grade: 'none', choppy: 0, moves: [], flow: true, lead: 0.35, cam: { on: false, dof: false, smooth: true, a: Object.fromEntries(CAMK.map((q) => [q, CAM[q].d])), k: {} }, blur: 'auto', out: { type: 'cut', dur: 0.6, dir: 'left' } }, o);
+  return Object.assign({ id: uid('s'), name: 'Scene', dur: 4, note: '', bg: '#000000', dof: 0, drift: 0, grade: 'none', choppy: 0, moves: [], flow: true, lead: 0.35, cam: { on: false, dof: false, smooth: true, begin: false, end: 1, a: Object.fromEntries(CAMK.map((q) => [q, CAM[q].d])), k: {} }, blur: 'auto', lights: null, out: cutOut() }, o);
 }
 export function mkItem(type, start, end, o = {}) {
   const it = { id: uid('i'), type, name: '', start: r3(start), end: r3(end), parent: null, space: 'world', plate: false, depth: 0, hidden: false, locked: false, size: 640, color: '#ffffff', in: { k: 'none', d: 0.35 }, out: { k: 'none', d: 0.3 }, look: LOOK(), a: Object.fromEntries(KEYS.map((q) => [q, PROPS[q].d])), k: {} };
   if (type === 'text') { it.text = 'Your title'; it.tx = TX(); it.size = 110; it.space = 'screen'; }
-  if (type === 'shape') { it.shape = 'rect'; it.size = 420; it.asp = 0.6; it.color = '#f2b705'; it.stroke = 0; it.strokeC = '#ffffff'; it.radius = 0; }
+  if (type === 'shape') { it.shape = 'rect'; it.size = 420; it.color = '#f2b705'; }
   if (type === 'ink') { it.strokes = []; it.w = 8; it.draw = 0.6; it.space = 'world'; }
-  if (type === 'fx') { it.fx = { k: 'grain', amt: 1 }; it.space = 'screen'; }
+  if (type === 'fx' || type === 'callout') it.space = 'screen';
   const a = Object.assign(it.a, o.a), l = Object.assign(it.look, o.look), t = it.tx && Object.assign(it.tx, o.tx);
   Object.assign(it, o, { a, look: l });
   if (t) it.tx = t;
   return it;
 }
 export function mkProject(o = {}) {
-  return Object.assign({ app: 'Depth Cut', format: FORMAT, name: 'Untitled', size: [1920, 1080], fps: 30, shutter: 0.5, camBlur: true, scenes: [mkScene({ name: 'Scene 1' })], items: [], markers: [], comments: [], voice: null }, o);
+  return Object.assign({ app: 'Depth Cut', format: FORMAT, name: 'Untitled', size: [1920, 1080], fps: 30, shutter: 0.5, camBlur: true, scenes: [mkScene({ name: 'Scene 1' })], items: [], markers: [], comments: [], voice: null, main: null, chars: [], styles: [] }, o);
 }
 
 /* ---- time ---- */
@@ -86,7 +90,25 @@ export function addPose(o, t, table = PROPS) {
 }
 export function removePose(o, t) { for (const q of Object.keys(o.k)) { o.k[q] = o.k[q].filter((k) => Math.abs(k.t - t) > 1 / 120); if (!o.k[q].length) delete o.k[q]; } }
 export function keysAt(o, t) { const r = []; for (const q in o.k) for (const k of o.k[q]) if (Math.abs(k.t - t) < 1 / 120) r.push(k); return r; }
-export function shiftItem(it, dt) { it.start = r3(it.start + dt); it.end = r3(it.end + dt); for (const q in it.k) for (const k of it.k[q]) k.t = r3(k.t + dt); }
+export function shiftItem(it, dt) { it.start = r3(it.start + dt); it.end = r3(it.end + dt); for (const q in it.k) for (const k of it.k[q]) k.t = r3(k.t + dt); if (it.shp) for (const g of it.shp) if (g.t != null) g.t = r3(g.t + dt); }
+
+/* ---- clips cut into pieces: {t: where it starts, s: from which second of the file, d: how much of the file, r: speed, v: volume} ---- */
+export const pieceLen = (p) => p.d / (p.r || 1);
+export function pieceAt(pcs, u) { for (const p of pcs || []) { if (u < p.t - 1e-6) return null; if (u < p.t + pieceLen(p) - 1e-6) return { s: p.s + (u - p.t) * (p.r || 1), r: p.r || 1, v: p.v ?? 1, p }; } return null; }
+/** which second of its file a video item shows at time t; null in a gap */
+export function clipTime(P, it, t) { if (it.main) return P.main ? pieceAt(P.main.pcs, t) : null; if (it.pcs) return pieceAt(it.pcs, t - it.start + (it.trim || 0)); return { s: t - it.start + (it.trim || 0), r: 1, v: 1 }; }
+export const cleanPieces = (a) => (Array.isArray(a) ? a : []).map((p) => ({ t: r3(Math.max(0, +p.t || 0)), s: r3(Math.max(0, +p.s || 0)), d: r3(Math.max(0, +p.d || 0)), r: clamp(+p.r || 1, 0.1, 8), v: clamp(p.v == null ? 1 : +p.v, 0, 2) })).filter((p) => p.d > 0.01).sort((a, b) => a.t - b.t);
+export function splitPiece(pcs, u) { const m = pieceAt(pcs, u); if (!m) return false; const p = m.p, a = (u - p.t) * (p.r || 1); if (a < 0.03 || p.d - a < 0.03) return false; const n = { ...p, t: r3(u), s: r3(p.s + a), d: r3(p.d - a) }; p.d = r3(a); pcs.splice(pcs.indexOf(p) + 1, 0, n); return true; }
+/** take a piece out; close = pull everything after it back */
+export function dropPiece(pcs, p, close) { const i = pcs.indexOf(p), next = pcs[i + 1], gap = next ? next.t - p.t : 0; pcs.splice(i, 1); if (close) for (const q of pcs.slice(i)) q.t = r3(q.t - gap); }
+export function speedPiece(pcs, p, r, ripple_) { const was = pieceLen(p); p.r = clamp(r, 0.1, 8); const d = pieceLen(p) - was, i = pcs.indexOf(p); if (ripple_ || d > 0) { let push = d; if (!ripple_) { const n = pcs[i + 1]; push = n ? Math.max(0, p.t + pieceLen(p) - n.t) : 0; } for (const q of pcs.slice(i + 1)) q.t = r3(q.t + push); } }
+/** the main video plays through every scene: keep one item for it in each, the length of the scene */
+export function syncMain(P) {
+  const M = P.main; if (!M) { if (P.items.some((i) => i.main)) P.items = P.items.filter((i) => !i.main); return; }
+  M.off = M.off || {}; const a = starts(P), seen = new Set(), ids = new Set(P.scenes.map((s) => s.id));
+  P.items = P.items.filter((i) => { if (!i.main) return true; if (!ids.has(i.scene) || seen.has(i.scene)) return false; seen.add(i.scene); return true; });
+  P.scenes.forEach((s, j) => { let it = P.items.find((i) => i.main && i.scene === s.id); if (!it) { if (M.off[s.id]) return; const like = P.items.find((i) => i.main); it = like ? structuredClone(like) : mkItem('image', 0, 1, { name: 'Main video', size: P.size[0], space: 'screen' }); Object.assign(it, { id: uid('i'), main: true, scene: s.id, k: {} }); P.items.unshift(it); } it.media = M.media; const d = a[j] - it.start; if (Math.abs(d) > 1e-4) shiftItem(it, d); it.start = r3(a[j]); it.end = r3(a[j] + s.dur); });
+}
 
 /* ---- scene edits ---- */
 /** shift everything that begins at or after time T */
@@ -95,7 +117,7 @@ function shiftCam(s, dt, drop) { for (const q in s.cam.k) s.cam.k[q].forEach((k)
 export function splitScene(P, t) {
   const a = starts(P), i = sceneAt(P, t), s = P.scenes[i], u = frame(P, t - a[i]), min = 1 / P.fps;
   if (u < min || s.dur - u < min) return -1;
-  const n = structuredClone(s); n.id = uid('s'); n.dur = s.dur - u; s.dur = u; n.name = s.name; shiftCam(n, -u, true); s.out = { type: 'cut', dur: 0.6, dir: 'left' };
+  const n = structuredClone(s); n.id = uid('s'); n.dur = s.dur - u; s.dur = u; n.name = s.name; shiftCam(n, -u, true); s.out = cutOut();
   P.scenes.splice(i + 1, 0, n);
   for (const it of [...P.items]) if (it.plate && it.start < a[i] + u - 1e-4 && it.end > a[i] + u + 1e-4) { const c = structuredClone(it); c.id = uid('i'); c.start = r3(a[i] + u); it.end = r3(a[i] + u); P.items.splice(P.items.indexOf(it) + 1, 0, c); }
   return i + 1;
