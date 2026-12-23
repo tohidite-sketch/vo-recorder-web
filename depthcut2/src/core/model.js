@@ -1,0 +1,128 @@
+// The project model (format 6). Plain JSON, so it saves, undoes and travels between devices as is.
+//
+// item = { id, type, name, start, end, parent, space, plate, depth, a:{base values}, k:{prop:[keys]}, … }
+//   type   image | text | shape | ink | group | fx | legacy
+//   space  'world' (the scene camera sees it) or 'screen' (fixed on the frame)
+//   plate  true for a full-frame picture placed at a depth behind the items
+//   depth  0 = the subject plane, + farther, − nearer
+import { clamp } from './ease.js';
+import { valueAt, keyTimes, changeAt, setKey } from './keys.js';
+
+export const FORMAT = 6;
+export const PROPS = {
+  x: { d: 0.5, n: 'Across', g: 'pos', min: -0.5, max: 1.5, step: 0.001, pct: 1 },
+  y: { d: 0.5, n: 'Down', g: 'pos', min: -0.5, max: 1.5, step: 0.001, pct: 1 },
+  sc: { d: 1, n: 'Scale', g: 'sc', min: 0, max: 4, step: 0.01, pct: 1 },
+  rot: { d: 0, n: 'Rotate', g: 'rot', min: -180, max: 180, step: 0.5, u: '°' },
+  op: { d: 1, n: 'Opacity', g: 'op', min: 0, max: 1, step: 0.01, pct: 1 },
+  dz: { d: 0, n: 'Push back', g: 'dz', min: -2000, max: 6000, step: 10, u: 'px' },
+  rx: { d: 0, n: 'Tilt up', g: 'tilt', min: -85, max: 85, step: 1, u: '°' },
+  ry: { d: 0, n: 'Turn', g: 'tilt', min: -85, max: 85, step: 1, u: '°' },
+  blur: { d: 0, n: 'Blur', g: 'blur', min: 0, max: 80, step: 0.5, u: 'px' },
+  bri: { d: 1, n: 'Brightness', g: 'bri', min: 0, max: 2, step: 0.01, pct: 1 },
+};
+export const KEYS = Object.keys(PROPS);
+export const CAM = {
+  x: { d: 0, n: 'Slide', min: -1200, max: 1200, step: 5, u: 'px' },
+  y: { d: 0, n: 'Rise', min: -800, max: 800, step: 5, u: 'px' },
+  z: { d: 0, n: 'Travel in', min: -3, max: 3, step: 0.01 },
+  zoom: { d: 50, n: 'Lens', min: 14, max: 200, step: 1, u: 'mm' },
+  pan: { d: 0, n: 'Pan', min: -40, max: 40, step: 0.5, u: '°' },
+  tilt: { d: 0, n: 'Tilt', min: -40, max: 40, step: 0.5, u: '°' },
+  roll: { d: 0, n: 'Roll', min: -90, max: 90, step: 0.5, u: '°' },
+  focus: { d: 0, n: 'Focus on depth', min: -1, max: 5, step: 0.01 },
+  fstop: { d: 4, n: 'Aperture f/', min: 0.7, max: 22, step: 0.1 },
+};
+export const CAMK = Object.keys(CAM);
+
+let seq = 0;
+export const uid = (p) => p + Date.now().toString(36).slice(-5) + (seq++).toString(36) + Math.random().toString(36).slice(2, 5);
+export const r3 = (v) => Math.round(v * 1000) / 1000;
+
+export const LOOK = () => ({ shadow: 0, glow: 0, glowC: '#f2b705', edge: 0, edgeC: '#ffffff', card: false, bw: false, mblur: false, blend: 'source-over', key: null, wig: 0 });
+export const TX = () => ({ font: 'Montserrat', weight: 800, italic: false, track: 0, lh: 1.08, align: 'center', tcase: 'none', stroke: 0, strokeC: '#000000', ext: 0, extC: '#7a5200', box: false, boxC: '#111111', boxPad: 0.35, boxR: 0.25, boxA: 0.92, hi: '#ffd21f', anim: 'none', adur: 0.5, stag: 0.06 });
+
+export function mkScene(o = {}) {
+  return Object.assign({ id: uid('s'), name: 'Scene', dur: 4, note: '', bg: '#000000', dof: 0, drift: 0, grade: 'none', choppy: 0, moves: [], flow: true, lead: 0.35, cam: { on: false, dof: false, smooth: true, a: Object.fromEntries(CAMK.map((q) => [q, CAM[q].d])), k: {} }, blur: 'auto', out: { type: 'cut', dur: 0.6, dir: 'left' } }, o);
+}
+export function mkItem(type, start, end, o = {}) {
+  const it = { id: uid('i'), type, name: '', start: r3(start), end: r3(end), parent: null, space: 'world', plate: false, depth: 0, hidden: false, locked: false, size: 640, color: '#ffffff', in: { k: 'none', d: 0.35 }, out: { k: 'none', d: 0.3 }, look: LOOK(), a: Object.fromEntries(KEYS.map((q) => [q, PROPS[q].d])), k: {} };
+  if (type === 'text') { it.text = 'Your title'; it.tx = TX(); it.size = 110; it.space = 'screen'; }
+  if (type === 'shape') { it.shape = 'rect'; it.size = 420; it.asp = 0.6; it.color = '#f2b705'; it.stroke = 0; it.strokeC = '#ffffff'; it.radius = 0; }
+  if (type === 'ink') { it.strokes = []; it.w = 8; it.draw = 0.6; it.space = 'world'; }
+  if (type === 'fx') { it.fx = { k: 'grain', amt: 1 }; it.space = 'screen'; }
+  const a = Object.assign(it.a, o.a), l = Object.assign(it.look, o.look), t = it.tx && Object.assign(it.tx, o.tx);
+  Object.assign(it, o, { a, look: l });
+  if (t) it.tx = t;
+  return it;
+}
+export function mkProject(o = {}) {
+  return Object.assign({ app: 'Depth Cut', format: FORMAT, name: 'Untitled', size: [1920, 1080], fps: 30, shutter: 0.5, camBlur: true, scenes: [mkScene({ name: 'Scene 1' })], items: [], markers: [], comments: [], voice: null }, o);
+}
+
+/* ---- time ---- */
+export function starts(P) { const a = []; let t = 0; for (const s of P.scenes) { a.push(t); t += s.dur; } a.total = t; return a; }
+export const total = (P) => P.scenes.reduce((n, s) => n + s.dur, 0);
+export function sceneAt(P, t) { let e = 0; for (let i = 0; i < P.scenes.length; i++) { e += P.scenes[i].dur; if (t < e - 1e-6) return i; } return Math.max(0, P.scenes.length - 1); }
+export const homeOf = (P, it) => sceneAt(P, it.start + 1e-4);
+export const frame = (P, t) => Math.round(t * P.fps) / P.fps;
+
+/* ---- values ---- */
+export const byId = (P, id) => P.items.find((x) => x.id === id) || null;
+export const kids = (P, id) => P.items.filter((x) => x.parent === id);
+export function valuesAt(it, t) { const o = {}; for (const q of KEYS) o[q] = valueAt(it.k[q], t, it.a[q] ?? PROPS[q].d); return o; }
+export const poseTimes = (o) => keyTimes(Object.values(o.k));
+
+/** change a property at time t (keys it when the item is animated) */
+export function setProp(o, q, t, v, { auto = false, start = 0, table = PROPS } = {}) {
+  const tr = o.k[q] || (o.k[q] = []), old = valueAt(tr, t, o.a[q] ?? table[q].d);
+  if (!changeAt(tr, t, old, v, { poseTimes: poseTimes(o), autoKey: auto, start })) o.a[q] = v;
+  if (!tr.length) delete o.k[q];
+}
+/** save a pose: key every property that already moves, or position + scale + rotation the first time */
+export function addPose(o, t, table = PROPS) {
+  const ks = Object.keys(o.k), qs = ks.length ? ks : table === PROPS ? ['x', 'y', 'sc', 'rot'] : ['x', 'y', 'z', 'zoom'];
+  for (const q of qs) { const tr = o.k[q] || (o.k[q] = []); setKey(tr, t, valueAt(tr, t, o.a[q] ?? table[q].d)); }
+}
+export function removePose(o, t) { for (const q of Object.keys(o.k)) { o.k[q] = o.k[q].filter((k) => Math.abs(k.t - t) > 1 / 120); if (!o.k[q].length) delete o.k[q]; } }
+export function keysAt(o, t) { const r = []; for (const q in o.k) for (const k of o.k[q]) if (Math.abs(k.t - t) < 1 / 120) r.push(k); return r; }
+export function shiftItem(it, dt) { it.start = r3(it.start + dt); it.end = r3(it.end + dt); for (const q in it.k) for (const k of it.k[q]) k.t = r3(k.t + dt); }
+
+/* ---- scene edits ---- */
+/** shift everything that begins at or after time T */
+export function ripple(P, T, dt) { for (const it of P.items) { if (it.start >= T - 1e-4) shiftItem(it, dt); } for (const m of P.markers) if (m.t >= T - 1e-4) m.t = r3(m.t + dt); for (const c of P.comments) if (c.t >= T - 1e-4) c.t = r3(c.t + dt); }
+function shiftCam(s, dt, drop) { for (const q in s.cam.k) s.cam.k[q].forEach((k) => (k.t += dt)); s.moves.forEach((m) => (m.at += dt)); if (drop) s.moves = s.moves.filter((m) => m.at + m.dur > 0); }
+export function splitScene(P, t) {
+  const a = starts(P), i = sceneAt(P, t), s = P.scenes[i], u = frame(P, t - a[i]), min = 1 / P.fps;
+  if (u < min || s.dur - u < min) return -1;
+  const n = structuredClone(s); n.id = uid('s'); n.dur = s.dur - u; s.dur = u; n.name = s.name; shiftCam(n, -u, true); s.out = { type: 'cut', dur: 0.6, dir: 'left' };
+  P.scenes.splice(i + 1, 0, n);
+  for (const it of [...P.items]) if (it.plate && it.start < a[i] + u - 1e-4 && it.end > a[i] + u + 1e-4) { const c = structuredClone(it); c.id = uid('i'); c.start = r3(a[i] + u); it.end = r3(a[i] + u); P.items.splice(P.items.indexOf(it) + 1, 0, c); }
+  return i + 1;
+}
+export function joinScenes(P, i, j) {
+  for (let n = i + 1; n <= j; n++) {
+    const A = P.scenes[i], B = P.scenes[i + 1]; if (!B) break;
+    const d = A.dur, B2 = structuredClone(B); shiftCam(B2, d);
+    if (B2.cam.on && A.cam.on) for (const q of CAMK) { const kb = B2.cam.k[q], va = valueAt(A.cam.k[q], d, A.cam.a[q]), vb = B2.cam.a[q]; if (kb || va !== vb) { A.cam.k[q] = (A.cam.k[q] || [{ t: 0, v: va }]).filter((k) => k.t < d); A.cam.k[q].push({ t: d - 1e-3, v: va }, { t: d, v: kb ? kb[0].v : vb, e: 'hold' }, ...(kb || []).filter((k) => k.t > d)); } }
+    A.moves.push(...B2.moves); A.out = B.out; A.dur = r3(A.dur + B.dur); P.scenes.splice(i + 1, 1);
+  }
+}
+export function removeScene(P, i) {
+  if (P.scenes.length < 2) return false;
+  const a = starts(P)[i], d = P.scenes[i].dur, gone = new Set(P.items.filter((x) => x.start >= a - 1e-4 && x.start < a + d - 1e-4).map((x) => x.id));
+  P.items = P.items.filter((x) => !gone.has(x.id)); for (const it of P.items) { if (gone.has(it.parent)) it.parent = null; if (it.start < a && it.end > a) it.end = r3(Math.max(a, it.end - d)); }
+  P.scenes.splice(i, 1); ripple(P, a + d, -d); return true;
+}
+export function resizeScene(P, i, dur) {
+  dur = Math.max(1 / P.fps, frame(P, dur)); const a = starts(P)[i], s = P.scenes[i], end = a + s.dur, dt = dur - s.dur; if (Math.abs(dt) < 1e-6) return;
+  for (const it of P.items) if (it.start < end - 1e-4 && Math.abs(it.end - end) < 0.02) it.end = r3(Math.max(it.start + 1 / P.fps, it.end + dt));
+  ripple(P, end, dt); s.dur = dur;
+}
+export function duplicateScene(P, i) {
+  const a = starts(P)[i], s = P.scenes[i], n = structuredClone(s), end = a + s.dur, map = {}; n.id = uid('s'); n.name = s.name + ' copy';
+  const cp = P.items.filter((x) => x.start >= a - 1e-4 && x.start < end - 1e-4).map((x) => structuredClone(x)); ripple(P, end, s.dur); P.scenes.splice(i + 1, 0, n);
+  cp.forEach((c) => { map[c.id] = uid('i'); }); cp.forEach((c) => { c.id = map[c.id]; c.parent = map[c.parent] || c.parent; shiftItem(c, s.dur); P.items.push(c); });
+}
+/** depth 0..1 for the colour scale: 0 near, 1 far */
+export const depthN = (z) => clamp((Math.atan(z * 1.1) / Math.PI + 0.5 - 0.22) / 0.7, 0, 1);

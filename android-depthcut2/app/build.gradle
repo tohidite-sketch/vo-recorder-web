@@ -1,0 +1,17 @@
+plugins { id 'com.android.application' }
+def vcode = (System.getenv('VCODE') ?: '1').toInteger()
+android {
+    namespace 'com.tohid.depthcut2'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.tohid.depthcut2'
+        minSdk 29
+        targetSdk 34
+        versionCode vcode
+        versionName "2.0." + vcode
+    }
+    // without the key (a test build) the app is signed with a throwaway key
+    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.debug } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { checkReleaseBuilds false; abortOnError false }
+}
