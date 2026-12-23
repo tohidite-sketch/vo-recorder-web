@@ -11688,6 +11688,42 @@ document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.c
 .anmrow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.anmrow>div{display:grid;gap:4px}@media(max-width:520px){.anmrow{grid-template-columns:1fr 1fr}}
 .anmst{min-height:1.3em;margin:2px 0;font-size:13px;color:var(--acc)}.anmbox .acts{display:flex;gap:8px;justify-content:flex-end}.anmbox.busy textarea{opacity:.6}`;document.head.appendChild(st)})();
 
+/* ================= Windows app: Animate through your own Claude connection (Anthropic API key) ================= */
+const DCC={ok:!!(window.dcNative&&dcNative.claudeAsk),connected:false,seq:0};
+function dccModels(tier){return tier==='default'?['claude-sonnet-5-5','claude-haiku-5-5']:['claude-opus-5-5','claude-sonnet-5-5']}
+function dccB64(blob){return new Promise((r,j)=>{const f=new FileReader();f.onload=()=>r(String(f.result).split(',')[1]);f.onerror=j;f.readAsDataURL(blob)})}
+/* the same shape as the Claude version's "ask Claude", so Animate and Change it work unchanged */
+async function dccSample(input,opts){opts=opts||{};const msgs=typeof input==='string'?[{role:'user',content:input}]:input.map(m=>({role:m.role,content:m.content}));
+ if(opts.images&&opts.images.length){const parts=[];for(const b of opts.images)parts.push({type:'image',source:{type:'base64',media_type:b.type||'image/jpeg',data:await dccB64(b)}});msgs[0]={role:'user',content:parts.concat([{type:'text',text:String(msgs[0].content)}])}}
+ const id='c'+(++DCC.seq);let gone=false;const stop=()=>{gone=true;dcNative.claudeAbort(id)};if(opts.signal){if(opts.signal.aborted)throw Object.assign(new Error('stopped'),{name:'AbortError'});opts.signal.addEventListener('abort',stop,{once:true})}
+ if(opts.onText)opts.onText({text:'Thinking...',delta:''});const t0=Date.now(),tick=setInterval(()=>{if(opts.onText)opts.onText({text:'Thinking...',delta:''})},4000);
+ try{const r=await dcNative.claudeAsk(id,{messages:msgs,models:dccModels(opts.modelTier),max_tokens:16000});if(gone||r&&r.error&&r.error.code==='aborted')throw Object.assign(new Error('stopped'),{name:'AbortError'});
+  if(r.error){if(r.error.code==='bad_key'||r.error.code==='not_connected'){DCC.connected=false;ANMAI.ok=false}throw Object.assign(new Error(dccMsg(r.error)),{code:r.error.code==='rate_limited'?'rate_limited':r.error.code})}
+  if(opts.onText)opts.onText({text:r.text,delta:r.text});return{text:r.text,truncated:r.stop==='max_tokens',modelApplied:r.model}}
+ finally{clearInterval(tick);if(opts.signal)opts.signal.removeEventListener('abort',stop)}}
+dccSample.limits=async()=>({images:true});
+function dccMsg(e){return e.code==='bad_key'?'Anthropic did not accept your key. Connect again with a new key.':e.code==='no_credit'?'Your Anthropic account has no credit left. Add credit at console.anthropic.com.':e.code==='rate_limited'?'Anthropic says too many requests right now. Wait a minute and try again.':e.code==='busy'?'Claude is busy right now. Try again in a minute.':e.code==='network'?'Could not reach Anthropic. Check the internet connection.':e.message||'Something went wrong.'}
+function dccUse(){ANMAI.sample=dccSample;ANMAI.ok=true;ANMAI.state='ready';ANMAI.limits={images:true};DCC.connected=true}
+if(DCC.ok){dcNative.claudeStatus().then(s=>{if(s&&s.connected)dccUse();else ANMAI.state='windows'}).catch(()=>{});try{dcNative.onClaudeConnect(()=>dccDialog())}catch(e){}
+ /* the wand: connected → Animate; not yet → connect first */
+ const w0=anmWhy;anmWhy=function(){if(DCC.ok&&!DCC.connected)return dccDialog(()=>anmDialog());return w0.apply(this,arguments)}}
+function dccDialog(after){let m=document.getElementById('dccDlg');if(m)m.remove();m=document.createElement('div');m.id='dccDlg';m.className='anmdlg';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-labelledby','dccH');
+ m.innerHTML=`<form class="anmbox"><h2 id="dccH">${DCC.connected?'Claude is connected':'Connect Depth Cut to Claude'}</h2>
+  <p class="dcctx">Animate in this app talks to Claude through an <b>Anthropic API key</b>. Each animation is billed to that key by Anthropic, separately from a Claude.ai subscription. The key is kept encrypted on this PC and is only sent to Anthropic.</p>
+  <ol class="dcctx"><li>Open <button type="button" class="lnk" id="dccOpen">console.anthropic.com → API keys</button> and sign in.</li><li>Add some credit under Billing if you haven't.</li><li>Create a key, copy it, and paste it here.</li></ol>
+  <label for="dccK">API key</label><input type="password" id="dccK" autocomplete="off" spellcheck="false" placeholder="${DCC.connected?'Paste a new key to replace the current one':'sk-ant-…'}">
+  <p class="anmst" id="dccSt" aria-live="polite"></p>
+  <div class="acts">${DCC.connected?'<button type="button" class="btn" id="dccOff">Disconnect</button>':''}<button type="submit" class="btn pri" id="dccGo">${DCC.connected?'Replace key':'Connect'}</button><button type="button" class="btn" id="dccX">Close</button></div></form>`;
+ document.body.appendChild(m);const $m=id=>m.querySelector('#'+id),st=x=>{$m('dccSt').textContent=x};$m('dccK').focus();
+ const close=()=>{m.remove();document.removeEventListener('keydown',kd,true)},kd=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close()}};document.addEventListener('keydown',kd,true);
+ $m('dccX').onclick=close;$m('dccOpen').onclick=()=>dcNative.openConsole();
+ if($m('dccOff'))$m('dccOff').onclick=async()=>{await dcNative.claudeSetKey('');DCC.connected=false;ANMAI.ok=false;ANMAI.sample=null;ANMAI.state='windows';close();toast('Claude disconnected. The key was removed from this PC.')};
+ m.querySelector('form').onsubmit=async e=>{e.preventDefault();const k=$m('dccK').value.trim();if(!k){st('Paste your key first.');return}$m('dccGo').disabled=true;st('Checking the key with Anthropic…');
+  try{const r=await dcNative.claudeSetKey(k);if(!r.ok){st(r.message||'That key did not work.');return}dccUse();close();toast('Claude connected. Click the wand to animate.');if(after)after()}
+  catch(err){st('Could not save the key: '+(err&&err.message||err))}finally{const g=$m('dccGo');if(g)g.disabled=false}}}
+(()=>{const st=document.createElement('style');st.textContent=`.dcctx{margin:0;font-size:13px;line-height:1.5;color:var(--mut)}ol.dcctx{padding-left:20px}.dcctx b{color:var(--ink)}
+.lnk{background:none;border:0;padding:0;color:var(--acc);font:inherit;text-decoration:underline;cursor:pointer}#dccK{width:100%;font:inherit;font-size:14px;padding:8px 10px;border-radius:9px;border:1px solid var(--line2);background:var(--p2);color:var(--ink)}`;document.head.appendChild(st)})();
+
 
 /* ---------- shell: menus, panes, project name ---------- */
 function syncChecks(){const set=(id,on)=>{const x=document.getElementById(id);if(x)x.textContent=on?'✓':''};set('ckWork',work);set('ckSafe',safe);set('ckIso',iso);const ar=$('#bAR');if(ar&&P)ar.innerHTML=`<span class="ck"></span>Switch frame to ${P.size[0]>P.size[1]?'9:16 (Shorts)':'16:9'}`}
