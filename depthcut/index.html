@@ -2991,7 +2991,7 @@ function drawShot(c,i,u,x,t){
  const g=c.getContext('2d'),sh=P.shots[i],w=W(),h=H();x=Object.assign({ox:0,oy:0,mul:1,blur:0},x||{});
  g.setTransform(K,0,0,K,0,0);g.globalAlpha=1;g.globalCompositeOperation='source-over';g.fillStyle='#000';g.fillRect(0,0,w,h);
  const cam=evalCam(sh,sh.flow!==false?u:Math.max(0,u)),S=cam.s*x.mul,bl=cam.blur+x.blur,CM=camMat(cam);if(CM)g.transform(CM[0],CM[1],CM[2],CM[3],CM[4],CM[5]);
- const sl=soloLayers(),Ls=layersOf(sh).filter(L=>!L.hidden&&(!sl||solo.has(L.id)));
+ const sl=soloLayers(),Ls=layersOf(sh).filter(L=>!L.hidden&&(!sl||solo.has(L.id))&&(typeof lyrIn!=='function'||lyrIn(L,sh,typeof u==='number'?u:null,typeof t==='number'?t:null)));
  if(Ls.length){const d=1-1/S;
   [...Ls].sort((p,q)=>q.z-p.z).forEach(L=>{const den=1+L.z-d;if(den<=.04)return;const sl=(1+L.z)/den,st=evalEl(L,clamp(t,L.start,L.end));if(st.op<=0)return;
    g.save();g.globalAlpha=clamp(st.op,0,1)*layerAlpha(L)*clamp((den-.04)/.22,0,1);const kk=1/(S*den);g.translate(w/2+x.ox*kk-(cam.cx-.5)*w/den,h/2+x.oy*kk-(cam.cy-.5)*h/den);g.scale(sl,sl);
@@ -3458,8 +3458,8 @@ const PENI='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="
 const HLEDGE={none:'None',solid:'Solid outline',trace:'Trace around',trace2:'Trace on, then erase',glow:'Glowing edge',ants:'Marching ants',sticker:'Sticker border',neon:'Neon edge'};
 const HLOV={none:'None',shine:'Shine sweep',flicker:'Flicker',pulse:'Glow pulse',tint:'Colour tint',fill:'Solid colour fill',scan:'Scan lines',sparkle:'Sparkle'};
 const HLSPOT={none:'None',dim:'Dim the rest',blur:'Blur the rest',pop:'Pop the part out'};
-function mkHL(o){return Object.assign({id:uid('h'),region:null,edge:'glow',edgeC:'#ffd21f',edgeW:8,ov:'shine',ovC:'#ffffff',spot:'none',at:0,dur:0,speed:1},o||{})}
-function cleanHL(h){if(!h||typeof h!=='object')return null;const d=mkHL();['edge','edgeC','ov','ovC','spot'].forEach(k=>{if(typeof h[k]==='string')d[k]=h[k]});['edgeW','at','dur','speed'].forEach(k=>{if(isFinite(+h[k]))d[k]=+h[k]});if(!HLEDGE[d.edge])d.edge='none';if(!HLOV[d.ov])d.ov='none';if(!HLSPOT[d.spot])d.spot='none';
+function mkHL(o){return Object.assign({id:uid('h'),region:null,edge:'glow',edgeC:'#ffd21f',edgeW:8,ov:'shine',ovC:'#ffffff',spot:'none',at:0,dur:0,speed:1,din:0},o||{})}
+function cleanHL(h){if(!h||typeof h!=='object')return null;const d=mkHL();['edge','edgeC','ov','ovC','spot'].forEach(k=>{if(typeof h[k]==='string')d[k]=h[k]});['edgeW','at','dur','speed','din'].forEach(k=>{if(isFinite(+h[k]))d[k]=+h[k]});if(!HLEDGE[d.edge])d.edge='none';if(!HLOV[d.ov])d.ov='none';if(!HLSPOT[d.spot])d.spot='none';
  const r=h.region;if(r&&typeof r==='object'){if(r.kind==='shape'&&SHAPES[r.k]&&[r.x,r.y,r.w,r.h].every(v=>isFinite(+v)))d.region={kind:'shape',k:r.k,x:+r.x,y:+r.y,w:+r.w,h:+r.h};
   else if(r.kind==='path'&&Array.isArray(r.nodes))d.region={kind:'path',nodes:r.nodes.filter(n=>n&&isFinite(n.x)&&isFinite(n.y)).map(n=>({x:+n.x,y:+n.y,ix:+n.ix||0,iy:+n.iy||0,ox:+n.ox||0,oy:+n.oy||0}))};
   else if(r.kind==='mask'&&typeof r.rle==='string'&&r.mw>0&&r.mh>0)d.region={kind:'mask',x:+r.x,y:+r.y,w:+r.w,h:+r.h,mw:r.mw|0,mh:r.mh|0,rle:r.rle}}
@@ -3493,7 +3493,7 @@ function drawHL(g,el,t,o){const list=el.fx.filter(h=>{const[a,b]=hlWin(el,h);ret
  const regionAt=(q,r)=>{if(tilt){q.setTransform(Ms);draw3D(q,el,G0,f0,G0.sc*f0.k,t-el.start+(el.toff||0),{paintOverride:qq=>drawRegion(qq,r)},'')}else{q.setTransform(L);drawRegion(q,r)}};
  const ptAt=(x,y)=>{if(!tilt)return L.transformPoint(new DOMPoint(x,y));const k0=G0.sc*f0.k,p=proj3(x*k0,y*k0,G0.rx,G0.ry,G0.rot);return Ms.transformPoint(new DOMPoint(G0.X+f0.dx+p[0],G0.Y+f0.dy+p[1]))};
  const mkMask=(hh,slot)=>{const m=fxTmp(slot,w,h),q=m.getContext('2d');q.clearRect(0,0,w,h);if(hh.region){regionAt(q,hh.region);q.setTransform(1,0,0,1,0,0);q.globalCompositeOperation='destination-in';q.drawImage(sil,0,0);q.globalCompositeOperation='source-over'}else q.drawImage(sil,0,0);return m};
- list.forEach((hh,hi)=>{const[a,b]=hlWin(el,hh),whole=Math.abs(a-el.start)<1e-3&&Math.abs(b-el.end)<1e-3,env=whole?1:Math.min(1,(t-a)/.2,(b-t)/.2),tt=(t-a)*Math.max(.1,+hh.speed||1),seed=hashId(hh.id),mk=mkMask(hh,19);if(env<=0)return;
+ list.forEach((hh,hi)=>{const[a,b]=hlWin(el,hh),whole=Math.abs(a-el.start)<1e-3&&Math.abs(b-el.end)<1e-3,env=(+hh.din>0&&!/^trace/.test(hh.edge))?Math.max(0,Math.min(1,(t-a)/hh.din,whole?1:(b-t)/.2)):whole?1:Math.min(1,(t-a)/.2,(b-t)/.2),tt=(t-a)*Math.max(.1,+hh.speed||1),seed=hashId(hh.id),mk=mkMask(hh,19);if(env<=0)return;
   /* spotlight on a part */
   if(hh.region&&hh.spot!=='none'){const c=fxTmp(20,w,h),q=c.getContext('2d');q.clearRect(0,0,w,h);
    if(hh.spot==='dim'){q.drawImage(sil,0,0);q.globalCompositeOperation='source-in';q.fillStyle='#000';q.fillRect(0,0,w,h);q.globalCompositeOperation='destination-out';q.drawImage(mk,0,0);oq.globalAlpha=.62*env;oq.drawImage(c,0,0);oq.globalAlpha=1}
@@ -3517,8 +3517,8 @@ function drawHL(g,el,t,o){const list=el.fx.filter(h=>{const[a,b]=hlWin(el,h);ret
    if(hh.edge==='ants'){if(!antsPat){antsPat=mkC();antsPat.width=antsPat.height=16;const pq=antsPat.getContext('2d');pq.fillStyle='#000';pq.fillRect(0,0,16,16);pq.fillStyle='#fff';pq.beginPath();pq.moveTo(0,0);pq.lineTo(8,0);pq.lineTo(0,8);pq.closePath();pq.fill();pq.beginPath();pq.moveTo(16,0);pq.lineTo(16,8);pq.lineTo(8,16);pq.lineTo(0,16);pq.closePath();pq.fill()}
     q.fillStyle=col;q.fillRect(0,0,w,h);q.globalCompositeOperation='source-atop';const pat=q.createPattern(antsPat,'repeat'),o2=(tt*24)%16;if(pat.setTransform)pat.setTransform(new DOMMatrix().translate(o2,0));q.globalAlpha=.55;q.fillStyle=pat;q.fillRect(0,0,w,h);q.globalAlpha=1}
    else{q.fillStyle=col;q.fillRect(0,0,w,h)}
-   if(hh.edge==='trace'){const pr=clamp(tt/1.1,0,1);if(pr<1){q.globalCompositeOperation='destination-in';q.beginPath();q.moveTo(w/2,h/2);q.arc(w/2,h/2,Math.hypot(w,h),-Math.PI/2,-Math.PI/2+Math.PI*2*pr);q.closePath();q.fillStyle='#fff';q.fill()}}
-   if(hh.edge==='trace2'){/* draws itself on, holds, then the tail chases the head and wipes it away (like trim paths) */const sp=Math.max(.1,+hh.speed||1),dd=Math.max(.15,Math.min(1.1,(b-a)*sp/2)),te=(b-t)*sp,ease=x=>x<.5?2*x*x:1-Math.pow(-2*x+2,2)/2,pOn=ease(clamp(tt/dd,0,1)),pOff=ease(1-clamp(te/dd,0,1));
+   if(hh.edge==='trace'){const pr=clamp(+hh.din>0?(t-a)/hh.din:tt/1.1,0,1);if(pr<1){q.globalCompositeOperation='destination-in';q.beginPath();q.moveTo(w/2,h/2);q.arc(w/2,h/2,Math.hypot(w,h),-Math.PI/2,-Math.PI/2+Math.PI*2*pr);q.closePath();q.fillStyle='#fff';q.fill()}}
+   if(hh.edge==='trace2'){/* draws itself on, holds, then the tail chases the head and wipes it away (like trim paths) */const sp=Math.max(.1,+hh.speed||1),dd=+hh.din>0?hh.din*sp:Math.max(.15,Math.min(1.1,(b-a)*sp/2)),te=(b-t)*sp,ease=x=>x<.5?2*x*x:1-Math.pow(-2*x+2,2)/2,pOn=ease(clamp(tt/dd,0,1)),pOff=ease(1-clamp(te/dd,0,1));
     q.globalCompositeOperation='destination-in';q.beginPath();if(pOn-pOff<=.0005){q.rect(0,0,0,0)}else if(pOn<1||pOff>0){q.moveTo(w/2,h/2);q.arc(w/2,h/2,Math.hypot(w,h),-Math.PI/2+Math.PI*2*pOff,-Math.PI/2+Math.PI*2*pOn);q.closePath()}else q.rect(0,0,w,h);q.fillStyle='#fff';q.fill()}
    q.globalCompositeOperation='source-over';
    let al=env;if(hh.edge==='glow')al*=.55+.45*Math.sin(tt*Math.PI*2/1.4);if(hh.edge==='neon')al*=rnd(Math.floor(tt*24)+seed)>.07?1:.25;
@@ -3578,10 +3578,10 @@ function hlSection(el){const fx=el.fx||[],sh=SHAPELIB.filter(([k])=>!OPENSH.incl
    ${x.region?`<button type="button" class="ia" data-hlre="${x.id}" title="Select this part again" aria-label="Select again"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 10a6 6 0 1 0 2-4.5M4 4v3h3"/></svg></button>`:''}<button type="button" class="ia dan" data-hldel="${x.id}" title="Remove" aria-label="Remove">${IC.trash}</button></div>
    <div class="fl">${sel_('hlE_'+x.id,'Outline',HLEDGE,x.edge)}${sel_('hlO_'+x.id,'Overlay',HLOV,x.ov)}
     ${x.edge!=='none'?`<div class="fld"><label>Outline colour</label><input type="color" data-hlk="edgeC" data-hlid="${x.id}" value="${esc(x.edgeC)}"></div>${nfu('hlW_'+x.id,'Width',x.edgeW,1,'px','min="1" data-hlk="edgeW" data-hlid="'+x.id+'"')}`:''}
-    ${x.ov!=='none'?`<div class="fld"><label>Overlay colour</label><input type="color" data-hlk="ovC" data-hlid="${x.id}" value="${esc(x.ovC)}"></div>`:''}${x.ov!=='none'||/^trace/.test(x.edge)?nfu('hlS_'+x.id,'Speed',x.speed,.1,'×','min="0.1" data-hlk="speed" data-hlid="'+x.id+'"'):''}
+    ${x.ov!=='none'?`<div class="fld"><label>Overlay colour</label><input type="color" data-hlk="ovC" data-hlid="${x.id}" value="${esc(x.ovC)}"></div>`:''}${nfu('hlT_'+x.id,'Takes',+x.din||0,.05,'s','min="0" data-hlk="din" data-hlid="'+x.id+'"')}${nfu('hlS_'+x.id,'Speed',x.speed,.1,'×','min="0.1" data-hlk="speed" data-hlid="'+x.id+'"')}
     ${x.region?sel_('hlP_'+x.id,'Spotlight',HLSPOT,x.spot,'full'):''}
     ${nfu('hlA_'+x.id,'Starts after',x.at,.1,'s','min="0" data-hlk="at" data-hlid="'+x.id+'"')}${nfu('hlD_'+x.id,'Lasts',x.dur,.1,'s','min="0" data-hlk="dur" data-hlid="'+x.id+'"')}</div>
-   <p class="hint" style="margin-top:4px">Lasts 0 = until the element ends.</p></div>`});
+   <p class="hint" style="margin-top:4px">Takes = seconds for the outline to draw on or the highlight to fade on (0 = automatic). Speed = how fast traces, overlays and glows move. Lasts 0 = until the element ends.</p></div>`});
  return h}
 let WANDTOL=40;
 function bindHL(el){const fx=el.fx||(el.fx=[]),get=id=>fx.find(x=>x.id===id);
@@ -4276,7 +4276,7 @@ let orbTexKey='',orbQuads=[];const orbPool=[];
 function orbCanvas(j,tw,th){const c=orbPool[j]||(orbPool[j]=document.createElement('canvas'));if(c.width!==tw||c.height!==th){c.width=tw;c.height=th}const g=c.getContext('2d');g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.globalCompositeOperation='source-over';if(hasFilter)g.filter='none';g.clearRect(0,0,tw,th);return[c,g]}
 function orbBuild(i,t){const sh=P.shots[i],{a}=starts(),u=Math.max(0,t-a[i]),w=W(),h=H(),F=focal(),tw=448,th=Math.max(2,Math.round(tw*h/w)),M=1.5,q=[];let j=0;
  const quad=(z,m,c,kind,name,x)=>{const hx=w/2*m*(1+z),hy=h/2*m*(1+z),Z=z*F,fx=w/2*(1+z),fy=h/2*(1+z);q.push(Object.assign({c,kind,name,z,m,pts:[[-hx,-hy,Z],[hx,-hy,Z],[hx,hy,Z],[-hx,hy,Z]],fr:[[-fx,-fy,Z],[fx,-fy,Z],[fx,fy,Z],[-fx,fy,Z]]},x||{}))};
- const sl=soloLayers(),Ls=layersOf(sh).filter(L=>!L.hidden&&(!sl||solo.has(L.id)));
+ const sl=soloLayers(),Ls=layersOf(sh).filter(L=>!L.hidden&&(!sl||solo.has(L.id))&&(typeof lyrIn!=='function'||lyrIn(L,sh,typeof u==='number'?u:null,typeof t==='number'?t:null)));
  if(Ls.length)Ls.forEach(L=>{if(t<L.start-1e-6||t>L.end+1e-6)return;const st=evalEl(L,clamp(t,L.start,L.end));if(st.op<=0)return;const[c,g]=orbCanvas(j++,tw,th);g.setTransform(tw/(M*w),0,0,th/(M*h),0,0);g.translate(M*w/2,M*h/2);g.globalAlpha=clamp(st.op,0,1);try{drawLayerEl(g,L,st,u)}catch(err){}quad(L.z,M,c,'layer',L.name||'Layer',{id:L.id,key:'L:'+L.id})});
  else{const[c,g]=orbCanvas(j++,tw,th);g.setTransform(tw/w,0,0,th/h,0,0);try{sh.aroll?drawAroll(g,sh):drawBg(g,sh,u)}catch(err){}quad(0,1,c,'bg','Background',{key:'bg'})}
  const groups=new Map(),flat=[];camRest=true;
@@ -4695,7 +4695,7 @@ function txStyle(el){const{x,N,C,T,S}=txFields(el),fm=FONTMAP[x.font]||{w:[400,7
   <div class="sub">Extras</div>${T('bubble','Speech-bubble tail')}${T('glass','Frosted glass box')}${T('acc','Accent bar on the box')}${x.acc?`<div class="fl sublist">${C('accC','Accent colour')}<div></div></div>`:''}${T('hud','HUD corner brackets')}
   <div class="fl" style="margin-top:6px">${N('boxS','Box outline','1','px','min="0"')}${C('boxSC','Outline colour')}${N('rgb','RGB split','1','px','min="0"')}<div></div></div>
   <div class="sub">Curve</div><input type="range" data-tx="curve" min="-100" max="100" step="1" value="${x.curve}" aria-label="Curve"><p class="hint" style="margin-top:2px">Centre is straight · right arches up · left bends down.</p>`}
-function txAnim(el){const{x,N,S}=txFields(el);return `<div class="fl">${S('anim','Style',TXANIM,1)}${x.anim!=='none'?N('adur',['hilite','hlword','karaoke'].includes(x.anim)?'Time per word':'Duration','.05','s','min="0.05"'):'<div></div>'}${['type','word','pop','fadeup','sweep','bounce','slide','drop'].includes(x.anim)?N('stag','Delay between','.01','s','min="0"'):''}</div>${['hilite','hlword','karaoke'].includes(x.anim)?'<p class="hint">Moves word by word at this pace; the *highlight* colour (Text style) is the active colour.</p>':x.anim==='wave'?'<p class="hint">Fades in, then the letters keep waving for as long as the text is on screen.</p>':x.anim==='count'?'<p class="hint">Counts the first number up from 0, keeping its commas.</p>':x.anim==='sweep'?'<p class="hint">A marker sweeps behind the *highlighted* words (or the whole line).</p>':x.anim!=='none'?'<p class="hint">Drag the hatched start of its bar in the timeline to stretch it.</p>':''}`}
+function txAnim(el){const{x,N,S}=txFields(el);return `<div class="fl">${S('anim','Style',TXANIM,1)}${x.anim!=='none'?`<div class="fld"><label for="txSpd">Speed</label><div class="inw"><input type="number" id="txSpd" step=".1" min="0.05" value="${typeof txSpeedOf==='function'?txSpeedOf(x):1}"><span class="u">×</span></div></div>`+N('adur',['hilite','hlword','karaoke'].includes(x.anim)?'Time per word':'Duration','.05','s','min="0.05"'):'<div></div>'}${['type','word','pop','fadeup','sweep','bounce','slide','drop'].includes(x.anim)?N('stag','Delay between','.01','s','min="0"'):''}</div>${x.anim!=='none'&&typeof dcPaceHTML==='function'?dcPaceHTML('data-txpace',typeof txSpeedOf==='function'?txSpeedOf(x):1):''}${['hilite','hlword','karaoke'].includes(x.anim)?'<p class="hint">Moves word by word at this pace; the *highlight* colour (Text style) is the active colour.</p>':x.anim==='wave'?'<p class="hint">Fades in, then the letters keep waving for as long as the text is on screen.</p>':x.anim==='count'?'<p class="hint">Counts the first number up from 0, keeping its commas.</p>':x.anim==='sweep'?'<p class="hint">A marker sweeps behind the *highlighted* words (or the whole line).</p>':x.anim!=='none'?'<p class="hint">Drag the hatched start of its bar in the timeline to stretch it.</p>':''}`}
 function txPresets(el){return `${Object.keys(TXGRP).map(gk=>`<div class="sub">${TXGRP[gk]}</div><div class="pills">${TXPRE.map((p,i)=>p.grp===gk?`<button type="button" class="pill" data-txpre="${i}">${esc(p.name)}</button>`:'').join('')}</div>`).join('')}<div class="sub">Yours</div><div class="pills">${txSaved().map((p,i)=>`<button type="button" class="pill" data-txsv="${i}" title="Your saved style">★ ${esc(p.name)}</button>`).join('')}</div>
   <div class="saverow"><input type="text" id="txName" placeholder="Name this style"><button type="button" class="btn sm pri" id="txSave">Save style</button></div>`}
 function txPanel(el){return txFontUI(el)}
@@ -5730,7 +5730,7 @@ function ctxSceneItems(i){const sh=P.shots[i];return[{head:`Scene ${i+1}${sh&&sh
  '-',{t:'Add camera keyframe',k:'K',f:()=>{const j=camScreen();camSplit(P.shots[j],j)}},{t:camMode?'Leave camera mode':'Camera mode (3D view)',f:()=>setCamMode(!camMode,i)},
  sh&&sh.cam&&(sh.cam.on||sh.moves.length)?{t:'Reset camera (delete all camera moves)',dan:true,f:()=>camNew(sh,i)}:null,
  {head:'Camera presets'},{row:[['push','Push in'],['pull','Pull back'],['focus','Focus pull']].map(([k,l])=>({t:l,f:()=>camPreset(k)}))},{row:[['slideL','Slide ←'],['slideR','Slide →'],['fly','Fly through']].map(([k,l])=>({t:l,f:()=>camPreset(k)}))},
- '-',{t:'Scene settings',f:()=>{sel={ids:[],seg:0,kind:'shot',shot:i,mid:null};tab='shot';refresh()}},{t:'Insert a scene after',k:'N',f:()=>insertScreen(i)},{t:'Insert an animated template after…',f:()=>{sel={ids:[],seg:0,kind:'shot',shot:i,mid:null};tab='shot';PSO.stpl=true;refresh()}},{t:'Duplicate scene',k:'Ctrl+D',f:()=>duplicateScene(i)},P.shots.length>1?{t:i?'Join into the previous scene':'Join into the next scene',f:()=>sceneMerge(i)}:null,P.shots.length>1?{t:'Delete scene',dan:true,f:()=>sceneDelete(i)}:null,{t:'Split the scene at the playhead',k:'C',f:cutHere},
+ '-',{t:'Scene settings',f:()=>{sel={ids:[],seg:0,kind:'shot',shot:i,mid:null};tab='shot';refresh()}},{t:'Insert a scene after',k:'N',f:()=>insertScreen(i)},{t:'Insert an animated template after…',f:()=>{sel={ids:[],seg:0,kind:'shot',shot:i,mid:null};tab='shot';PSO.stpl=true;refresh()}},{t:'Duplicate scene',k:'Ctrl+D',f:()=>duplicateScene(i)},P.shots.length>1?{t:i?'Join into the previous scene':'Join into the next scene',f:()=>sceneMerge(i)}:null,P.shots.length>2?{t:'Join several scenes…',k:'Ctrl+J',f:()=>joinDialog(i)}:null,P.shots.length>1?{t:'Delete scene',dan:true,f:()=>sceneDelete(i)}:null,{t:'Split the scene at the playhead',k:'C',f:cutHere},
  {t:'Save scene as template',f:()=>tplSave(i,sh&&sh.label)}]}
 function ctxCamItems(i,k){const sh=P.shots[i],K2=camKeys(sh),j=k?K2.indexOf(k):-1,L=j>=0?String.fromCharCode(65+j):'';
  return[{head:'Camera'},{t:'Add camera keyframe here',k:'K',f:()=>camSplit(sh,i)},
@@ -6349,7 +6349,7 @@ function mkDone(el){const t=MK.tool;delete el._live;delete el._abs;delete el._bo
  toast(el.type==='markup'?`${el.name} added: it draws on in ${el.mk.din}s from the playhead. Adjust colour, roughness and timing in its Markup tab.`:`${el.name} added at the playhead.${el.co.kind==='text'&&!el.co.text?' The camera pushes in 10% as the text dims.':el.co.text!=null&&el.co.text!==''?' Type your text in its Callout tab.':el.co.kind==='contrast'?' Use “Zoom in to it” in its panel for a push-in that peaks at the cut.':''}`)}
 /* ---------- panel ---------- */
 function mkContent(el){const m=el.mk,nf=(id,l,v,st,u,ex)=>nfu(id,l,v,st,u,ex||'');return `<div class="fl">${sel_('mkKind','Kind',MKN,m.kind)}<div class="fld"><label for="mkCol">Colour</label><input type="color" id="mkCol" value="${m.color}"></div></div>
- <div class="fl" style="margin-top:6px">${nf('mkW','Thickness',m.w,.5,'px','min="1"')}${nf('mkDin','Draws on in',m.din,.05,'s','min="0.05"')}</div>
+ <div class="fl" style="margin-top:6px">${nf('mkW','Thickness',m.w,.5,'px','min="1"')}${nf('mkDin','Draws on in',m.din,.05,'s','min="0.05"')}</div><div class="fl" style="margin-top:6px">${nf('mkSpd','Speed',Math.round((typeof mkAutoDin==='function'?mkAutoDin(el):.6)/Math.max(.05,m.din)*100)/100,.1,'×','min="0.05"')}<div></div></div>${typeof dcPaceHTML==='function'?dcPaceHTML('data-mkpace',Math.round((typeof mkAutoDin==='function'?mkAutoDin(el):.6)/Math.max(.05,m.din)*100)/100):''}
  <div class="fld" style="margin-top:6px"><label for="mkR">Roughness <span id="mkRV">${m.rough.toFixed(1)}</span></label><input type="range" id="mkR" min="0" max="10" step=".1" value="${m.rough}"></div>
  ${tgl('mkBoil','Boiling edges',m.boil,'the rough edge changes a few times a second, like stop-motion')}${m.boil?`<div class="fl sublist">${nf('mkHz','Changes',m.hz,.5,'/s','min="0.5"')}<div></div></div>`:''}
  ${tgl('mkSteady','Steady speed',m.steady,'even speed (good for reading along); off = gentle ease in and out')}
@@ -11464,7 +11464,7 @@ function cmbMove(t,sd){const i=shotAt(t),sh=P.shots[i];if(!sh)return 0;const a=s
  const p=cmbPts(c1),q=cmbPts(c2);let m=0;for(let j=0;j<p.length;j++)m=Math.max(m,Math.hypot(p[j][0]-q[j][0],p[j][1]-q[j][1]));return m}
 const CMB={acc:document.createElement('canvas'),busy:false,last:0};
 const _rfCMB=renderFrame;renderFrame=function(t){const C=P&&P.cmb||{on:true,amt:.5};
- if(CMB.busy||!C.on||!(C.amt>0)||(!exporting&&(playing||draftQ||fchScrub())))return _rfCMB.apply(this,arguments);
+ if(CMB.busy||!cmbOnAt(t,C)||!(C.amt>0)||(!exporting&&(playing||draftQ||fchScrub())))return _rfCMB.apply(this,arguments);
  const fps=P.fps||30,sd=Math.min(1,C.amt)/fps,mv=cmbMove(t,sd);CMB.last=mv;if(mv<3)return _rfCMB.apply(this,arguments);
  let N=Math.round(Math.min(exporting?12:6,Math.max(3,mv/(exporting?2.5:6))));if(N%2===0)N++;
  CMB.busy=true;const offOld=FCH.off;FCH.off=true;let r;
@@ -11782,6 +11782,660 @@ if(window.dcNative&&dcNative.openClaude){const w0=anmWhy;anmWhy=function(){retur
  setInterval(()=>{const b=document.getElementById('bAnim');if(b&&!b.__cd){b.__cd=1;b.onclick=()=>cdDialog();b.title='Animate with Claude: ask in Claude and it lands at the playhead'}},1500)}
 
 
+/* ================= Import any HTML animation (made by Claude or anyone) as an editable timeline element =================
+   The page runs in its own sandboxed frame with a clock Depth Cut controls: timers, requestAnimationFrame, CSS animations,
+   element.animate(), SVG animation, Date and media time all stand still until a frame is asked for. Each frame comes back
+   as a picture, so the page scrubs, renders frame-exact and works with the camera, depth, looks and keyframes.
+   It is kept in the same .dcanim.html file as other animations; the page itself is stored inside as "DCHTML1:" + base64.
+   Values changed in the editor live in el.ap: t.. and s.. texts, c.. colours, n.. numbers, and _bg _key _ctl _len for the page. */
+const HTM={PRE:'DCHTML1:',bakes:new Map(),FRAMEMS:1000/60};
+const htmEnc=s=>{const b=new TextEncoder().encode(s);let o='';for(let i=0;i<b.length;i+=8192)o+=String.fromCharCode.apply(null,b.subarray(i,i+8192));return HTM.PRE+btoa(o)};
+const htmDec=c=>new TextDecoder().decode(Uint8Array.from(atob(String(c).slice(HTM.PRE.length)),x=>x.charCodeAt(0)));
+const htmIs=c=>String(c||'').startsWith(HTM.PRE);
+const htmAsset=n=>{const a=assets[n];return a&&a.anim&&htmIs(a.anim.code)?a:null};
+
+/* ---- the part that runs inside the page's frame, before any of its own code ---- */
+function htmRuntime(CFG){
+ const RST=window.setTimeout.bind(window),RCT=window.clearTimeout.bind(window),RD=Date,W=CFG.w,H=CFG.h,perf=performance;let v=0,seq=1,usesJS=false,tickNo=0;const T0=RD.UTC(2026,0,1,6,0,0);
+ const errs=[];addEventListener('error',e=>{if(e.message)errs.push(String(e.message)+(e.lineno?' (line '+e.lineno+')':''));else if(e.target&&(e.target.src||e.target.href))errs.push('could not load '+(e.target.src||e.target.href))},true);
+ addEventListener('unhandledrejection',e=>errs.push(String(e.reason&&e.reason.message||e.reason)));
+ const def=(o,k,g)=>{try{Object.defineProperty(o,k,Object.assign({configurable:true},g))}catch(e){}};
+ /* storage is refused in a sandboxed frame; give the page one that lives in memory */
+ for(const k of ['localStorage','sessionStorage']){const m=new Map();def(window,k,{value:{getItem:x=>m.has(String(x))?m.get(String(x)):null,setItem:(x,y)=>{m.set(String(x),String(y))},removeItem:x=>{m.delete(String(x))},clear:()=>m.clear(),key:i=>[...m.keys()][i]??null,get length(){return m.size}}})}
+ window.alert=()=>{};window.confirm=()=>true;window.prompt=()=>null;window.print=()=>{};window.open=()=>null;
+ def(window,'devicePixelRatio',{get:()=>1});
+ let rs=12345;Math.random=()=>{rs=(rs*16807)%2147483647;return(rs-1)/2147483646};
+ /* clock */
+ perf.now=()=>v;def(perf,'now',{value:()=>v});
+ const VD=function(...a){if(!new.target)return new RD(T0+v).toString();return a.length?new RD(...a):new RD(T0+v)};VD.prototype=RD.prototype;VD.now=()=>Math.floor(T0+v);VD.parse=RD.parse;VD.UTC=RD.UTC;window.Date=VD;
+ const timers=new Map();let rafs=new Map();const call=(f,a)=>{try{typeof f==='function'?f.apply(window,a||[]):(0,eval)(String(f))}catch(e){errs.push(String(e&&e.message||e))}};
+ window.setTimeout=(f,d,...a)=>{const id=seq++;timers.set(id,{f,a,at:v+Math.max(0,+d||0),id});return id};
+ window.setInterval=(f,d,...a)=>{const id=seq++,ev=Math.max(4,+d||0);timers.set(id,{f,a,at:v+ev,ev,id});return id};
+ window.clearTimeout=window.clearInterval=id=>{timers.delete(id)};
+ window.requestAnimationFrame=window.webkitRequestAnimationFrame=f=>{const id=seq++;rafs.set(id,f);return id};window.cancelAnimationFrame=id=>{rafs.delete(id)};
+ window.requestIdleCallback=(f)=>window.setTimeout(()=>f({didTimeout:false,timeRemaining:()=>10}),1);window.cancelIdleCallback=window.clearTimeout;
+ /* sound and video follow the same clock; nothing is heard here (sound belongs on the Depth Cut timeline) */
+ const MP=HTMLMediaElement.prototype,realCT=Object.getOwnPropertyDescriptor(MP,'currentTime'),med=new Map(),M=e=>{let m=med.get(e);if(!m){m={on:false,t0:0,o:0,ended:false};med.set(e,m)}return m};
+ const mt=e=>{const m=M(e);let t=m.o+(m.on?(v-m.t0)/1000*(e.playbackRate||1):0);const d=e.duration;if(d>0&&isFinite(d)){if(e.loop)t%=d;else t=Math.min(t,d)}return t};
+ def(MP,'currentTime',{get(){return mt(this)},set(x){const m=M(this);m.o=+x||0;m.t0=v;m.ended=false}});def(MP,'paused',{get(){return!M(this).on}});def(MP,'ended',{get(){return M(this).ended}});
+ MP.play=function(){const m=M(this);if(!m.on){m.o=mt(this);m.t0=v;m.on=true;m.ended=false;Promise.resolve().then(()=>{this.dispatchEvent(new Event('play'));this.dispatchEvent(new Event('playing'))})}return Promise.resolve()};
+ MP.pause=function(){const m=M(this);if(m.on){m.o=mt(this);m.on=false;this.dispatchEvent(new Event('pause'))}};
+ if(window.BaseAudioContext){def(BaseAudioContext.prototype,'currentTime',{get(){return v/1000}});def(BaseAudioContext.prototype,'state',{get(){return'running'}});AudioContext.prototype.resume=function(){return Promise.resolve()}}
+ /* canvases: keep WebGL pictures readable; with "remove background" on, the first full-canvas fill of a frame clears instead */
+ const gc=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,o){if(/webgl/.test(t))o=Object.assign({},o||{},{preserveDrawingBuffer:true});return gc.call(this,t,o)};
+ if(CFG.nobg){const C2=CanvasRenderingContext2D.prototype,seen=new WeakMap();['fill','stroke','drawImage','fillText','strokeText','strokeRect','putImageData'].forEach(k=>{const f=C2[k];C2[k]=function(){seen.set(this,tickNo);return f.apply(this,arguments)}});
+  const fr=C2.fillRect;C2.fillRect=function(x,y,w,h){const first=seen.get(this)!==tickNo;seen.set(this,tickNo);if(first&&this.canvas.isConnected&&this.globalAlpha>.98){const m=this.getTransform(),a=m.transformPoint({x,y}),b=m.transformPoint({x:x+w,y:y+h}),c=this.canvas;
+    if(Math.min(a.x,b.x)<=1&&Math.min(a.y,b.y)<=1&&Math.max(a.x,b.x)>=c.width-1&&Math.max(a.y,b.y)>=c.height-1){this.save();this.setTransform(1,0,0,1,0,0);this.clearRect(0,0,c.width,c.height);this.restore();return}}return fr.apply(this,arguments)}}
+ /* CSS animations, transitions and element.animate() */
+ const anims=new Map();
+ function syncAnims(){let L=[];try{L=document.getAnimations()}catch(e){}for(const a of L)if(!anims.has(a)){anims.set(a,{t0:v-(a.playState==='paused'?0:0),held:a.playState==='paused',done:false});try{if(a.playState!=='paused')a.pause()}catch(e){}}
+  for(const[a,s]of anims){const ef=a.effect;if(!ef||!ef.target){anims.delete(a);continue}if(!ef.target.isConnected){anims.delete(a);continue}
+   if(window.CSSAnimation&&a instanceof CSSAnimation&&!s.done){const st=getComputedStyle(ef.target,ef.pseudoElement||null),ns=st.animationName.split(',').map(x=>x.trim()),i=ns.indexOf(a.animationName);if(i<0){anims.delete(a);continue}const ps=st.animationPlayState.split(',').map(x=>x.trim()),pz=ps[i%ps.length]==='paused';if(pz&&!s.held){s.held=true;s.at=v-s.t0}else if(!pz&&s.held){s.held=false;s.t0=v-(s.at||0)}}
+   const t=s.held?(s.at||0):v-s.t0;try{a.currentTime=t}catch(e){}
+   const end=ef.getComputedTiming().endTime;if(!s.done&&!s.held&&isFinite(end)&&t>=end){s.done=true;usesJS=usesJS||false;const o={bubbles:true,elapsedTime:end/1000,pseudoElement:ef.pseudoElement||''};
+    if(window.CSSAnimation&&a instanceof CSSAnimation)ef.target.dispatchEvent(new AnimationEvent('animationend',Object.assign(o,{animationName:a.animationName})));
+    else if(window.CSSTransition&&a instanceof CSSTransition){ef.target.dispatchEvent(new TransitionEvent('transitionend',Object.assign(o,{propertyName:a.transitionProperty})));try{a.finish()}catch(e){}anims.delete(a)}
+    else try{a.finish()}catch(e){}}}
+  document.querySelectorAll('svg').forEach(s=>{if(!s.ownerSVGElement&&s.setCurrentTime&&s.querySelector('animate,animateTransform,animateMotion,set')){try{s.pauseAnimations();s.setCurrentTime(v/1000)}catch(e){}}})}
+ const mc=new MessageChannel(),mq=[];mc.port1.onmessage=()=>{const f=mq.shift();if(f)f()};const breathe=()=>new Promise(r=>{mq.push(r);mc.port2.postMessage(0)});
+ async function tick(to){v=to;tickNo++;let guard=0;while(ei<EV.length&&EV[ei][0]<=v+.06){usesJS=true;try{act(EV[ei++])}catch(e){errs.push(String(e&&e.message||e))}}for(;;){let n=null;for(const x of timers.values())if(x.at<=v&&(!n||x.at<n.at||(x.at===n.at&&x.id<n.id)))n=x;if(!n||guard++>2000)break;usesJS=true;if(n.ev){n.at+=n.ev}else timers.delete(n.id);call(n.f,n.a)}
+  if(rafs.size){usesJS=true;const r=rafs;rafs=new Map();for(const f of r.values())call(f,[v])}
+  for(const[e,m]of med)if(m.on){e.dispatchEvent(new Event('timeupdate'));if(e.duration>0&&!e.loop&&mt(e)>=e.duration-1e-3){m.o=e.duration;m.on=false;m.ended=true;e.dispatchEvent(new Event('ended'))}}
+  syncAnims();await breathe()}
+ const STEP=1000/60;
+ /* clicks and drags: written down while live, done again when drawn */
+ for(const k of ['setPointerCapture','releasePointerCapture']){const f=Element.prototype[k];Element.prototype[k]=function(id){try{return f.call(this,id)}catch(e){}}}
+ const EV=CFG.ev||[];let ei=0,cur=null,btn=0;const pathOf=e=>{const p=[];while(e&&e!==document.documentElement){p.unshift([...e.parentElement.children].indexOf(e));e=e.parentElement}return p},byPath=p=>p.reduce((e,i)=>e&&e.children[i],document.documentElement);
+ function act(q){const[,ty,x,y,z]=q,o=(b,bs)=>({bubbles:true,cancelable:true,composed:true,view:window,clientX:x,clientY:y,screenX:x,screenY:y,button:b,buttons:bs,pointerId:1,isPrimary:true,pointerType:'mouse',width:1,height:1,pressure:bs?.5:0}),at=()=>document.elementFromPoint(x,y)||document.body,both=(t,n,p)=>{t.dispatchEvent(new PointerEvent('pointer'+n,p));t.dispatchEvent(new MouseEvent('mouse'+n,p))};
+  if(ty==='d'){btn=z||0;cur=at();both(cur,'down',o(btn,btn===2?2:btn===1?4:1))}else if(ty==='m')both(cur||at(),'move',o(-1,btn===2?2:btn===1?4:1));
+  else if(ty==='u'){const t=at(),c=cur;both(c||t,'up',o(btn,0));if(c&&btn===0){const g=c===t?c:c.contains(t)?c:t.contains(c)?t:null;if(g)g.dispatchEvent(new MouseEvent('click',o(0,0)))}cur=null}
+  else if(ty==='w')at().dispatchEvent(new WheelEvent('wheel',Object.assign(o(0,0),{deltaY:z})));
+  else if(ty==='v'){const e=byPath(x);if(e){const d=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),'value');d&&d.set?d.set.call(e,y):e.value=y;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))}}
+  else if(ty==='k'){const e=document.activeElement||document.body;for(const n of ['keydown','keyup'])e.dispatchEvent(new KeyboardEvent(n,{key:x,code:y,bubbles:true,cancelable:true}))}}
+ let live=false,run=false,held=false,until=0;const rec=[];
+ function listen(){const put=(...q)=>{q.unshift(Math.round(v*10)/10);const l=rec[rec.length-1];if(q[1]==='m'&&l&&l[1]==='m'&&q[0]-l[0]<10)rec[rec.length-1]=q;else if(q[1]==='w'&&l&&l[1]==='w'&&q[0]-l[0]<20)l[4]+=q[4];else if(q[1]==='v'&&l&&l[1]==='v'&&String(l[2])===String(q[2])&&q[0]-l[0]<20)l[3]=q[3];else rec.push(q);until=RD.now()+1500},R=Math.round,on=(n,f)=>addEventListener(n,e=>{if(e.isTrusted&&live)f(e)},{capture:true,passive:true});
+  on('pointerdown',e=>{held=true;put('d',R(e.clientX),R(e.clientY),e.button)});on('pointermove',e=>{if(held)put('m',R(e.clientX),R(e.clientY))});const up=e=>{if(held){held=false;put('u',R(e.clientX),R(e.clientY))}};on('pointerup',up);on('pointercancel',up);on('wheel',e=>put('w',R(e.clientX),R(e.clientY),R(e.deltaY)));
+  on('input',e=>{const t=e.target;if(t.matches&&t.matches('input:not([type=checkbox]):not([type=radio]),select,textarea'))put('v',pathOf(t),t.value)});on('change',e=>{if(e.target.tagName==='SELECT')put('v',pathOf(e.target),e.target.value)});on('keydown',e=>{if(!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)&&!e.metaKey&&!e.ctrlKey)put('k',e.key,e.code)});
+  addEventListener('contextmenu',e=>e.preventDefault());(async function loop(){let last=RD.now();for(;;){await new Promise(r=>RST(r,12));const n=RD.now();if(live&&(run||held||n<until)){let k=Math.min(4,Math.floor((n-last)/STEP));if(k>0){last+=k*STEP;if(n-last>100)last=n;while(k--)await tick(v+STEP)}}else last=n}})()}
+ async function goTo(ms){if(ms<v-.01){if(usesJS)return false;v=ms;syncAnims();return true}while(v+STEP<ms-.01)await tick(v+STEP);await tick(ms);return true}
+ /* ---- picture of the page now ---- */
+ const inl=new Map();let extCSS='',fontNote=false;
+ const b64=async u=>{if(inl.has(u))return inl.get(u);let r=null;try{const b=await(await fetch(u)).blob();r=await new Promise((y,n)=>{const f=new FileReader();f.onload=()=>y(f.result);f.onerror=n;f.readAsDataURL(b)})}catch(e){}inl.set(u,r);return r};
+ const imgData=im=>{const u=im.currentSrc||im.src;if(!u||u.startsWith('data:'))return u;if(inl.has('i:'+u))return inl.get('i:'+u);let r=null;try{const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;gc.call(c,'2d').drawImage(im,0,0);r=c.toDataURL('image/png')}catch(e){}inl.set('i:'+u,r);return r};
+ const inRange=(ur,txt)=>{if(!ur)return true;const R=ur.split(',').map(x=>x.trim().replace(/^U\+/i,'')).map(x=>{if(x.includes('?'))return[parseInt(x.replace(/\?/g,'0'),16),parseInt(x.replace(/\?/g,'F'),16)];const p=x.split('-').map(y=>parseInt(y,16));return[p[0],p[1]??p[0]]});for(const c of txt)if(R.some(r=>c>=r[0]&&c<=r[1]))return true;return false};
+ async function loadExt(){const txt=new Set([...(CFG.chars||'')].map(c=>c.codePointAt(0)));
+  try{await Promise.race([Promise.all([...document.fonts].filter(f=>inRange(f.unicodeRange,txt)).map(f=>f.load().catch(()=>{}))),new Promise(r=>RST(r,5000))])}catch(e){}
+  for(const l of document.querySelectorAll('link[rel~=stylesheet]')){let css='';try{css=await(await fetch(l.href)).text()}catch(e){if(document.fonts.size)fontNote=true;continue}extCSS+=await inlineCSS(css,l.href,txt)+'\n'}}
+ async function inlineCSS(css,base,txt){css=css.replace(/@font-face\s*{[^}]*}/g,b=>{const u=/unicode-range\s*:\s*([^;}]+)/i.exec(b);return u&&!inRange(u[1],txt)?'':b});const us=[...new Set([...css.matchAll(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g)].map(m=>m[2]))].filter(u=>!/^(data:|#)/.test(u));
+  for(const u of us){let a;try{a=new URL(u,base).href}catch(e){continue}const d=await b64(a);if(d)css=css.split(u).join(d);else if(/font|woff|ttf/i.test(u))fontNote=true}return css}
+ let cssKey='',cssTxt='';
+ async function pageCSS(){let n=0,key='';for(const s of document.styleSheets){try{key+=s.cssRules.length+','+(s.ownerNode&&s.ownerNode.textContent||'').length+(s.disabled?'x':'')+';'}catch(e){key+='e;'}}
+  if(key===cssKey)return cssTxt;let o=extCSS;for(const s of [...document.styleSheets,...(document.adoptedStyleSheets||[])]){if(s.disabled)continue;try{if(s.ownerNode&&s.ownerNode.tagName==='LINK'&&extCSS)continue;for(const r of s.cssRules)o+=(r.type===3?'':r.cssText)+'\n'}catch(e){}}
+  o=await inlineCSS(o,'about:srcdoc',new Set([...(CFG.chars||'')].map(c=>c.codePointAt(0))));cssKey=key;cssTxt=o.replace(/:root\b/g,'.dc-root');return cssTxt}
+ const vis=(e,st)=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&st.visibility!=='hidden'&&st.display!=='none'&&+st.opacity>.01&&r.right>0&&r.bottom>0&&r.left<W&&r.top<H};
+ const CTL='button,input,select,textarea,a[download],[role=button],audio';
+ function controls(){if(!CFG.noctl)return[];const out=new Set();for(const c of document.querySelectorAll(CTL)){if(c.closest('svg'))continue;let e=c;for(let p=c.parentElement;p&&p!==document.body&&p!==document.documentElement;p=p.parentElement){if(p.querySelector('canvas,video,img')||[...p.querySelectorAll('svg')].some(s=>!s.closest(CTL)))break;let t='';const w=document.createTreeWalker(p,4);while(w.nextNode()){const q=w.currentNode.parentElement;if(!q.closest(CTL+',label,script,style'))t+=w.currentNode.data.trim()}if(t.replace(/[\d:.\s\/%s×x-]/g,'').length>24)break;const r=p.getBoundingClientRect();if(r.width*r.height>W*H*.6&&t.length)break;e=p}out.add(e)}return[...out]}
+ const bigBg=()=>{const L=[document.documentElement,document.body];if(!CFG.nobg)return L;let q=[...document.body.children],d=0;while(q.length&&d++<4){const n=[];for(const e of q){const r=e.getBoundingClientRect();if(r.width>=W*.97&&r.height>=H*.97&&!/^(IMG|CANVAS|VIDEO|SVG)$/i.test(e.tagName)){L.push(e);n.push(...e.children)}}q=n}return L};
+ const solid=c=>{const m=/rgba?\(([^)]+)\)/.exec(c);if(!m)return true;const p=m[1].split(/[,\/ ]+/).filter(Boolean);return p.length<4||+p[3]>0};
+ const out=document.createElement('canvas'),og=gc.call(out,'2d',{willReadFrequently:false});
+ async function videos(){for(const e of document.querySelectorAll('video')){if(!e.videoWidth)continue;const t=mt(e);if(Math.abs(realCT.get.call(e)-t)>.012)await new Promise(r=>{const d=()=>{RCT(k);r()},k=RST(d,500);e.addEventListener('seeked',d,{once:true});realCT.set.call(e,t)})}}
+ async function snap(w,h){await videos();if(out.width!==w||out.height!==h){out.width=w;out.height=h}og.setTransform(1,0,0,1,0,0);og.globalAlpha=1;og.clearRect(0,0,w,h);const all=[...document.body.querySelectorAll('*')],ctl=controls(),inCtl=e=>ctl.some(c=>c.contains(e));
+  /* one canvas and nothing else to see: take its pixels directly */
+  let cvs=[],other=false;const st0=getComputedStyle(document.body),stH=getComputedStyle(document.documentElement);
+  for(const e of all){if(other)break;const tg=e.tagName;if(/^(SCRIPT|STYLE|LINK|META|TITLE|TEMPLATE|NOSCRIPT)$/.test(tg)||inCtl(e))continue;const st=getComputedStyle(e);if(st.display==='none')continue;if(tg==='CANVAS'){if(vis(e,st))cvs.push([e,st]);continue}
+   const hasCv=!!e.querySelector('canvas');if(!vis(e,st)&&!hasCv)continue;if(hasCv){if((!CFG.nobg&&(solid(st.backgroundColor)||st.backgroundImage!=='none'))||st.filter!=='none'||+st.opacity<.99||st.borderRadius!=='0px'&&st.overflow!=='visible')other=true;continue}
+   if(/^(svg|IMG|VIDEO)$/i.test(tg)||solid(st.backgroundColor)||st.backgroundImage!=='none'||parseFloat(st.borderTopWidth)>0||[...e.childNodes].some(n=>n.nodeType===3&&n.data.trim()))other=true}
+  if(!other&&cvs.length===1&&(CFG.nobg||(st0.backgroundImage==='none'&&stH.backgroundImage==='none'))){const[c,st]=cvs[0],r=c.getBoundingClientRect();if(st.transform==='none'&&st.filter==='none'&&+st.opacity>.99&&st.objectFit==='fill'&&c.width&&c.height){if(!CFG.nobg){for(const s of [stH,st0,st])if(solid(s.backgroundColor)){og.fillStyle=s.backgroundColor;og.fillRect(0,0,w,h)}}og.imageSmoothingQuality='high';og.drawImage(c,r.left*w/W,r.top*h/H,r.width*w/W,r.height*h/H);return}}
+  /* otherwise: a still copy of the page, drawn as one picture */
+  const css=await pageCSS(),root=document.documentElement,cl=root.cloneNode(true),A=[root,...root.querySelectorAll('*')],B=[cl,...cl.querySelectorAll('*')],ix=new Map(A.map((e,i)=>[e,B[i]]));let extra='';let pn=0;
+  for(const a of anims.keys()){const ef=a.effect,tg=ef&&ef.target,cp=tg&&ix.get(tg);if(!cp)continue;const ks=new Set();try{ef.getKeyframes().forEach(k=>Object.keys(k).forEach(x=>ks.add(x)))}catch(e){}['offset','easing','composite','computedOffset'].forEach(x=>ks.delete(x));const cs=getComputedStyle(tg,ef.pseudoElement||null),ds=[];
+   for(const k of ks){const p=k.startsWith('--')?k:k==='cssFloat'?'float':k==='cssOffset'?'offset':k.replace(/[A-Z]/g,m=>'-'+m.toLowerCase()).replace(/^webkit/,'-webkit');const val=cs.getPropertyValue(p);if(val)ds.push([p,val])}
+   if(ef.pseudoElement){const id='p'+(pn++);cp.setAttribute('data-dc-'+id,'');extra+=`[data-dc-${id}]${ef.pseudoElement}{${ds.map(d=>d[0]+':'+d[1]+'!important').join(';')}}\n`}else for(const d of ds)cp.style.setProperty(d[0],d[1],'important')}
+  for(const s of root.querySelectorAll('animate,animateTransform,animateMotion,set')){const q=s.parentElement,cp=ix.get(q);if(!cp||!q.ownerSVGElement)continue;try{if(/Transform|Motion/.test(s.tagName)){const m=q.parentElement.getScreenCTM().inverse().multiply(q.getScreenCTM());cp.setAttribute('transform',`matrix(${m.a} ${m.b} ${m.c} ${m.d} ${m.e} ${m.f})`)}
+    else{const n=s.getAttribute('attributeName'),x=q[n];if(x&&x.animVal!=null){const z=x.animVal;if(typeof z==='object'&&'value'in z)cp.setAttribute(n,z.value);else if(typeof z!=='object')cp.setAttribute(n,z);else cp.style.setProperty(n,getComputedStyle(q).getPropertyValue(n))}else{const z=getComputedStyle(q).getPropertyValue(n);if(z)cp.style.setProperty(n,z)}}}catch(e){}}
+  for(let i=0;i<A.length;i++){const e=A[i],c=B[i],tg=e.tagName;if(tg==='CANVAS'||tg==='VIDEO'){const cs=getComputedStyle(e);if(cs.display==='none')continue;let u=null;try{if(tg==='CANVAS'){if(e.width&&e.height)u=e.toDataURL('image/png')}else if(e.videoWidth){const k=document.createElement('canvas');k.width=e.videoWidth;k.height=e.videoHeight;gc.call(k,'2d').drawImage(e,0,0);u=k.toDataURL('image/jpeg',.92)}}catch(x){}
+     let q=c;if(tg==='VIDEO'){q=document.createElement('div');for(const a of e.attributes)if(/^(class|id|style)$/.test(a.name))q.setAttribute(a.name,a.value);c.replaceWith(q)}
+     q.style.setProperty('display',cs.display==='inline'?'inline-block':cs.display,'important');q.style.setProperty('box-sizing','border-box','important');q.style.setProperty('width',e.offsetWidth+'px','important');q.style.setProperty('height',e.offsetHeight+'px','important');if(u){q.style.backgroundImage=`url("${u}")`;q.style.backgroundSize=tg==='VIDEO'&&cs.objectFit!=='fill'?cs.objectFit:'100% 100%';q.style.backgroundPosition='center';q.style.backgroundRepeat='no-repeat'}}
+   else if(tg==='IMG'){const u=imgData(e);if(u)c.setAttribute('src',u);c.removeAttribute('srcset');c.removeAttribute('loading')}
+   else if(e.scrollTop||e.scrollLeft){for(const k of c.children)k.style.translate=`${-e.scrollLeft}px ${-e.scrollTop}px`}}
+  const bb=bigBg(),hs=stH,bs=st0;let bgs=[];if(CFG.nobg)bb.forEach(e=>{const c=ix.get(e);if(c)c.style.setProperty('background','none','important')});else{const s=solid(hs.backgroundColor)||hs.backgroundImage!=='none'?hs:bs;bgs=[['background-color',s.backgroundColor],['background-image',s.backgroundImage],['background-size',s.backgroundSize],['background-position',s.backgroundPosition],['background-repeat',s.backgroundRepeat]]}
+  ctl.forEach(e=>{const c=ix.get(e);if(c)c.style.setProperty('opacity','0','important')});cl.querySelectorAll('script,style,link,noscript,template,iframe,animate,animateTransform,animateMotion,set,meta,title,base').forEach(e=>e.remove());cl.querySelectorAll('*').forEach(e=>{for(const a of [...e.attributes])if(/^on/i.test(a.name)||/[^\w:.\-]/.test(a.name))e.removeAttribute(a.name)});
+  cl.classList.add('dc-root');cl.style.setProperty('width',W+'px','important');cl.style.setProperty('height',H+'px','important');cl.style.setProperty('overflow','hidden','important');cl.style.setProperty('display','block','important');cl.style.setProperty('position','relative','important');for(const b of bgs)cl.style.setProperty(b[0],b[1],'important');cl.setAttribute('xmlns','http://www.w3.org/1999/xhtml');
+  const bodyM=ix.get(document.body);if(bodyM&&!bodyM.style.minHeight&&document.body.getBoundingClientRect().height>=H-1)bodyM.style.minHeight=H+'px';
+  const clean=s=>s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g,''),x=clean(new XMLSerializer().serializeToString(cl)),cx=clean(css+'\n'+extra+'\n*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}').replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="font-size:${hs.fontSize}"><style>${cx}</style><foreignObject x="0" y="0" width="${W}" height="${H}">${x}</foreignObject></svg>`;
+  const im=new Image();im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);await im.decode();og.imageSmoothingQuality='high';og.drawImage(im,0,0,w,h)}
+ /* a plain colour behind everything (green screen included) made transparent */
+ function key(w,h){const id=og.getImageData(0,0,w,h),d=id.data,P=[0,(w-1)*4,(h-1)*w*4,(w*h-1)*4].map(i=>[d[i],d[i+1],d[i+2],d[i+3]]),c=CFG.key==='auto'?P.find(p=>p[3]>200&&P.filter(q=>Math.abs(p[0]-q[0])+Math.abs(p[1]-q[1])+Math.abs(p[2]-q[2])<24).length>=2):[1,3,5].map(i=>parseInt(CFG.key.slice(i,i+2),16));if(!c)return;const[R,G,B]=c,gr=G>R*1.4&&G>B*1.4,lo=26,hi=gr?130:70;
+  for(let i=0;i<d.length;i+=4){if(!d[i+3])continue;const D=Math.hypot(d[i]-R,d[i+1]-G,d[i+2]-B);if(D<hi){const a=D<=lo?0:(D-lo)/(hi-lo);d[i+3]*=a;if(a>0)for(let j=0;j<3;j++)d[i+j]=Math.max(0,Math.min(255,(d[i+j]-c[j]*(1-a))/a))}if(gr&&d[i+1]>Math.max(d[i],d[i+2]))d[i+1]=Math.max(d[i],d[i+2])}og.putImageData(id,0,0)}
+ const PLAY=/(^|[^a-z])(play|start|begin|replay|restart|run)([^a-z]|$)|[▶►⏵]/i,NOPLAY=/record|download|save|export|stop/i;
+ function pressPlay(){const L=[...document.querySelectorAll('button,[role=button],[onclick],input[type=button]')].filter(b=>{const s=[b.textContent,b.value,b.title,b.id,b.className&&b.className.baseVal==null?b.className:'',b.getAttribute('aria-label')].join(' ');return PLAY.test(s)&&!NOPLAY.test(s)&&!b.disabled});const b=L[0]||document.elementFromPoint(W/2,H/2)||document.body;const o={bubbles:true,cancelable:true,clientX:W/2,clientY:H/2};b.dispatchEvent(new PointerEvent('pointerdown',o));b.dispatchEvent(new PointerEvent('pointerup',o));if(b.click)b.click();else b.dispatchEvent(new MouseEvent('click',o));return!!L[0]}
+ function guessLen(){let m=0;for(const a of anims.keys()){try{const e=a.effect.getComputedTiming().endTime;if(isFinite(e))m=Math.max(m,e/1000);else{const d=+a.effect.getTiming().duration/1000;if(d>0&&d<=30&&!m)m=-Math.max(-m,d)}}catch(e){}}for(const e of med.keys())if(e.duration>0&&isFinite(e.duration))m=Math.max(m,e.duration);return m}
+ const say=(o,t)=>parent.postMessage(Object.assign({dcht:CFG.id},o),'*',t||[]);
+ const loaded=new Promise(r=>{if(document.readyState==='complete')r();else window.addEventListener('load',()=>r())});
+ (async()=>{await Promise.race([loaded,new Promise(r=>RST(r,12000))]);await loadExt();for(let i=0;i<4;i++)await new Promise(r=>RST(r,25));await tick(0);if(CFG.play){pressPlay();await tick(0)}await tick(0);say({ready:1,len:guessLen(),errs:errs.slice(0,4),fontNote,js:usesJS})})().catch(e=>say({ready:1,fail:String(e&&e.message||e)}));
+ /* three.js announces its scenes and renderers to this name; that is how a page's real 3D model can be taken out */
+ const T3={sc:new Map(),last:null},DT=new EventTarget();def(window,'__THREE_DEVTOOLS__',{value:DT,writable:true});DT.addEventListener('observe',e=>{const o=e.detail;if(!o)return;if(o.isScene){if(!T3.sc.has(o))T3.sc.set(o,null)}else if(typeof o.render==='function'){const f=o.render;o.render=function(s,c){if(s&&s.isScene&&c&&c.isCamera&&(c.isPerspectiveCamera||!T3.sc.get(s)))T3.sc.set(s,c);if(T3.skip)return;return f.apply(this,arguments)}}});
+ async function take3D(dur,fps){T3.skip=true;const n=Math.max(1,Math.round(dur*fps)),tr=new Map(),at=[];const cnt=s=>{let k=0;s.traverse(o=>{if(o.isMesh)k++});return k};let S=null;const best=()=>{let b=null,k=0;for(const s of T3.sc.keys()){const c=cnt(s)*(T3.sc.get(s)?1000:1);if(c>k){k=c;b=s}}return b};
+  for(let i=0;i<=n;i++){await goTo(PRE+i/fps*1000);S=best();if(!S)continue;at.push(i/fps);const j=at.length-1;S.traverse(o=>{if(o===S||o.isLight||o.isCamera)return;if(!o.matrixAutoUpdate&&o.matrix.decompose)o.matrix.decompose(o.position,o.quaternion,o.scale);let r=tr.get(o.uuid);if(!r){if(tr.size>4000)return;r={from:j,p:[],q:[],s:[]};tr.set(o.uuid,r)}const p=o.position,q=o.quaternion,s=o.scale;r.p.push(p.x,p.y,p.z);r.q.push(q.x,q.y,q.z,q.w);r.s.push(s.x,s.y,s.z)})}
+  if(!S)return null;const cam=T3.sc.get(S);S.updateMatrixWorld(true);if(cam)cam.updateMatrixWorld(true);const ud=[];S.traverse(o=>{ud.push([o,o.userData]);o.userData={};const M=o.material;(Array.isArray(M)?M:M?[M]:[]).concat(o.geometry||[]).forEach(m=>{ud.push([m,m.userData]);m.userData={}})});const bg=S.background,en=S.environment,fg=S.fog;S.background=S.environment=S.fog=null;let j;try{j=JSON.parse(JSON.stringify(S.toJSON()))}finally{S.background=bg;S.environment=en;S.fog=fg;ud.forEach(([o,u])=>{o.userData=u})}
+  const mv=(a,k,e)=>{for(let i=k;i<a.length;i++)if(Math.abs(a[i]-a[i%k])>e)return true;return false},T=[];for(const[u,r]of tr){const o={u,from:r.from};let any=false;if(mv(r.p,3,1e-5)){o.p=r.p;any=true}if(mv(r.q,4,1e-5)){o.q=r.q;any=true}if(mv(r.s,3,1e-5)){o.s=r.s;any=true}if(any)T.push(o)}
+  return{json:j,at,tracks:T,cam:cam?{m:[...cam.matrixWorld.elements],fov:cam.isPerspectiveCamera?cam.fov:30}:null}}
+ const PRE=+CFG.pre||0;let chain=Promise.resolve();addEventListener('message',e=>{if(e.source!==parent||!e.data||e.data.dcht!==CFG.id)return;const m=e.data;if(m.get){say({id:m.id,ev:rec.filter((q,i)=>true)});return}if(m.run!=null){run=m.run;say({id:m.id});return}
+  chain=chain.then(async()=>{const t0=RD.now();try{if(m.go!=null){await goTo(m.go*1000+PRE);say({id:m.id});return}if(m.three){let r=null;try{r=await take3D(m.three.dur,m.three.fps)}catch(x){say({id:m.id,err:String(x&&x.message||x)});return}say({id:m.id,scene:r});return}if(m.live){live=true;listen();say({id:m.id});return}if(!await goTo(m.t*1000+PRE)){say({id:m.id,again:1});return}await snap(m.w,m.h);if(CFG.key)key(m.w,m.h);
+    if(m.blob){const b=await new Promise(r=>out.toBlob(r,'image/webp',.93));say({id:m.id,blob:b,ms:RD.now()-t0,js:usesJS,errs:errs.slice(0,4)})}else{const b=await createImageBitmap(out);say({id:m.id,bmp:b,ms:RD.now()-t0,js:usesJS,errs:errs.slice(0,4)},[b])}}
+   catch(x){say({id:m.id,err:/taint|insecure|secur/i.test(String(x))?'This browser does not let the page be turned into pictures. Use the Windows app, Chrome or Android for this one.':String(x&&x.message||x)})}})});
+}
+
+/* a library pasted into the page (three.js, GSAP…) is not the animation's own code */
+const htmLib=t=>t.length>60000&&(/@license|copyright|sourceMappingURL|REVISION/i.test(t)||t.length/(t.split('\n').length)>250);
+const htmOwn=src=>src.length<60000?src:src.replace(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi,(a,c)=>htmLib(c)?'':a);
+/* ---- find what can be edited in the page's source: texts, colours, numbers ---- */
+function htmScan(src){const E=[],tx=[];const dec=s=>{const t=document.createElement('textarea');t.innerHTML=s;return t.value};const scripts=[],styles=[],libs=[];
+ const re=/<!--[\s\S]*?-->|<(script|style|title|button|select|option|textarea|noscript|template)\b([^>]*)>([\s\S]*?)<\/\1\s*>|<!doctype[^>]*>|<\/?[a-z][^>]*>/gi;let last=0,m;
+ const text=(a,b)=>{const raw=src.slice(a,b),t=raw.trim();if(!t||!/[\p{L}\p{N}]/u.test(t))return;const s=a+raw.indexOf(t);tx.push({k:'html',s,e:s+t.length,v:dec(t).replace(/\s+/g,' ')})};
+ while((m=re.exec(src))){text(last,m.index);last=re.lastIndex;if(m[1]){const st=m.index+m[0].indexOf('>',m[1].length+(m[2]||'').length)+1,en=st+m[3].length;if(/^script$/i.test(m[1])){if(!/\bsrc\s*=/i.test(m[2])&&!/type\s*=\s*["']?(application\/json|importmap|application\/ld)/i.test(m[2])){if(htmLib(m[3]))libs.push([st,en]);else scripts.push([st,en])}}else if(/^style$/i.test(m[1]))styles.push([st,en])}}
+ text(last,src.length);
+ const js=[];for(const[a,b]of scripts){let i=a,prev='';while(i<b){const c=src[i],n=src[i+1];if(c==='/'&&n==='/'){while(i<b&&src[i]!=='\n')i++;continue}if(c==='/'&&n==='*'){const z=src.indexOf('*/',i+2);i=z<0?b:z+2;continue}
+   if(c==='/'&&/[=(,:;!&|?{}\[\n]/.test(prev||'\n')){let j=i+1,cl=false;while(j<b&&src[j]!=='\n'){if(src[j]==='\\'){j+=2;continue}if(src[j]==='[')cl=true;else if(src[j]===']')cl=false;else if(src[j]==='/'&&!cl)break;j++}if(src[j]==='/'){i=j+1;prev='x';continue}}
+   if(c==='"'||c==="'"||c==='`'){let j=i+1;while(j<b&&src[j]!==c){if(src[j]==='\\')j++;else if(c!=='`'&&src[j]==='\n')break;j++}if(src[j]===c){const v=src.slice(i+1,j),bf=src.slice(Math.max(a,i-60),i);
+      const named=/(?:^|[^\w$])["']?(text|txt|title|label|name|caption|heading|headline|sub|subtitle|value|val|word|words|msg|message|quote|line|lines|body|desc|note|tag|year|date|place|city|country)\w{0,3}["']?\s*[:=]\s*\[?\s*$/i.test(bf)||/(fillText|strokeText|createTextNode)\(\s*$/.test(bf)||/(textContent|innerText)\s*=\s*$/.test(bf);
+      const human=/\p{L}/u.test(v)&&!/[<>{};=#$]|\bpx\b|=>|\/\/|^\.|^[a-z]+\(|^(sans-serif|serif|monospace|center|left|right|middle|top|bottom|round|bold|normal|none|auto|webgl2?|2d|source-over|lighter|screen|multiply)$/i.test(v),words=/^[\p{Lu}\p{N}"“‘₹$(\u0900-\u097f][^\n]*\s\S/u.test(v)&&v.length>4&&!/^\d+(px)? |\b(solid|sans|serif|bold \d|cubic-bezier|rgba?|ease)\b/i.test(v);
+      if(v.length<240&&!(c==='`'&&v.includes('${'))&&((named&&(human||/^[\d.,%+₹$ ]*\d[\d.,%+₹$ ]*$/.test(v)))||(human&&words)))js.push({k:'js',q:c,s:i+1,e:j,v:v.replace(/\\n/g,'\n').replace(/\\u([0-9a-f]{4})/gi,(_,h)=>String.fromCharCode(parseInt(h,16))).replace(/\\(.)/g,'$1')});i=j+1;prev='x';continue}}
+   if(!/\s/.test(c)||c==='\n')prev=c;i++}}
+ const T=tx.concat(js).sort((a,b)=>a.s-b.s);const short=T.filter(t=>t.v.length>1),use=(short.length?short:T).slice(0,36);use.forEach((t,i)=>E.push({key:(t.k==='js'?'s':'t')+i,label:'Text '+(i+1),type:'text',value:t.v,at:[t]}));
+ const col=new Map(),cr=/#([0-9a-f]{6}|[0-9a-f]{3})(?![0-9a-z_-])|0x([0-9a-f]{6})\b/gi;while((m=cr.exec(src))){const lb=libs.find(l=>m.index>=l[0]&&m.index<l[1]);if(lb){cr.lastIndex=lb[1];continue}const pre=src.slice(Math.max(0,m.index-8),m.index);if(/(href=["']?|url\(["']?|&)$/i.test(pre))continue;let h=(m[1]||m[2]).toLowerCase();if(h.length===3)h=[...h].map(x=>x+x).join('');const o=col.get(h)||{n:0,at:[]};o.n++;o.at.push({k:m[2]?'0x':'#',s:m.index,e:m.index+m[0].length});col.set(h,o)}
+ [...col].sort((a,b)=>b[1].n-a[1].n).slice(0,12).forEach(([h,o],i)=>E.push({key:'c'+i,label:'Colour '+(i+1),type:'color',value:'#'+h,at:o.at}));
+ let nn=0;for(const[a,b]of scripts){const nr=/\b(?:const|let|var)\s+([A-Z][A-Z0-9_]{2,})\s*=\s*(-?(?:\d+\.?\d*|\.\d+))\s*(?=[;,\n])/g;nr.lastIndex=a;while((m=nr.exec(src))&&m.index<b&&nn<10){const s=m.index+m[0].lastIndexOf(m[2]);E.push({key:'n'+nn++,label:m[1].toLowerCase().replace(/_/g,' ').replace(/^./,c=>c.toUpperCase()),type:'number',value:+m[2],at:[{k:'num',s,e:s+m[2].length}]})}}
+ return E}
+function htmApply(src,E,ap){const R=[];for(const e of E){if(!ap||!(e.key in ap)||String(ap[e.key])===String(e.value))continue;let v=ap[e.key];for(const p of e.at){let r;
+   if(p.k==='html')r=esc(String(v));else if(p.k==='js')r=String(v).replace(/\\/g,'\\\\').replace(/\n/g,'\\n').split(p.q).join('\\'+p.q).replace(/\$\{/g,'\\${').replace(/<\//g,'<\\/');else if(p.k==='num'){if(!isFinite(+v))continue;r=String(+v)}else{if(!/^#[0-9a-f]{6}$/i.test(v))continue;r=p.k==='0x'?'0x'+v.slice(1):v}R.push([p.s,p.e,r])}}
+ R.sort((a,b)=>b[0]-a[0]);for(const[s,e,r]of R)src=src.slice(0,s)+r+src.slice(e);return src}
+/* the size the page was made for */
+function htmSize(src){src=htmOwn(src);const a=/<canvas\b[^>]*\bwidth\s*=\s*["']?(\d{3,4})\b[^>]*\bheight\s*=\s*["']?(\d{3,4})/i.exec(src);const ok=(w,h)=>w>=240&&h>=240&&w<=4096&&h<=4096;if(a&&ok(+a[1],+a[2]))return[+a[1],+a[2]];
+ for(const m of src.matchAll(/width\s*:\s*(\d{3,4})px\s*;[^{}]{0,120}?height\s*:\s*(\d{3,4})px/gi))if(+m[1]>=960||+m[2]>=960)if(ok(+m[1],+m[2]))return[+m[1],+m[2]];
+ const j=/\b(?:W|WIDTH|width)\s*[=:]\s*(\d{3,4})\s*[,;]\s*(?:const\s+|let\s+|var\s+)?(?:H|HEIGHT|height)\s*[=:]\s*(\d{3,4})/.exec(src);if(j&&ok(+j[1],+j[2]))return[+j[1],+j[2]];return null}
+function htmLen(src){src=htmOwn(src);const m=/\b(?:TOTAL_?DURATION|TOTAL_?TIME|DURATION|DUR|TOTAL|LENGTH_?S?|duration|totalDuration|LOOP|END)\s*[=:]\s*(\d+(?:\.\d+)?)\b/.exec(src.replace(/<style[\s\S]*?<\/style>/gi,''));if(!m)return 0;const n=+m[1],s=n>=200?n/1000:n;return s>=.5&&s<=300?s:0}
+
+/* ---- a running copy of the page ---- */
+class HtmFrame{constructor(src,ap,meta,E,live){this.ap=ap;const g=(k,d)=>ap&&k in ap?ap[k]:d,w=meta.w,h=meta.h;this.id='h'+Math.random().toString(36).slice(2);this.pend=new Map();this.seq=0;this.v=-1;this.js=true;
+  const page=htmApply(src,E,ap),cfg={id:this.id,w,h,nobg:!!+g('_bg',0),key:+g('_key',0)?'auto':'',noctl:!!+g('_ctl',1),play:!!meta.play,ev:(()=>{try{return JSON.parse(ap&&ap._ev||'[]')}catch(e){return[]}})(),pre:(+(ap&&ap._pre)||0)*1000,chars:[...new Set(page.replace(/data:[^"')]{200,}/g,'')+' ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789')].join('')};
+  const boot='<script>('+htmRuntime.toString()+')('+JSON.stringify(cfg).replace(/</g,'\\u003c')+');document.currentScript.remove()<\/script>';const hd=/<head\b[^>]*>/i.exec(page),ht=/<html\b[^>]*>/i.exec(page);
+  const doc=hd?page.slice(0,hd.index+hd[0].length)+boot+page.slice(hd.index+hd[0].length):ht?page.slice(0,ht.index+ht[0].length)+'<head>'+boot+'</head>'+page.slice(ht.index+ht[0].length):/^\s*<!doctype[^>]*>/i.test(page)?page.replace(/^\s*<!doctype[^>]*>/i,x=>x+boot):'<!DOCTYPE html>'+boot+page;
+  const f=this.f=document.createElement('iframe');f.setAttribute('sandbox','allow-scripts');f.setAttribute('aria-hidden','true');f.tabIndex=-1;f.style.cssText=`position:fixed;left:0;top:0;width:${w}px;height:${h}px;border:0;opacity:0;pointer-events:none;z-index:-1;max-width:none`;
+  this.ready=new Promise((r,j)=>{this._r=r;this._j=j;this._to=setTimeout(()=>j(new Error('the page did not finish loading')),25000)});this.ready.catch(()=>{});
+  this.on=e=>{if(e.source!==f.contentWindow||!e.data||e.data.dcht!==this.id)return;const m=e.data;if(m.ready){clearTimeout(this._to);if(m.fail)this._j(new Error(m.fail));else{this.info=m;this.v=0;this._r(m)}return}const p=this.pend.get(m.id);if(p){this.pend.delete(m.id);p(m)}};addEventListener('message',this.on);
+  if(live){f.removeAttribute('aria-hidden');f.title='The animation';f.style.cssText=`position:absolute;left:0;top:0;width:${w}px;height:${h}px;border:0;transform-origin:0 0;transform:scale(${live.k});max-width:none;background:#fff`}f.srcdoc=doc;(live?live.box:document.body).appendChild(f)}
+ cmd(o){const id=++this.seq;return new Promise(r=>{this.pend.set(id,r);this.f.contentWindow.postMessage(Object.assign({dcht:this.id,id},o),'*')})}
+ async frame(t,w,h,blob){await this.ready;const id=++this.seq;const m=await new Promise(r=>{this.pend.set(id,r);this.f.contentWindow.postMessage({dcht:this.id,id,t,w,h,blob},'*')});if(!m.again&&!m.err)this.v=t;if(m.js!=null)this.js=m.js;return m}
+ kill(){if(this.dead)return;this.dead=true;clearTimeout(this._to);this._j(new Error('stopped'));removeEventListener('message',this.on);this.pend.forEach(r=>r({err:'stopped'}));this.pend.clear();this.f.remove()}}
+
+/* ---- answers the same questions as an animation worker, so the rest of Depth Cut needs no changes ---- */
+class HtmPlayer{constructor(name,code,meta){this.name=name;this.src=htmDec(code);this.meta=Object.assign({w:P.size[0],h:P.size[1],dur:0,play:false},meta.html||{});this.E=htmScan(this.src);this.lives=new Map();this.q=[];this.busy=false;this.stores=new Map();this.w=null}
+ postMessage(m){if(m.info){this.sendInfo();return}this.q.push(m);this.pump()}
+ send(m){if(!this.dead&&this.onmessage)this.onmessage({data:m})}
+ async sendInfo(){const ps={};for(const e of this.E)ps[e.key]={label:e.label,type:e.type,value:e.value,step:e.type==='number'?'any':undefined};let dur=this.meta.dur,note='';try{const f=this.use({});const r=await f.ready;this.rest();note=(r.errs||[]).join(' · ');this.fontNote=r.fontNote;if(!dur)dur=Math.min(120,Math.max(1,htmLen(this.src)||Math.abs(r.len)||8))}catch(e){this.failMsg='The page could not be opened: '+e.message}
+  if(this.dead)return;this.note=note;this.info={width:this.meta.w,height:this.meta.h,duration:+(+dur||8).toFixed(2),params:ps,title:this.title()};this.send({info:this.info})}
+ title(){const m=/<title[^>]*>([^<]*)</i.exec(this.src);return m?m[1].trim().slice(0,60):''}
+ store(k){let s=this.stores.get(k);if(!s){s=new Map();this.stores.set(k,s);while(this.stores.size>3)this.stores.delete(this.stores.keys().next().value)}return s}
+ use(ap){const k=JSON.stringify(ap);let f=this.lives.get(k);if(f&&!f.dead){this.lives.delete(k);this.lives.set(k,f);return f}f=new HtmFrame(this.src,ap,this.meta,this.E);this.lives.set(k,f);while(this.lives.size>2){const o=this.lives.keys().next().value;this.lives.get(o).kill();this.lives.delete(o)}return f}
+ /* values that were only passed through while typing are not worth opening the page for */
+ used(k){return k==='{}'||P.els.some(e=>e.img===this.name&&JSON.stringify(e.ap||{})===k)}
+ async pump(){if(this.busy)return;this.busy=true;try{while(this.q.length&&!this.dead){
+    /* in time order: a page can only run forwards */
+    const lk=JSON.stringify(this.q[0].p||{}),lv=this.lives.get(lk);if(!lv&&lk!=='{}')await new Promise(y=>setTimeout(y,exporting?0:220));
+    if(!this.used(lk)){this.q=this.q.filter(x=>JSON.stringify(x.p||{})!==lk||(this.send({id:x.id}),false));continue}
+    const same=this.q.filter(x=>JSON.stringify(x.p||{})===lk).sort((a,b)=>a.t-b.t),m=same.find(x=>lv&&x.t>=lv.v-1e-4)||same[0];this.q.splice(this.q.indexOf(m),1);
+    const fps=P.fps||30,fi=Math.round(m.t*fps),st=this.store(lk);this.want=[lk,m.w,m.h,m.p||{}];let r=null;
+    if(!exporting){let b=st.get(fi);if(!b&&this.bk&&this.bk.k===lk&&fi>=this.bk.i&&fi<this.bk.i+12){for(let z=0;z<60&&!b&&this.bk&&!this.dead;z++){await new Promise(y=>setTimeout(y,25));b=st.get(fi)}}
+     if(b)try{r={bmp:await createImageBitmap(b),ms:this.ms||0}}catch(e){}}
+    if(!r){try{let f=this.use(m.p||{});r=await f.frame(m.t,m.w,m.h);if(r.again){f.kill();f=this.use(m.p||{});r=await f.frame(m.t,m.w,m.h)}this.ms=r.ms}catch(e){r={err:this.dead?null:'The page could not be drawn: '+(e&&e.message||e)}}}
+    this.send({id:m.id,bmp:r.bmp,err:r.err||null,ms:r.ms||0});this.bakeSoon();this.rest()}}finally{this.busy=false}if(this.q.length&&!this.dead)this.pump()}
+ /* close the open pages when nothing has been asked for a while; they reopen when needed */
+ rest(){clearTimeout(this.rt);this.rt=setTimeout(()=>{if(this.busy||exporting)return this.rest();this.lives.forEach(f=>f.kill());this.lives.clear()},20000)}
+ /* draw every frame once in the background, so playing and scrubbing backwards are smooth */
+ bakeSoon(){clearTimeout(this.bt);if(this.dead||exporting)return;this.bt=setTimeout(()=>this.bake(),700)}
+ async bake(){if(this.dead||!this.want)return;const[k,w0,h0,ap]=this.want;if(this.bk){if(this.bk.k===k)return;this.bk.stop=true}const st=this.store(k),fps=P.fps||30,L=+(ap._len||0)||(this.info?this.info.duration:0),n=Math.min(3600,Math.ceil(L*fps));if(!n||st.size>=n)return;if(HTM.baking&&HTM.baking!==this&&!HTM.baking.dead&&HTM.baking.bk){this.bakeSoon();return}
+  const w=Math.min(w0,1280),h=Math.round(h0*w/w0),bk=this.bk={k,i:0,n};HTM.baking=this;let f=null;try{f=new HtmFrame(this.src,ap,this.meta,this.E);bk.f=f;await f.ready;for(;bk.i<n&&!bk.stop&&!this.dead;bk.i++){while(exporting&&!this.dead)await new Promise(y=>setTimeout(y,400));if(st.has(bk.i))continue;const r=await f.frame(bk.i/fps,w,h,true);if(r.err||r.again)break;if(r.blob)st.set(bk.i,r.blob);if(bk.i%5===0)htmProg(this,bk.i/n);await new Promise(y=>setTimeout(y,0))}}catch(e){}finally{if(f)f.kill();if(this.bk===bk)this.bk=null;if(HTM.baking===this)HTM.baking=null;htmProg(this,st.size/n);if(bk.stop)this.bakeSoon()}}
+ terminate(){this.dead=true;clearTimeout(this.bt);clearTimeout(this.rt);this.lives.forEach(f=>f.kill());if(this.bk){this.bk.stop=true;if(this.bk.f)this.bk.f.kill()}this.stores.clear()}}
+function htmProg(pl,f){pl.prog=f;const s=document.getElementById('hpProg');if(s&&s.dataset.n===pl.name)s.textContent=f>=.999?'Smooth preview ready':'Preparing smooth preview… '+Math.round(f*100)+'%'}
+(()=>{const f=anmWorker;anmWorker=function(name){const w0=ANM.workers.get(name);if(w0)return w0;const a=htmAsset(name);if(!a)return f.apply(this,arguments);const wk=new HtmPlayer(name,a.anim.code,a.anim.meta||{}),w={wk,url:'',pend:new Map(),err:null,html:true};
+  wk.onmessage=e=>{const m=e.data;if(m.info){w.info=m.info;if(wk.failMsg)a.anim.err=wk.failMsg;(w.onInfo||[]).forEach(q=>q(m.info));w.onInfo=[];return}const q=w.pend.get(m.id);if(q){w.pend.delete(m.id);q(m)}};ANM.workers.set(name,w);return w};
+ const g=anmAsk;anmAsk=function(name,t,p,wpx,hpx){if(!htmAsset(name))return g.apply(this,arguments);const w=anmWorker(name),id=++ANM.seq;return new Promise(r=>{w.pend.set(id,r);w.wk.postMessage({id,t,p,w:wpx,h:hpx});setTimeout(()=>{if(w.pend.has(id)){w.pend.delete(id);r({err:'timed out drawing the page'})}},90000)})};
+ const i0=anmInfo;anmInfo=function(name,ms){return i0.call(this,name,htmAsset(name)?Math.max(ms||0,30000):ms)};
+ const t0=anmT;anmT=function(el,tt,D){return t0.call(this,el,tt,+(el.ap&&el.ap._len)||D)};
+ const k0=anmKey;anmKey=function(name,el,fi,w){return k0.call(this,name,el,fi,w)+(exporting&&htmAsset(name)?'|x':'')};
+ /* a render waits as long as the page needs, instead of the usual ten seconds */
+ const s0=seekVideos;seekVideos=async function(t){if(exporting)for(const e of P.els){if(e.type!=='image'||!e.img||t<e.start-1e-6||t>e.end+1e-6||!htmAsset(e.img))continue;const a=assets[e.img];if(!a.anim.info)await anmInfo(e.img);const D=a.anim.info?a.anim.info.duration:8,fps=P.fps||30,L=[];
+   for(const d of [-1,0,1]){const u=anmT(e,t-e.start+(e.toff||0)+d/fps,D);anmGet(e.img,e,u);const p=ANM.wait.get(anmKey(e.img,e,Math.round(u*fps),anmPx(e,a)[0]));if(p)L.push(p)}await Promise.all(L)}return s0.apply(this,arguments)}})();
+
+/* ---- bringing a page in ---- */
+/* does it move by itself, or does it wait for its Play button? */
+async function htmProbe(src,size){const E=htmScan(src),look=async play=>{const f=new HtmFrame(src,{},{w:size[0],h:size[1],play},E);try{const r=await f.ready,s=[];let ink=0,err=null;for(const t of [0,.3,.8,1.6,2.6]){const m=await f.frame(t,160,Math.max(16,Math.round(160*size[1]/size[0])));if(m.err){err=m.err;break}const c=document.createElement('canvas');c.width=m.bmp.width;c.height=m.bmp.height;const q=c.getContext('2d');q.drawImage(m.bmp,0,0);const d=q.getImageData(0,0,c.width,c.height).data;let h=0;for(let i=0;i<d.length;i+=4){h=(h*31+(d[i]>>2)+(d[i+1]>>2)*3+(d[i+2]>>2)*7+(d[i+3]>>2)*11)|0;if(d[i+3]>10)ink++}s.push(h)}return{r,err,ink,moves:new Set(s).size,errs:r.errs||[]}}finally{f.kill()}};
+ const a=await look(false);if(a.err)throw new Error(a.err);let play=false,b=a;if(a.moves<2){try{const c=await look(true);if(!c.err&&c.moves>a.moves){play=true;b=c}}catch(e){}}return{play,moves:b.moves>1,ink:b.ink,errs:b.errs,fontNote:b.r.fontNote,E}}
+async function htmImport(src,o){o=o||{};const st=o.st||(()=>{});src=String(src||'').replace(/^\uFEFF/,'').trim();const fence=/^```(?:html|svg)?\s*\n([\s\S]*?)\n```\s*$/i.exec(src);if(fence)src=fence[1];if(!/<[a-z!][\s\S]*>/i.test(src))throw new Error('That does not look like an HTML page.');
+ const size=o.size||htmSize(src)||P.size.slice();st('Opening the page and checking how it moves…');const R=await htmProbe(src,size),ti=(/<title[^>]*>([^<]*)</i.exec(src)||[])[1]||String(o.name||'').replace(/\.html?$/i,'')||'HTML animation';
+ const meta={title:ti.trim().slice(0,60),prompt:'',via:'HTML import',made:Date.now(),html:{w:size[0],h:size[1],dur:+o.dur||0,play:R.play}},name=anmName(meta.title);anmMakeAsset(name,htmEnc(src),meta);const info=await anmInfo(name,30000);if(!info)throw new Error('The page did not finish loading.');
+ try{IDB.put('a:'+name,{blob:assets[name].blob,t:Date.now()})}catch(_){}
+ const t=playhead,el=mkEl('image',r3(t),r3(t+info.duration),{img:name,name:meta.title.slice(0,40),size:Math.round(Math.min(W(),H()*size[0]/size[1])),pin:false,enterT:'none',exitT:'none',border:false,s:{x:.5,y:.5}});el.ahist=[];if(o.nobg)el.ap={_bg:1};
+ P.els.push(el);select([el.id]);tab='el';commit();try{buildBin()}catch(e){}refresh();dirty=true;const n=R.E.length;toast(`“${meta.title}” placed at ${fmt(t)}. ${n?`${n} texts, colours and values can be edited in the Element tab.`:'Use Edit code in the Element tab to change it.'}${R.moves?'':' It did not seem to move by itself.'}${R.fontNote?' Its web font could not be copied, so a similar font is used.':''}`,7000);return el}
+function htmDialog(files){let m=document.getElementById('htmDlg');if(m)m.remove();m=document.createElement('div');m.id='htmDlg';m.className='anmdlg';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-labelledby','htmH');let picked=files||[];
+ m.innerHTML=`<form class="anmbox"><h2 id="htmH">Import an HTML animation <small>at ${fmt(playhead)}</small></h2>
+  <p class="dcctx">Choose an .html file made by Claude, or paste its code. It becomes an element on the timeline that you can edit.</p>
+  <div class="acts" style="justify-content:flex-start"><button type="button" class="btn" id="htPick">Choose file…</button><span class="hint" id="htName"></span><input type="file" id="htFile" accept=".html,.htm,.svg,text/html,image/svg+xml" hidden></div>
+  <label for="htT">Or paste the code</label><textarea id="htT" rows="5" spellcheck="false" placeholder="&lt;!DOCTYPE html&gt; …"></textarea>
+  <div class="anmrow" style="grid-template-columns:1fr 1fr 1fr"><div><label for="htS">Page size</label><select id="htS"><option value="">Automatic</option><option value="p">Same as this project</option><option value="1920x1080">16:9 (1920 × 1080)</option><option value="1080x1920">9:16 (1080 × 1920)</option><option value="1080x1080">1:1 (1080 × 1080)</option></select></div><div><label for="htAs">Open it as</label><select id="htAs"><option value="anim">Animation, as it looks</option><option value="m3">3D model I can turn</option></select></div><div><label for="htD">Length in seconds</label><input type="number" id="htD" min=".5" max="120" step=".1" placeholder="Automatic"></div></div>
+  <label class="tg" for="htB"><span>Remove its background<small>so it sits over your video; can be changed later</small></span><input type="checkbox" id="htB"></label>
+  <p class="anmst" id="htSt" aria-live="polite"></p><div class="acts"><button type="submit" class="btn pri" id="htGo">Import</button><button type="button" class="btn" id="htX">Cancel</button></div></form>`;
+ document.body.appendChild(m);const $m=i=>m.querySelector('#'+i),st=x=>{$m('htSt').textContent=x},show=()=>{$m('htName').textContent=picked.length?picked.map(f=>f.name).join(', '):''};show();let busy=false;$m('htPick').focus();
+ const close=()=>{m.remove();document.removeEventListener('keydown',kd,true)},kd=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(!busy)close()}};document.addEventListener('keydown',kd,true);
+ $m('htX').onclick=()=>{if(!busy)close()};$m('htPick').onclick=()=>$m('htFile').click();$m('htFile').onchange=e=>{picked=[...e.target.files];e.target.value='';show();st('')};
+ m.querySelector('form').onsubmit=async e=>{e.preventDefault();if(busy)return;const paste=$m('htT').value.trim();if(!paste&&!picked.length){st('Choose a file or paste the code first.');return}busy=true;$m('htGo').disabled=true;
+  try{const sv=$m('htS').value,size=!sv?null:sv==='p'?P.size.slice():sv.split('x').map(Number),o={size,dur:+$m('htD').value||0,nobg:$m('htB').checked,st};const L=paste?[{name:'',text:async()=>paste}]:picked;
+   for(const f of L){const tx=await f.text();if(ANM_EXT.test(f.name||'')||/<script id="dcanim"/.test(tx)){const nm=ANM_EXT.test(f.name||'')?f.name:(f.name||'animation').replace(/\.html?$/i,'')+'.dcanim.html';addAssetFile(new File([tx],nm,{type:'text/html'}));await new Promise(r=>setTimeout(r,60));const I=await anmInfo(nm);if(!I)throw new Error('This animation file could not be read.');buildBin();mbAdd(nm);const el=elById(sel.ids[0]);if(el&&el.img===nm){el.end=r3(el.start+I.duration);el.size=W();commit();refresh()}}else if($m('htAs').value==='m3')await m3FromHtml(tx,{name:f.name,size,dur:+$m('htD').value||0,st});else await htmImport(tx,Object.assign({name:f.name},o))}close()}
+  catch(err){st('Could not import it: '+(err&&err.message||err))}finally{busy=false;const g=$m('htGo');if(g)g.disabled=false}}}
+/* menu, tool button, drag and drop, and the ordinary media import all lead here */
+(()=>{const af=document.getElementById('bFiles');if(af){const b=document.createElement('button');b.className='mi';b.id='bHtml';b.innerHTML='Import HTML animation…<kbd>Ctrl+Shift+H</kbd>';b.onclick=()=>{closeMenus();htmDialog()};af.after(b)}
+ const ff=document.getElementById('fFiles');if(ff)ff.accept+=',.html,.htm';const isH=f=>/\.html?$/i.test(f.name||'');
+ const f0=importFiles;importFiles=function(fs){const h=[...fs].filter(isH),o=[...fs].filter(f=>!isH(f));if(o.length)f0.call(this,o);if(h.length)htmDialog(h)};
+ document.addEventListener('drop',e=>{const h=[...((e.dataTransfer&&e.dataTransfer.files)||[])];if(h.length&&h.every(isH)){e.preventDefault();e.stopImmediatePropagation();htmDialog(h)}},true);
+ document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='h'){e.preventDefault();htmDialog()}},true);
+ const btn=()=>{if(document.getElementById('bHtmlT'))return;const a=document.getElementById('bAnim');if(!a||!a.parentElement)return;const b=document.createElement('button');b.type='button';b.className='ib';b.id='bHtmlT';b.title='Import an HTML animation (Ctrl+Shift+H)';b.setAttribute('aria-label','Import HTML animation');b.innerHTML='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14"/></svg><span class="lbl">HTML</span>';b.onclick=()=>htmDialog();a.after(b)};btn();setInterval(btn,1500)})();
+
+/* ---- editing ---- */
+(()=>{const f=anmSection;anmSection=function(el){let h=f.apply(this,arguments);if(!h)return h;const a=assets[el.img],H1=htmAsset(el.img),ap=el.ap||{};let x='';
+  if(H1){const w=ANM.workers.get(el.img),pl=w&&w.wk,I=a.anim.info;h=h.replace(/(<section class="ps[^>]*><button[^>]*>.*?<span>)Animation code/,'$1HTML animation');
+   x+=`<div class="sub">Page</div>${tgl('hpBg','Remove background',!!+ap._bg,'the page’s own backdrop, so your video shows through')}${tgl('hpKey','Remove plain backdrop colour',!!+ap._key,'for a green screen or a 3D scene; uses the corner colour')}${tgl('hpCtl','Hide buttons and controls',ap._ctl==null||!!+ap._ctl,'Play, Record and similar')}
+   <div class="fl"><div class="fld"><label for="hpLen">Page length (s)</label><input type="number" id="hpLen" min=".5" max="120" step=".1" value="${+ap._len||(I?I.duration:8)}"></div></div><p class="hint" id="hpProg" data-n="${esc(el.img)}">${pl&&pl.prog!=null?(pl.prog>=.999?'Smooth preview ready':'Preparing smooth preview… '+Math.round(pl.prog*100)+'%'):''}</p>${pl&&pl.note?`<p class="hint anmerr">The page reported: ${esc(pl.note.slice(0,200))}</p>`:''}`}
+  x+=`<div class="acts"><button type="button" class="btn sm" id="hpCode">Edit code…</button>${Object.keys(ap).some(k=>k!=='_ev'&&k!=='_pre')?'<button type="button" class="btn sm" id="hpReset">Reset changes</button>':''}</div>`;
+  h=h.replace('<p class="hint"> · ','<p class="hint">');const i=h.lastIndexOf('</div></section>');return h.slice(0,i)+x+h.slice(i)}})();
+document.addEventListener('change',e=>{const t=e.target;if(!t||!/^hp(Bg|Key|Ctl|Len)$/.test(t.id||''))return;const el=elById(sel.ids[0]);if(!el||!htmAsset(el.img))return;const ap=el.ap=Object.assign({},el.ap||{});if(t.id==='hpLen'){const old=+ap._len||assets[el.img].anim.info.duration;ap._len=clamp(+t.value||old,.5,120);if(Math.abs(el.end-el.start-old/(+el.aspd||1))<.06)el.end=r3(el.start+ap._len/(+el.aspd||1))}else ap[{hpBg:'_bg',hpKey:'_key',hpCtl:'_ctl'}[t.id]]=t.checked?1:0;commit();refresh();dirty=true});
+/* put a new version of the code on the element; the old one stays under "Previous version" */
+async function htmSwap(el,code,meta,change){const nm=anmName(meta.title||'animation'),m2=Object.assign({},meta,{made:Date.now(),changes:(meta.changes||[]).concat([change])});if(htmIs(code)){const s=htmDec(code),R=await htmProbe(s,[meta.html.w,meta.html.h]);if(!R.ink)throw new Error('the page came out empty');m2.html=Object.assign({},meta.html,{play:R.play})}else{const T=await anmTest(code);if(T.err)throw new Error(T.err)}
+ anmMakeAsset(nm,code,m2);await anmInfo(nm);try{IDB.put('a:'+nm,{blob:assets[nm].blob,t:Date.now()})}catch(_){}(el.ahist||(el.ahist=[])).push(el.img);el.img=nm;const keep={};for(const k of ['_bg','_key','_ctl','_len','_ev','_pre'])if(el.ap&&k in el.ap)keep[k]=el.ap[k];el.ap=keep;commit();buildBin();refresh();dirty=true}
+/* the source with the values changed in the editor written into it */
+const htmNow=el=>{const s=htmDec(assets[el.img].anim.code);return htmApply(s,htmScan(s),el.ap||{})};
+function codeDialog(el){const a=assets[el.img],H1=htmAsset(el.img),meta=a.anim.meta||{};let m=document.getElementById('codeDlg');if(m)m.remove();m=document.createElement('div');m.id='codeDlg';m.className='anmdlg';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-labelledby','codeH');
+ m.innerHTML=`<form class="anmbox" style="width:min(980px,100%)"><h2 id="codeH">Edit code <small>${esc(meta.title||'')}</small></h2><textarea id="codeT" rows="24" spellcheck="false" wrap="off" style="font:12.5px/1.5 Consolas,ui-monospace,monospace;height:62vh;white-space:pre"></textarea><p class="anmst" id="codeSt" aria-live="polite"></p><div class="acts"><button type="submit" class="btn pri" id="codeGo">Apply</button><button type="button" class="btn" id="codeX">Cancel</button></div></form>`;
+ document.body.appendChild(m);const T=m.querySelector('#codeT'),st=x=>{m.querySelector('#codeSt').textContent=x};T.value=H1?htmNow(el):a.anim.code;T.focus();T.setSelectionRange(0,0);const close=()=>{m.remove();document.removeEventListener('keydown',kd,true)},kd=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close()}};document.addEventListener('keydown',kd,true);m.querySelector('#codeX').onclick=close;
+ m.querySelector('form').onsubmit=async e=>{e.preventDefault();const g=m.querySelector('#codeGo');g.disabled=true;st('Testing it…');try{await htmSwap(el,H1?htmEnc(T.value):T.value,meta,'code edited');close();toast('Code changed. “Previous version” in the Element tab goes back.')}catch(err){st('Not applied: '+(err&&err.message||err))}finally{g.disabled=false}}}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#hpCode,#hpReset');if(!b)return;const el=elById(sel.ids[0]);if(!el||!assets[el.img])return;if(b.id==='hpCode')codeDialog(el);else{const ev=el.ap;el.ap={};for(const k of ['_ev','_pre'])if(ev&&k in ev)el.ap[k]=ev[k];commit();refresh();dirty=true;toast('Back to the values in the code.')}});
+/* "Change it" with Claude: for a page, Claude answers with find/replace pieces, so long pages work too */
+function htmPatch(src,reply){const R=[...String(reply).matchAll(/<{5,}\s*FIND\r?\n([\s\S]*?)\r?\n={5,}\r?\n([\s\S]*?)\r?\n?>{5,}\s*REPLACE/g)];if(!R.length){const c=/```(?:html)?\s*\n([\s\S]*?)```/i.exec(reply);if(c&&/<(html|body|svg|!doctype)/i.test(c[1]))return c[1];throw new Error('Claude’s answer had no changes in it')}for(const[,a,b]of R){const i=src.indexOf(a);if(i<0)throw new Error('one of the changes did not match the code');if(src.indexOf(a,i+1)>=0)throw new Error('one of the changes matched more than one place');src=src.slice(0,i)+b+src.slice(i+a.length)}return src}
+document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('#apChgGo');if(!b)return;const el=elById(sel.ids[0]);if(!el||!htmAsset(el.img))return;e.stopImmediatePropagation();e.preventDefault();if(ANMAI.busy)return;const req=(document.getElementById('apChg')||{}).value,st=x=>{const s=document.getElementById('apChgSt');if(s)s.textContent=x};if(!req||!req.trim()){st('Say what to change first.');return}
+ ANMAI.busy=new AbortController();b.disabled=true;try{const meta=assets[el.img].anim.meta||{},data=[];const src=htmNow(el),slim=src.replace(/data:[a-z0-9.+\/-]+;base64,[A-Za-z0-9+\/=]{200,}/gi,d=>{data.push(d);return`DCDATA_${data.length-1}_`});if(slim.length>240000)throw new Error('this page is too long to send; use Edit code');
+  let msgs=[{role:'user',content:`Below is an HTML animation used inside a video editor. Change it as asked and keep everything else the same. DCDATA_n_ stands for embedded data: leave those as they are.\n\nReply only with one or more blocks in exactly this form. FIND must be copied exactly from the code and occur only once in it:\n<<<<<<< FIND\nold code\n=======\nnew code\n>>>>>>> REPLACE\n\nThe change: ${req.trim()}\n\nThe code:\n${slim}`}];
+  for(let k=0;;k++){st(k?'Fixing a problem…':'Claude is changing it…');const r=await ANMAI.sample(msgs,{signal:ANMAI.busy.signal,modelTier:'complex',cache:false,onText:()=>{}});try{const out=htmPatch(slim,r.text).replace(/DCDATA_(\d+)_/g,(z,i)=>data[+i]||z);st('Testing it…');await htmSwap(el,htmEnc(out),meta,req.trim());break}catch(x){if(k>=2)throw x;msgs=msgs.concat([{role:'assistant',content:r.text||'(empty)'},{role:'user',content:`That did not work: ${x.message}. Reply again with all the blocks, corrected, against the original code.`}])}}
+  toast('Changed. “Previous version” in the Element tab goes back.')}catch(err){if(!(err&&err.name==='AbortError'))st(err&&err.code==='rate_limited'?'Usage limit reached; try later.':'Could not change it: '+(err&&err.message||err))}finally{ANMAI.busy=null;b.disabled=false}},true);
+/* Claude Desktop can read, send and change whole HTML pages too */
+const htmPage=c=>/<(!doctype|html|body|svg|canvas|div|style)\b/i.test(c)&&!/^\s*const\s+ANIM\b/.test(c);
+(()=>{const g0=BRIDGE.getcode,a0=BRIDGE.add,u0=BRIDGE.update;BRIDGE.getcode=async function(){const el=anmSel();if(!el||!htmAsset(el.img))return g0.apply(this,arguments);return{title:(assets[el.img].anim.meta||{}).title||el.name,format:'a complete HTML page (send a complete HTML page back to update it)',code:htmNow(el),start:fmt(el.start),end:fmt(el.end)}};
+ BRIDGE.add=async function(p){const c=String(p&&p.code||'');if(!htmPage(c))return a0.apply(this,arguments);try{const el=await htmImport(c,{name:p.title});return{ok:true,title:el.name,at:fmt(el.start),scene:shotAt(el.start)+1,duration:r3(el.end-el.start)}}catch(e){return{ok:false,error:String(e.message||e)}}};
+ BRIDGE.update=async function(p){const el=anmSel(),c=String(p&&p.code||'');if(!el||!htmAsset(el.img))return u0.apply(this,arguments);if(!htmPage(c))return{ok:false,error:'The selected animation is an HTML page: send the complete changed HTML page.'};try{await htmSwap(el,htmEnc(c),assets[el.img].anim.meta||{},String(p.change||'changed by Claude'));return{ok:true,title:el.name}}catch(e){return{ok:false,error:String(e.message||e)}}}})();
+
+/* values edited on an animation (texts, colours, speed, loop, earlier versions) stay when a project is opened, undone or redone */
+(()=>{const f=loadP;loadP=function(d){const r=f.apply(this,arguments);try{const o=typeof d==='string'?JSON.parse(d):d,mp=new Map((o&&o.els||[]).filter(e=>e&&e.id).map(e=>[String(e.id),e]));let n=0;for(const el of P.els){const e=mp.get(el.id);if(!e)continue;
+  if(e.ap&&typeof e.ap==='object'&&!Array.isArray(e.ap)){const ap={};for(const k of Object.keys(e.ap).slice(0,80)){const v=e.ap[k];if(typeof v==='number'&&isFinite(v)||typeof v==='boolean')ap[k]=v;else if(typeof v==='string')ap[k]=v.slice(0,k==='_ev'?400000:4000)}el.ap=ap;n++}
+  if(isFinite(+e.aspd)&&+e.aspd>0)el.aspd=clamp(+e.aspd,.1,8);if(e.aloop)el.aloop=true;if(Array.isArray(e.ahist))el.ahist=e.ahist.map(String).filter(x=>assets[x]).slice(-30)}if(n){dirty=true;try{refresh()}catch(_){}}}catch(e){console.warn(e)}return r}})();
+
+/* ================= Use the page's own buttons: click and drag inside an imported HTML animation, and keep the result =================
+   What you do is written down with its time on the page's clock (el.ap._ev) and done again, in the same places at the same moments,
+   whenever the page is drawn. el.ap._pre is how long the page runs before the clip starts, so a chosen view can be there from frame one. */
+function htmLive(el){const a=htmAsset(el.img);if(!a)return;const meta=a.anim.meta,H1=Object.assign({w:P.size[0],h:P.size[1]},meta.html||{}),D=a.anim.info?a.anim.info.duration:8,t0=anmT(el,clamp(playhead,el.start,el.end)-el.start+(el.toff||0),D),src=htmDec(a.anim.code),E=htmScan(src);if(playing)setPlaying(false);
+ let m=document.getElementById('liveDlg');if(m)m.remove();m=document.createElement('div');m.id='liveDlg';m.className='anmdlg';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-labelledby','lvH');
+ m.innerHTML=`<form class="anmbox" style="width:auto;max-width:98vw"><h2 id="lvH">Use the animation’s buttons <small>at ${t0.toFixed(1)}s</small></h2><p class="dcctx">Click its buttons, drag to turn it, scroll to zoom. The buttons themselves stay hidden in your video.</p><div class="htlive" id="lvBox"></div>
+  <div class="acts" style="justify-content:flex-start"><button type="button" class="btn sm" id="lvPlay">Play</button><button type="button" class="btn sm" id="lvReset">Start over</button><span class="hint" id="lvSt" aria-live="polite">Opening…</span></div>
+  <label class="chk" style="gap:9px"><input type="radio" name="lvW" value="all" checked style="accent-color:var(--acc)"> Keep this view for the whole clip</label><label class="chk" style="gap:9px"><input type="radio" name="lvW" value="now" style="accent-color:var(--acc)"> Change the view at this moment, as if I pressed the buttons in the video</label>
+  <div class="acts"><button type="submit" class="btn pri" id="lvGo" disabled>Use this view</button><button type="button" class="btn" id="lvX">Cancel</button></div></form>`;document.body.appendChild(m);const $m=i=>m.querySelector('#'+i),box=$m('lvBox'),k=Math.min(1,(innerWidth*.94-40)/H1.w,(innerHeight*.94-250)/H1.h);box.style.width=Math.round(H1.w*k)+'px';box.style.height=Math.round(H1.h*k)+'px';
+ let f=null,play=false,base=Object.assign({},el.ap||{});const close=()=>{if(f)f.kill();m.remove();document.removeEventListener('keydown',kd,true)},kd=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close()}};document.addEventListener('keydown',kd,true);$m('lvX').onclick=close;
+ const openIt=async()=>{if(f)f.kill();play=false;$m('lvPlay').textContent='Play';$m('lvGo').disabled=true;$m('lvSt').textContent='Opening…';const me=f=new HtmFrame(src,base,H1,E,{box,k,at:t0});try{await me.ready;await me.cmd({go:t0});if(f!==me)return;await me.cmd({live:true});$m('lvGo').disabled=false;$m('lvSt').textContent='Ready'}catch(e){if(f===me)$m('lvSt').textContent='Could not open the page: '+e.message}};
+ $m('lvPlay').onclick=()=>{play=!play;$m('lvPlay').textContent=play?'Pause':'Play';f.cmd({run:play})};$m('lvReset').onclick=()=>{delete base._ev;delete base._pre;openIt()};
+ m.querySelector('form').onsubmit=async e=>{e.preventDefault();const r=await f.cmd({get:true}),nw=r.ev||[],old=JSON.parse(base._ev||'[]'),pre=+(base._pre||0)*1000,ap=Object.assign({},base);let ev=old;
+  if(nw.length){if(m.querySelector('[name=lvW]:checked').value==='all'){const a0=nw[0][0],len=nw[nw.length-1][0]-a0+1400;ev=old.filter(x=>x[0]<pre).concat(nw.map(x=>[Math.round((pre+x[0]-a0)*10)/10].concat(x.slice(1))),old.filter(x=>x[0]>=pre).map(x=>[x[0]+len].concat(x.slice(1))));ap._pre=Math.round(pre+len)/1000}else ev=old.concat(nw).sort((x,y)=>x[0]-y[0])}
+  if(ev.length)ap._ev=JSON.stringify(ev);el.ap=ap;close();commit();refresh();dirty=true;toast(nw.length?'View saved in the animation. Ctrl+Z undoes it.':'Nothing was changed on the page.')};openIt()}
+(()=>{const f=anmSection;anmSection=function(el){let h=f.apply(this,arguments);if(!h||!htmAsset(el.img))return h;const n=el.ap&&el.ap._ev?1:0,x=`${m3Is3(htmDec(assets[el.img].anim.code))?'<button type="button" class="btn blk pri" id="hpTo3">Turn into a 3D model</button><p class="hint">Takes the real 3D shapes out of this page, so you can turn, light and film them in Depth Cut.</p>':''}<button type="button" class="btn blk" id="hpLive">Use its buttons and view…</button><p class="hint">Click the animation’s own buttons, or turn a 3D scene inside it, and keep that view.${n?' <button type="button" class="lnk" id="hpLiveX">Remove the saved view</button>':''}</p>`,i=h.indexOf('<div class="psb">');return i<0?h:h.slice(0,i+17)+x+h.slice(i+17)}})();
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#hpLive,#hpLiveX');if(!b)return;const el=elById(sel.ids[0]);if(!el||!htmAsset(el.img))return;if(b.id==='hpLive')htmLive(el);else{el.ap=Object.assign({},el.ap);delete el.ap._ev;delete el.ap._pre;commit();refresh();dirty=true}});
+
+/* swap an imported page for the real 3D model inside it; the page stays in Media and Ctrl+Z brings it back */
+document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('#hpTo3');if(!b)return;const el=elById(sel.ids[0]),a=el&&htmAsset(el.img);if(!a)return;b.disabled=true;const keep=playhead;try{const M=a.anim.meta||{},h=M.html||{},src=htmNow(el),ap={};for(const k of ['_ev','_pre'])if(el.ap&&k in el.ap)ap[k]=el.ap[k];const nw=await m3FromHtml(src,{quiet:true,title:M.title,size:[h.w,h.h],play:h.play,ap,dur:+(el.ap&&el.ap._len)||(a.anim.info?a.anim.info.duration:0)});const i=P.els.indexOf(el);nw.start=el.start;nw.end=el.end;nw.toff=el.toff||0;nw.z=el.z;nw.m3.cspd=+el.aspd||1;if(i>=0){P.els=P.els.filter(x=>x!==nw&&x!==el);P.els.splice(i,0,nw)}nw.segs[0].t=null;playhead=keep;select([nw.id]);M3.turn=nw.id;commit();refresh();dirty=true}catch(err){toast('Could not turn it into a 3D model: '+(err&&err.message||err))}finally{b.disabled=false}});
+
+/* Windows app: .html files picked in the ordinary Import box open the HTML animation window */
+(()=>{const N=window.dcNative;if(!N||typeof window.importPaths!=='function')return;const f=window.importPaths;window.importPaths=async function(ps){const isH=p=>/\.html?$/i.test(p)&&!ANM_EXT.test(p),h=ps.filter(isH),o=ps.filter(p=>!isH(p));if(o.length)await f.call(this,o);if(!h.length)return;const L=[];
+ for(const p of h){try{L.push(new File([await N.fs('readFile',p,'utf8')],String(p).split(/[\\/]/).pop(),{type:'text/html'}))}catch(e){toast('Could not read '+p+'. Move it into Downloads or Documents and try again.')}}if(L.length)htmDialog(L)}})();
+
+/* ================= 3D models: import one, turn it on the preview, keyframe the view, film it with the scene camera =================
+   A model is an element like a picture; its picture is drawn fresh for every frame by lib/dc3d.js (three.js), which is only loaded
+   when a model is used. Every format is turned into one .glb and kept with the project's media.
+   el.m3 = {v:{yaw,pitch,roll,dist,x,y,fov}, keys:[{t,ease,…same}], spin, follow, light, …}; t is seconds from the element's start. */
+const M3={RE:/\.glb$/i,IMP:/\.(glb|gltf|fbx|obj|stl|ply)$/i,VK:['yaw','pitch','roll','dist','x','y','fov'],turn:null,lib:null};
+const M3V={yaw:28,pitch:14,roll:0,dist:1,x:0,y:0,fov:30};
+const mkM3=o=>Object.assign({v:Object.assign({},M3V),keys:[],spin:0,follow:true,light:'studio',lightAz:40,lightEl:45,bright:1,lightView:false,shadow:false,shadowOp:.4,tint:'',tintAmt:1,clip:0,cspd:1,hide:[]},o||{});
+const m3Of=el=>el&&el.type==='image'&&el.img&&assets[el.img]&&assets[el.img].m3?assets[el.img]:null;
+const m3Sel=()=>{const e=sel.ids.length===1&&elById(sel.ids[0]);return m3Of(e)?e:null};
+function m3Lib(){if(window.DC3D)return Promise.resolve(DC3D);return M3.lib||(M3.lib=new Promise((r,j)=>{const s=document.createElement('script');s.src='lib/dc3d.js';s.onload=()=>window.DC3D?r(DC3D):j(new Error('the 3D part did not start'));s.onerror=()=>{M3.lib=null;j(new Error('the 3D part of Depth Cut (lib/dc3d.js) could not be loaded'))};document.head.appendChild(s)}))}
+function cleanM3(m){m=m&&typeof m==='object'?m:{};const n=(v,d,a,b)=>isFinite(+v)&&v!==''&&v!=null?clamp(+v,a,b):d,V=q=>({yaw:n(q.yaw,0,-1e5,1e5),pitch:n(q.pitch,0,-90,90),roll:n(q.roll,0,-3600,3600),dist:n(q.dist,1,.04,12),x:n(q.x,0,-6,6),y:n(q.y,0,-6,6),fov:n(q.fov,30,5,110)});
+ return mkM3({v:V(Object.assign({},M3V,m.v||{})),keys:(Array.isArray(m.keys)?m.keys:[]).filter(k=>k&&isFinite(+k.t)).slice(0,200).map(k=>Object.assign({t:+k.t,ease:EASES[k.ease]?k.ease:'inout'},V(k))).sort((a,b)=>a.t-b.t),spin:n(m.spin,0,-1440,1440),follow:m.follow!==false,light:/^[a-z]{2,12}$/.test(m.light)?m.light:'studio',lightAz:n(m.lightAz,40,-360,360),lightEl:n(m.lightEl,45,-10,90),bright:n(m.bright,1,0,4),lightView:!!m.lightView,shadow:!!m.shadow,shadowOp:n(m.shadowOp,.4,0,1),tint:/^#[0-9a-f]{6}$/i.test(m.tint)?m.tint:'',tintAmt:n(m.tintAmt,1,0,1),clip:n(m.clip,0,-1,500),cspd:n(m.cspd,1,-8,8),hide:(Array.isArray(m.hide)?m.hide:[]).map(Number).filter(x=>x>=0&&x<5000).slice(0,2000)})}
+/* the view at a moment, before the scene camera is added */
+function m3View(el,tt){const m=el.m3||(el.m3=mkM3()),K2=m.keys;let v;if(!K2.length)v=Object.assign({},m.v);else if(tt<=K2[0].t)v=K2[0];else{let i=0;while(i+1<K2.length&&K2[i+1].t<=tt)i++;const A=K2[i],B=K2[i+1];if(!B)v=A;else{const q=B.ease==='cut'?0:ease(B.ease,.5,clamp((tt-A.t)/Math.max(1e-4,B.t-A.t),0,1));v={};M3.VK.forEach(k=>v[k]=k==='dist'?A[k]*Math.pow(B[k]/A[k],q):A[k]+(B[k]-A[k])*q)}}
+ const o={};M3.VK.forEach(k=>o[k]=v[k]);return o}
+/* where the scene camera stands as seen from the element: a camera that slides past shows the model's side */
+function m3CamAngle(el,t){if(!el.pin||el.stay||!el.m3||!el.m3.follow||camRest)return[0,0];try{const i=homeIdx(el),sh=P.shots[i],u=t-starts().a[i],C=camPose(sh,u).pos,st=elState(el,t),F=focal(),z=Math.max(-.9,(el.z||0)+(st.dz||0)/F),E=[(st.X-W()/2)*(1+z),(st.Y-H()/2)*(1+z),z*F],dz=E[2]-C[2],dx=C[0]-E[0],dy=E[1]-C[1];if(dz<F*.02)return[0,0];return[Math.atan2(dx,dz)*180/Math.PI,Math.atan2(dy,Math.hypot(dx,dz))*180/Math.PI]}catch(e){return[0,0]}}
+function m3State(el,tt){const m=el.m3||(el.m3=mkM3()),v=m3View(el,tt),c=m3CamAngle(el,el.start+tt-(el.toff||0)),a=m3Of(el),cl=a&&a.m3.info?a.m3.info.clips:[],k=cl.length?Math.min(m.clip,cl.length-1):-1;
+ v.yaw+=m.spin*tt+c[0];v.pitch+=c[1];let ti=tt*m.cspd;if(k>=0&&cl[k].dur>0)ti=((ti%cl[k].dur)+cl[k].dur)%cl[k].dur;return Object.assign(v,{light:m.light,lightAz:m.lightAz,lightEl:m.lightEl,lightView:m.lightView,bright:m.bright,shadow:m.shadow,shadowOp:m.shadowOp,tint:m.tint,tintAmt:m.tintAmt,hide:m.hide,clip:k,time:k>=0?+ti.toFixed(4):0})}
+function m3Asset(name,blob){const c=document.createElement('canvas');c.width=16;c.height=9;c.complete=true;for(const[k,i]of [['naturalWidth',0],['naturalHeight',1]])Object.defineProperty(c,k,{get:()=>P.size[i],set(){}});
+ const a=assets[name]={url:'',type:'image',el:c,thumb:'',blob,m3:{model:null,info:null,err:null}};a.m3.ready=(async()=>{try{const D=await m3Lib();a.m3.model=await D.open(await blob.arrayBuffer());a.m3.info=a.m3.model.info;
+   m3Thumb(a)}
+  catch(e){a.m3.err=String(e&&e.message||e);console.warn('3D model',e)}a.m3.last='';dirty=true;try{if(m3Sel()&&m3Sel().img===name)refresh()}catch(e){}return a})();return name}
+function m3Thumb(a,o){const D=DC3D;const t=document.createElement('canvas');t.width=320;t.height=180;const q=t.getContext('2d');q.fillStyle='#2a2d33';q.fillRect(0,0,320,180);const r=D.render(a.m3.model,320,180,Object.assign({},M3V,{light:'studio',clip:a.m3.info.clips.length?0:-1,time:0},o||{}));q.drawImage(r.canvas,0,r.sy,320,180,0,0,320,180);a.thumb=t.toDataURL('image/jpeg',.85);a.m3.last='';try{buildBin()}catch(e){}}
+/* draw this moment just before the element is painted */
+(()=>{const f=paintBody;paintBody=function(g,el,tt){const a=m3Of(el);if(a){if(!el.m3)el.m3=mkM3();if(a.m3.model&&window.DC3D){let[w,h]=anmPx(el,a);{const lw=typeof dcLiteW==='function'?dcLiteW():(M3.drag&&!exporting?1280:0);if(lw){w=Math.min(w,lw);h=Math.round(w*P.size[1]/P.size[0])}}const s=m3State(el,tt),k=w+'|'+JSON.stringify(s);
+    if(a.m3.last!==k){try{const r=DC3D.render(a.m3.model,w,h,s),c=a.el,q=c.getContext('2d');if(c.width!==w||c.height!==h){c.width=w;c.height=h}else q.clearRect(0,0,w,h);q.drawImage(r.canvas,0,r.sy,w,h,0,0,w,h);a.m3.last=k}catch(e){a.m3.err='The model could not be drawn: '+(e&&e.message||e)}}}}return f.apply(this,arguments)};
+ const s0=seekVideos;seekVideos=async function(t){for(const e of P.els){const a=m3Of(e);if(a&&!a.m3.model&&!a.m3.err&&t>=e.start-1e-6&&t<=e.end+1e-6)await a.m3.ready}return s0.apply(this,arguments)};
+ const f1=addAssetFile;addAssetFile=function(file,noStore){if(file&&M3.RE.test(file.name||'')){if(!noStore)try{IDB.put('a:'+file.name,{blob:file,t:Date.now()})}catch(e){}return m3Asset(file.name,file)}return f1.apply(this,arguments)};
+ const p0=placeAsset;placeAsset=function(name){const r=p0.apply(this,arguments);const el=elById(sel.ids[0]);if(el&&el.img===name&&m3Of(el)){el.size=W();el.border=false;el.enterT='none';el.exitT='none';el.pin=true;el.m3=mkM3();M3.turn=el.id;setTimeout(m3Bar,0)}return r};
+ const l0=loadP;loadP=function(d){const r=l0.apply(this,arguments);try{const o=typeof d==='string'?JSON.parse(d):d;(o&&o.els||[]).forEach(e=>{if(!e||!e.m3)return;const el=elById(String(e.id));if(el)el.m3=cleanM3(e.m3)});dirty=true;m3Bar()}catch(e){console.warn(e)}return r};
+ try{for(const el of P.els)if(M3.RE.test(el.img||'')&&!el.m3){const j=JSON.parse(localStorage.getItem('depthcut-v6')||'{}'),e=(j.els||[]).find(x=>String(x.id)===el.id);el.m3=cleanM3(e&&e.m3)}}catch(e){}
+ try{if(typeof DCLINK!=='undefined'&&DCLINK&&DCLINK.loadPath){const g=DCLINK.loadPath;DCLINK.loadPath=async function(name,p){if(!M3.RE.test(name||''))return g.apply(this,arguments);const r=await fetch('depthcut://app/__media__?p='+encodeURIComponent(p));if(!r.ok)throw new Error(r.status===404?'not found':'could not read ('+r.status+')');addAssetFile(new File([await r.arrayBuffer()],name,{type:'model/gltf-binary'}),true);assets[name].path=p;try{IDB.put('p:'+name,{path:p,t:Date.now()})}catch(e){}return true}}}catch(e){}})();
+
+/* ---- import ---- */
+async function m3Import(files){files=[...files];if(!files.length)return;toast(`Opening ${files.length>1?'the 3D model':files[0].name}…`);try{const D=await m3Lib(),R=await D.toGLB(await Promise.all(files.map(async f=>({name:f.name,data:await f.arrayBuffer()}))));
+  let b=R.name.replace(/\.\w+$/,'').replace(/[^\p{L}\p{N} ._-]+/gu,'_').slice(0,60)||'model',n=b+'.glb',i=2;while(assets[n])n=`${b}-${i++}.glb`;const file=new File([R.glb],n,{type:'model/gltf-binary'});addAssetFile(file);const a=await assets[n].m3.ready;if(a.m3.err){delete assets[n];try{IDB.del&&IDB.del('a:'+n)}catch(e){}throw new Error(a.m3.err)}
+  m3Put(n,b,a);  }catch(e){console.warn(e);toast('Could not open the 3D model: '+(e&&e.message||e))}}
+function m3Put(n,b,a,m3,quiet){
+  const t=clamp(playhead,0,Math.max(0,total()-.2)),i2=shotAt(t),end=starts().a[i2]+P.shots[i2].dur,el=mkEl('image',r3(t),r3(Math.max(t+.5,end)),{img:n,name:b.slice(0,40),size:W(),pin:true,enterT:'none',exitT:'none',border:false,s:{x:.5,y:.5}});el.m3=mkM3(m3);P.els.push(el);select([el.id]);tab='el';M3.turn=el.id;if(!quiet)commit();buildBin();refresh();m3Bar();dirty=true;
+  toast(`${b} added. Drag on the preview to turn it, scroll to zoom.${a.m3.info.tris>1500000?' It is a very detailed model, so it may play slowly.':''}`);return el}
+/* the real 3D model inside a web page made with three.js: shapes, colours, movement and the page's own camera angle */
+const m3Is3=s=>/three(\.module|\.core|\.min)?(\.min)?\.js|from\s*['"]three['"]|\bTHREE\.|npm\/three@|\/three@/i.test(s);
+async function m3FromHtml(src,o){o=o||{};const st=o.st||(x=>toast(x));src=String(src||'').trim();const fe=/^```(?:html)?\s*\n([\s\S]*?)\n```\s*$/i.exec(src);if(fe)src=fe[1];if(!m3Is3(src))throw new Error('There is no three.js 3D scene in this page. Open it as an animation instead.');
+ const size=o.size||htmSize(src)||P.size.slice(),E=o.E||htmScan(src),dur=Math.min(20,o.dur||htmLen(src)||8);st('Taking the 3D model out of the page…');const D=await m3Lib(),get=async play=>{const f=new HtmFrame(src,o.ap||{},{w:size[0],h:size[1],play},E);try{await f.ready;const r=await f.cmd({three:{dur,fps:24}});if(r.err)throw new Error(r.err);return r.scene}finally{f.kill()}};
+ let s=await get(!!o.play);if(!s&&!o.play)s=await get(true);if(!s)throw new Error('The page did not show a three.js scene. It may need internet, or use another 3D library. Open it as an animation instead.');
+ st('Making the 3D model…');const R=await D.fromScene(s),ti=(o.title||(/<title[^>]*>([^<]*)</i.exec(src)||[])[1]||String(o.name||'').replace(/\.html?$/i,'')||'Model from page').trim(),b=ti.replace(/[^\p{L}\p{N} ._-]+/gu,'_').slice(0,60)||'model';let n=b+'.glb',i=2;while(assets[n])n=`${b}-${i++}.glb`;
+ addAssetFile(new File([R.glb],n,{type:'model/gltf-binary'}));const a=await assets[n].m3.ready;if(a.m3.err){const e=a.m3.err;delete assets[n];throw new Error(e)}const hide=D.surroundings(a.m3.model),v=D.viewOf(a.m3.model,s.cam,hide);m3Thumb(a,Object.assign({hide},v||{}));const el=m3Put(n,b,a,{hide,v:Object.assign({},M3V,v||{})},!!o.quiet);
+ toast(`${b} is now a 3D model. Drag on the preview to turn it.${R.moves?' Its movement came along.':''}${hide.length?' Its floor or backdrop is hidden; see Parts.':''}`);return el}
+function m3Pick(){let i=document.getElementById('m3File');if(!i){i=document.createElement('input');i.type='file';i.id='m3File';i.multiple=true;i.hidden=true;i.accept='.html,.htm,.glb,.gltf,.bin,.fbx,.obj,.mtl,.stl,.ply,.zip,.png,.jpg,.jpeg,.webp';document.body.appendChild(i);i.onchange=()=>{const f=[...i.files],h=f.filter(x=>/\.html?$/i.test(x.name)),o=f.filter(x=>!h.includes(x));i.value='';if(o.length)m3Import(o);(async()=>{for(const x of h)try{await m3FromHtml(await x.text(),{name:x.name})}catch(e){toast('Could not take a 3D model from '+x.name+': '+e.message)}})()}}i.click()}
+
+/* ---- changing the view ---- */
+const m3T=el=>r3(clamp(playhead,el.start,el.end)-el.start+(el.toff||0));
+/* with view keyframes, a change lands on the keyframe at the playhead (made if there is none); without, it is the view of the whole clip */
+function m3Set(el,patch){const m=el.m3,t=m3T(el);if(!m.keys.length){Object.assign(m.v,patch);return}let k=m.keys.find(q=>Math.abs(q.t-t)<.045);if(!k){k=Object.assign({t,ease:'inout'},m3View(el,t));m.keys.push(k);m.keys.sort((a,b)=>a.t-b.t)}Object.assign(k,patch)}
+function m3Key(el){const m=el.m3,t=m3T(el),v=m3View(el,t);if(m.keys.some(q=>Math.abs(q.t-t)<.045)){toast('There is already a view keyframe here.');return}m.keys.push(Object.assign({t,ease:'inout'},v));m.keys.sort((a,b)=>a.t-b.t);commit();refresh();dirty=true;toast(m.keys.length===1?'First view saved here. Move the playhead, then turn the model: Depth Cut animates between the two.':'View keyframe added.')}
+const M3VIEWS={front:['Front',0,0],right:['Right',90,0],back:['Back',180,0],left:['Left',-90,0],top:['Top',0,89.9],three:['¾',35,18]};
+function m3Go(el,k){const q=M3VIEWS[k],cur=m3View(el,m3T(el)).yaw,y=q[1]+360*Math.round((cur-q[1])/360);m3Set(el,{yaw:y,pitch:q[2],roll:0});commit();refresh();dirty=true}
+function m3Move(el,k){const m=el.m3,t=m3T(el),L=el.end-el.start+(el.toff||0),e=r3(Math.min(L,t+3)),a=m3View(el,t);if(e-t<.3){toast('Move the playhead earlier: there is no room for the move here.');return}m.keys=m.keys.filter(q=>q.t<t-.045||q.t>e+.045);const b=Object.assign({},a);
+ if(k==='orbit')b.yaw+=360;else if(k==='half')b.yaw+=120;else if(k==='push')b.dist*=.5;else if(k==='pull')b.dist*=1.9;else if(k==='rise')b.pitch=clamp(a.pitch+50,-89,85);m.keys.push(Object.assign({t,ease:'inout'},a),Object.assign({t:e,ease:'inout'},b));m.keys.sort((x,y)=>x.t-y.t);commit();refresh();dirty=true;toast('Move added from the playhead. Drag its diamonds on the timeline to change the timing.')}
+/* turning on the preview: drag = turn, wheel or pinch = zoom, Shift, right or two-finger drag = shift */
+(()=>{const st=document.createElement('style');st.textContent=`#m3Bar{position:absolute;left:50%;transform:translateX(-50%);top:6px;width:max-content;z-index:7;display:flex;flex-wrap:wrap;justify-content:center;gap:4px;background:rgba(14,18,22,.94);border:1px solid var(--acc);border-radius:10px;padding:5px;box-shadow:0 6px 24px #0008;max-width:calc(100% - 16px)}#m3Bar[hidden]{display:none}#m3Bar button{min-height:26px;padding:0 8px;border-radius:6px;border:1px solid #2f3a40;background:#1c2329;color:#eef;font:650 12px Inter,sans-serif;cursor:pointer;white-space:nowrap}#m3Bar button:hover{border-color:var(--acc)}#m3Bar .pri{background:var(--acc);color:var(--accInk);border-color:var(--acc)}.m3turn #cv{cursor:grab}.m3turn.m3drag #cv{cursor:grabbing}
+.bar .m3k{position:absolute;bottom:-1px;width:9px;height:9px;margin-left:-5px;transform:rotate(45deg);background:#59d2f0;border:1px solid #06232b;z-index:5;cursor:ew-resize;touch-action:none}.bar .m3k.on{background:#f2b705}.m3keys{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}.m3keys span{display:inline-flex;border:1px solid var(--line2);border-radius:7px;overflow:hidden}.m3keys span.on{border-color:var(--acc)}.m3keys button{border:0;background:var(--p2);color:var(--ink);padding:5px 8px;font:650 12px Inter,sans-serif;cursor:pointer}.m3keys button+button{color:var(--mut);padding:5px 7px;border-left:1px solid var(--line)}.m3parts{max-height:190px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:4px 9px}.m3parts i{width:12px;height:12px;border-radius:3px;border:1px solid #0006;flex:none}.m3v{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin:6px 0}.m3v .btn{padding:4px 2px}
+.htlive{position:relative;overflow:hidden;background:#000;border-radius:8px;margin:0 auto}`;document.head.appendChild(st)})();
+function m3Bar(){let b=document.getElementById('m3Bar');const el=m3Sel(),on=!!(el&&M3.turn===el.id&&!camMode);if(!on&&M3.turn&&(!el||el.id!==M3.turn))M3.turn=null;stg.classList.toggle('m3turn',on);if(!on){if(b)b.hidden=true;return}
+ if(!b){b=document.createElement('div');b.id='m3Bar';b.setAttribute('role','toolbar');b.setAttribute('aria-label','Turn the 3D model');b.innerHTML=Object.entries(M3VIEWS).map(([k,v])=>`<button type="button" data-m3v="${k}">${v[0]}</button>`).join('')+'<button type="button" data-m3k="1" title="Save this view at the playhead">+ View keyframe</button><button type="button" class="pri" data-m3d="1">Done</button>';stg.appendChild(b);
+  b.addEventListener('pointerdown',e=>e.stopPropagation());b.onclick=e=>{const q=e.target.closest('button'),el=m3Sel();if(!q||!el)return;if(q.dataset.m3v)m3Go(el,q.dataset.m3v);else if(q.dataset.m3k)m3Key(el);else{M3.turn=null;m3Bar();refresh()}}}b.hidden=false}
+(()=>{const pts=new Map();let D=null;const live=e=>{const el=m3Sel();return el&&M3.turn===el.id&&!camMode&&e.target===cv&&!el.locked?el:null};
+ const frac=(el,dx,dy)=>{const r=cv.getBoundingClientRect(),k=cv.width/r.width/viewM().s/K,G=elGeom(el,clamp(playhead,el.start,el.end)),w=el.size*G.sc||1;return[dx*k/w,dy*k/(w*H()/W())]};
+ const stop=e=>{e.preventDefault();e.stopImmediatePropagation()};
+ window.addEventListener('pointerdown',e=>{const el=live(e);if(!el||pts.size>1)return;if(e.pointerType==='pen'&&e.button>0)return;stop(e);if(playing)setPlaying(false);if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();pts.set(e.pointerId,[e.clientX,e.clientY]);try{cv.setPointerCapture(e.pointerId)}catch(_){}
+  if(!D)D={el,moved:false,pan:e.shiftKey||e.button>0};M3.drag=true;stg.classList.add('m3drag')},true);
+ window.addEventListener('pointermove',e=>{const o=pts.get(e.pointerId);if(!o||!D)return;stop(e);const p=[e.clientX,e.clientY],dx=p[0]-o[0],dy=p[1]-o[1],el=D.el;if(!dx&&!dy)return;const v=m3View(el,m3T(el));D.moved=true;
+  if(pts.size===2){const q=[...pts].find(x=>x[0]!==e.pointerId)[1],d0=Math.hypot(o[0]-q[0],o[1]-q[1])||1,d1=Math.hypot(p[0]-q[0],p[1]-q[1])||1,f=frac(el,dx/2,dy/2);m3Set(el,{dist:clamp(v.dist*d0/d1,.04,12),x:clamp(v.x+f[0],-6,6),y:clamp(v.y+f[1],-6,6)})}
+  else if(D.pan){const f=frac(el,dx,dy);m3Set(el,{x:clamp(v.x+f[0],-6,6),y:clamp(v.y+f[1],-6,6)})}else m3Set(el,{yaw:v.yaw-dx*.4,pitch:clamp(v.pitch+dy*.4,-89.9,89.9)});pts.set(e.pointerId,p);dirty=true},true);
+ const up=e=>{if(!pts.has(e.pointerId))return;stop(e);pts.delete(e.pointerId);if(!pts.size&&D){const m=D.moved;D=null;M3.drag=false;stg.classList.remove('m3drag');if(m){M3VK2();commit();refresh()}dirty=true}};const M3VK2=()=>{const el=m3Sel();if(!el)return;const rd=v=>M3.VK.forEach(k=>v[k]=Math.round(v[k]*1000)/1000);rd(el.m3.v);el.m3.keys.forEach(rd)};
+ window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',up,true);window.addEventListener('contextmenu',e=>{if(live(e))stop(e)},true);
+ let wt=0;window.addEventListener('wheel',e=>{const el=live(e);if(!el||e.ctrlKey&&!e.deltaY)return;stop(e);const v=m3View(el,m3T(el));m3Set(el,{dist:clamp(v.dist*Math.exp(clamp(e.deltaY,-150,150)*.0014),.04,12)});dirty=true;clearTimeout(wt);wt=setTimeout(()=>{M3VK2();commit();refresh()},350)},{capture:true,passive:false});
+ window.addEventListener('dblclick',e=>{const el=m3Sel();if(!el||e.target!==cv||camMode)return;stop(e);M3.turn=M3.turn===el.id?null:el.id;m3Bar();refresh()},true);
+ window.addEventListener('keydown',e=>{if(e.key==='Escape'&&M3.turn&&!/input|textarea|select/i.test(e.target.tagName||'')){e.stopPropagation();M3.turn=null;m3Bar();refresh()}},true);
+ const r0=refresh;refresh=function(){const r=r0.apply(this,arguments);try{m3Bar()}catch(e){}return r}})();
+/* view keyframes on the element's timeline bar */
+(()=>{const b0=buildTL;buildTL=function(){const r=b0.apply(this,arguments);try{for(const el of P.els){if(!m3Of(el)||!el.m3||!el.m3.keys.length)continue;const b=tli.querySelector(`[data-bar="${el.id}"]`);if(!b)continue;const x0=b.offsetLeft;el.m3.keys.forEach((k,i)=>{const t=el.start+k.t-(el.toff||0),x=X(t)-x0;if(t<el.start-1e-3||t>el.end+1e-3||x<-6)return;const d=document.createElement('i');d.className='m3k'+(Math.abs(t-playhead)<.045?' on':'');d.style.left=x+'px';d.dataset.m3i=i;d.dataset.m3e=el.id;d.title='View keyframe: click to go there, drag to move it';b.appendChild(d)})}}catch(e){console.warn(e)}return r};
+ let D=null;window.addEventListener('pointerdown',e=>{const d=e.target.closest&&e.target.closest('.m3k');if(!d)return;e.preventDefault();e.stopImmediatePropagation();const el=elById(d.dataset.m3e);if(!el)return;const k=el.m3.keys[+d.dataset.m3i];D={el,k,x:e.clientX,t:k.t,moved:false};select([el.id],{keepView:true});playhead=clamp(el.start+k.t-(el.toff||0),el.start,el.end-1e-3);refresh();dirty=true},true);
+ window.addEventListener('pointermove',e=>{if(!D)return;e.stopImmediatePropagation();const dx=e.clientX-D.x;if(!D.moved&&Math.abs(dx)<4)return;D.moved=true;const fps=P.fps||30;D.k.t=clamp(Math.round((D.t+dx/zoom)*fps)/fps,el0(D.el),D.el.end-D.el.start+(D.el.toff||0));D.el.m3.keys.sort((a,b)=>a.t-b.t);playhead=clamp(D.el.start+D.k.t-(D.el.toff||0),D.el.start,D.el.end-1e-3);buildTL();dirty=true},true);const el0=el=>el.toff||0;
+ window.addEventListener('pointerup',e=>{if(!D)return;const m=D.moved;D=null;if(m){commit();refresh()}},true)})();
+
+/* ---- the panel ---- */
+function m3Section(el){const a=m3Of(el);if(!a)return'';const m=el.m3||(el.m3=mkM3()),I=a.m3.info,t=m3T(el),v=m3View(el,t),num=(id,l,x,s,at)=>`<div class="fld"><label for="${id}">${l}</label><input type="number" id="${id}" step="${s}" value="${Math.round(x*100)/100}" ${at||''}></div>`,L=window.DC3D?DC3D.LIGHTS:{};
+ if(a.m3.err)return ps('m3d','3D model',`<p class="hint anmerr">${esc(a.m3.err)}</p>`,{force:true});if(!I)return ps('m3d','3D model','<p class="hint">Loading the model…</p>',{force:true});
+ return ps('m3d','3D model',`<button type="button" class="btn blk${M3.turn===el.id?' pri':''}" id="m3Turn">${M3.turn===el.id?'Done turning':'Turn it on the preview'}</button>
+  <p class="hint">Drag to turn, scroll or pinch to zoom, Shift-drag or two fingers to shift. Double-click the model to start or stop.</p>
+  <div class="m3v">${Object.entries(M3VIEWS).map(([k,q])=>`<button type="button" class="btn sm" data-m3view="${k}">${q[0]}</button>`).join('')}</div>
+  <div class="fl c3">${num('m3_yaw','Turn °',v.yaw,1)}${num('m3_pitch','Tilt °',v.pitch,1,'min="-90" max="90"')}${num('m3_roll','Roll °',v.roll,1)}${num('m3_zoom','Zoom %',100/v.dist,5,'min="9" max="2400"')}${num('m3_fov','Lens °',v.fov,1,'min="5" max="110"')}${num('m3_spin','Spin °/s',m.spin,5)}</div>
+  <div class="sub">Animate the view</div><button type="button" class="btn sm" id="m3Add">+ View keyframe at ${t.toFixed(2)}s</button>
+  ${m.keys.length?`<div class="m3keys">${m.keys.map((k,i)=>`<span class="${Math.abs(k.t-t)<.045?'on':''}"><button type="button" data-m3go="${i}">${k.t.toFixed(2)}s</button><button type="button" data-m3del="${i}" aria-label="Delete the view keyframe at ${k.t.toFixed(2)}s">×</button></span>`).join('')}</div><p class="hint">Move the playhead and turn the model: a keyframe is made there.</p>`:'<p class="hint">Without keyframes this view stays for the whole clip.</p>'}
+  <div class="cpre"><button type="button" class="btn sm" data-m3mv="orbit">Full orbit</button><button type="button" class="btn sm" data-m3mv="half">Part orbit</button><button type="button" class="btn sm" data-m3mv="push">Push in</button><button type="button" class="btn sm" data-m3mv="pull">Pull out</button><button type="button" class="btn sm" data-m3mv="rise">Rise over</button></div>
+  ${tgl('m3Fol','Scene camera sees it in 3D',m.follow,'when the scene’s camera moves past, you see the model’s other sides')}
+  ${I.clips.length?`<div class="sub">The model’s own animation</div><div class="fl"><div class="fld"><label for="m3Clip">Animation</label><select id="m3Clip"><option value="-1">None</option>${I.clips.map((c,i)=>`<option value="${i}"${i===m.clip?' selected':''}>${esc(c.name)} · ${c.dur.toFixed(1)}s</option>`).join('')}</select></div>${num('m3_cspd','Speed',m.cspd,.1)}</div>`:''}
+  ${I.parts.length>1?`<div class="sub">Parts</div><div class="m3parts">${I.parts.slice(0,200).map((p,i)=>`<label class="chk"><input type="checkbox" data-m3part="${i}"${m.hide.includes(i)?'':' checked'}><i style="background:${esc(p.color)}"></i>${esc(p.name)}</label>`).join('')}</div>`:''}
+  <div class="sub">Light</div><div class="fl"><div class="fld"><label for="m3Light">Style</label><select id="m3Light">${Object.entries(L).map(([k,q])=>`<option value="${k}"${k===m.light?' selected':''}>${q.n}</option>`).join('')}</select></div>${num('m3_bright','Brightness',m.bright,.1,'min="0" max="4"')}${num('m3_lightAz','Light from °',m.lightAz,5)}${num('m3_lightEl','Light height °',m.lightEl,5,'min="-10" max="90"')}</div>
+  ${tgl('m3Lv','Light turns with the view',m.lightView,'off: the light stays on the same side of the model')}${tgl('m3Sh','Shadow on the ground',m.shadow)}${tgl('m3Ti','One colour',!!m.tint,'paint the whole model')}${m.tint?`<div class="fl"><div class="fld"><label for="m3Tc">Colour</label><input type="color" id="m3Tc" value="${m.tint}"></div>${num('m3_tintAmt','Amount',m.tintAmt,.1,'min="0" max="1"')}</div>`:''}
+  <p class="hint">${I.meshes} part${I.meshes===1?'':'s'} · ${I.tris.toLocaleString()} triangles</p>`,{force:true})}
+(()=>{const f=veSection;veSection=function(el){return m3Section(el)+f.apply(this,arguments)};try{if(!IORDER.includes('m3d'))IORDER.splice(Math.max(0,IORDER.indexOf('vedit')),0,'m3d');ISHORT.m3d='3D model'}catch(e){}})();
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#m3Turn,#m3Add,[data-m3view],[data-m3go],[data-m3del],[data-m3mv]');if(!b)return;const el=m3Sel();if(!el)return;const d=b.dataset;
+ if(b.id==='m3Turn'){M3.turn=M3.turn===el.id?null:el.id;if(camMode&&M3.turn)toast('Leave camera mode to turn the model.');refresh()}else if(b.id==='m3Add')m3Key(el);else if(d.m3view)m3Go(el,d.m3view);else if(d.m3mv)m3Move(el,d.m3mv);else if(d.m3go){playhead=clamp(el.start+el.m3.keys[+d.m3go].t-(el.toff||0),el.start,el.end-1e-3);refresh();dirty=true}
+ else if(d.m3del){const k=el.m3.keys.splice(+d.m3del,1)[0];if(!el.m3.keys.length)M3.VK.forEach(q=>el.m3.v[q]=k[q]);commit();refresh();dirty=true}});
+document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset||t.dataset.m3part==null)return;const el=m3Sel();if(!el)return;const i=+t.dataset.m3part,h=new Set(el.m3.hide);t.checked?h.delete(i):h.add(i);el.m3.hide=[...h].sort((a,b)=>a-b);const bx=t.closest('.m3parts'),y=bx?bx.scrollTop:0;commit();refresh();const b2=document.querySelector('.m3parts');if(b2)b2.scrollTop=y;dirty=true});
+document.addEventListener('change',e=>{const t=e.target;if(!t||!/^m3(_|Fol|Clip|Light|Lv|Sh|Ti|Tc)/.test(t.id||''))return;const el=m3Sel();if(!el)return;const m=el.m3,x=+t.value,k=t.id.slice(3);
+ if(t.id.startsWith('m3_')){if(!isFinite(x))return;if(k==='zoom')m3Set(el,{dist:clamp(100/Math.max(1,x),.04,12)});else if(M3.VK.includes(k))m3Set(el,{[k]:k==='pitch'?clamp(x,-89.9,89.9):k==='fov'?clamp(x,5,110):x});else m[k]=k==='bright'?clamp(x,0,4):k==='tintAmt'?clamp(x,0,1):x}
+ else if(t.id==='m3Fol')m.follow=t.checked;else if(t.id==='m3Clip')m.clip=x;else if(t.id==='m3Light')m.light=t.value;else if(t.id==='m3Lv')m.lightView=t.checked;else if(t.id==='m3Sh')m.shadow=t.checked;else if(t.id==='m3Ti')m.tint=t.checked?'#f2b705':'';else if(t.id==='m3Tc')m.tint=t.value;commit();refresh();dirty=true});
+/* menu, tool button, drop, ordinary import */
+(()=>{const af=document.getElementById('bHtml')||document.getElementById('bFiles');if(af){const b=document.createElement('button');b.className='mi';b.id='bM3';b.innerHTML='Import 3D model…<kbd>Ctrl+Shift+M</kbd>';b.onclick=()=>{closeMenus();m3Pick()};af.after(b)}
+ const ff=document.getElementById('fFiles');if(ff)ff.accept+=',.glb,.gltf,.bin,.fbx,.obj,.mtl,.stl,.ply';const has=fs=>fs.some(f=>M3.IMP.test(f.name||'')),mine=f=>/\.(glb|gltf|bin|fbx|obj|mtl|stl|ply)$/i.test(f.name||'');
+ const split=fs=>{const m=fs.filter(mine),solo=m.filter(f=>/\.(glb|fbx|stl|ply)$/i.test(f.name)),set=m.filter(f=>!solo.includes(f));return{solo,set}};
+ const run=async fs=>{const{solo,set}=split(fs);for(const f of solo)await m3Import([f].concat(/fbx$/i.test(f.name)?fs.filter(x=>!mine(x)):[]));if(set.length)await m3Import(set.concat(fs.filter(x=>/^image\//.test(x.type))))};
+ const f0=importFiles;importFiles=function(fs){fs=[...fs];if(!has(fs))return f0.call(this,fs);const o=fs.filter(f=>!mine(f)),sep=fs.some(f=>/\.(gltf|obj|fbx)$/i.test(f.name));if(o.length&&!sep)f0.call(this,o);run(fs)};
+ document.addEventListener('drop',async e=>{const fs=[...((e.dataTransfer&&e.dataTransfer.files)||[])];if(has(fs)){e.preventDefault();e.stopImmediatePropagation();run(fs);return}if(fs.length===1&&/\.zip$/i.test(fs[0].name)&&!/\.depthcut\.zip$/i.test(fs[0].name)){e.preventDefault();e.stopImmediatePropagation();m3Import(fs)}},true);
+ document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='m'){e.preventDefault();e.stopImmediatePropagation();m3Pick()}},true);
+ const btn=()=>{if(document.getElementById('bM3T'))return;const a=document.getElementById('bHtmlT');if(!a)return;const b=document.createElement('button');b.type='button';b.className='ib';b.id='bM3T';b.title='Import a 3D model (Ctrl+Shift+M)';b.setAttribute('aria-label','Import 3D model');b.innerHTML='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4z"/><path d="M4 7.4l8 4.6 8-4.6M12 12v9.2"/></svg><span class="lbl">3D</span>';b.onclick=m3Pick;a.after(b)};btn();setInterval(btn,1500);
+ const w=window.importPaths;if(typeof w==='function'&&window.dcNative)window.importPaths=async function(ps){const nm=p=>({name:String(p).split(/[\\/]/).pop()}),m=ps.filter(p=>mine(nm(p))||/\.zip$/i.test(p)),o=ps.filter(p=>!m.includes(p)),L=[];if(!m.length)return w.call(this,ps);const set=m.some(p=>/\.(gltf|obj|fbx)$/i.test(p));for(const p of set?ps:m){try{const r=await fetch('depthcut://app/__media__?p='+encodeURIComponent(p));if(!r.ok)throw 0;L.push(new File([await r.arrayBuffer()],nm(p).name,{type:/\.(png|jpe?g|webp)$/i.test(p)?'image/png':''}))}catch(e){toast('Could not read '+p)}}
+  if(o.length&&!set)await w.call(this,o);const z=L.filter(f=>/\.zip$/i.test(f.name));for(const f of z)await m3Import([f]);const r=L.filter(f=>!z.includes(f));if(r.length)await run(r)}})();
+
+/* ================= Depth Cut 1.0.50 =================
+   · camera motion blur per scene (like all scenes / on / off)
+   · custom easing curves for any keyframe, copy and paste of keyframes
+   · motion path lines on the preview, and a small map of the scene camera's path
+   · click an object on a 3D layer to pick it
+   · beat markers on the voiceover, and split the scenes at every marker
+   · light preview: 3D layers draw smaller while playing or dragging
+   · history: every undo step, and autosaved versions you can go back to */
+(()=>{
+const css=document.createElement('style');css.textContent=`
+.kfx{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}.kfx button{flex:1;min-width:0;white-space:nowrap}
+.dcdlg{position:fixed;inset:0;z-index:70;display:grid;place-items:center;background:#000a}.dcdlg>div{background:var(--p1,#1b1d21);color:var(--ink,#eee);border:1px solid var(--line2,#333);border-radius:12px;padding:14px 16px;width:min(460px,94vw);max-height:88vh;overflow:auto;display:flex;flex-direction:column;gap:10px;font:14px Inter,sans-serif}
+.dcdlg h2{margin:0;font-size:17px}.dcdlg .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}.dcdlg .note{font-size:12px;color:var(--mut,#aaa);margin:0}
+#crvC{width:100%;max-width:320px;aspect-ratio:1;align-self:center;background:#121418;border-radius:8px;touch-action:none;cursor:crosshair}
+.crvp{display:flex;gap:4px;flex-wrap:wrap}.crvp button{flex:1 1 30%}
+.hlist{display:flex;flex-direction:column;gap:3px;max-height:46vh;overflow:auto}.hlist button{text-align:left;display:flex;gap:8px;align-items:baseline;padding:7px 9px;border-radius:7px;border:1px solid var(--line2,#333);background:var(--p2,#24272c);color:inherit;font:13px Inter,sans-serif;cursor:pointer}
+.hlist button.on{border-color:var(--acc,#f2b705);background:#3a3110}.hlist button small{color:var(--mut,#999);font-size:11.5px;margin-left:auto;white-space:nowrap}.hlist button.fut{opacity:.55}
+.htabs{display:flex;gap:4px}.htabs button{flex:1}.htabs button.on{background:var(--acc,#f2b705);color:var(--accInk,#111)}
+.beat{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#ff4fa3;z-index:4;cursor:pointer}.beat:after{content:'';position:absolute;top:-1px;left:-4px;width:8px;height:8px;background:#ff4fa3;transform:rotate(45deg)}
+.beatact{display:inline-flex;gap:3px;margin-left:6px;vertical-align:middle}.beatact button{font:650 10.5px Inter,sans-serif;padding:1px 5px;border-radius:5px;border:1px solid #6a2b4c;background:#2a1520;color:#ffc2e0;cursor:pointer}
+#vtb button.on2{background:var(--acc,#f2b705);color:var(--accInk,#111)}`;document.head.appendChild(css);
+
+/* ---------- per-scene camera motion blur ---------- */
+window.cmbOnAt=function(t,C){const sh=P.shots[shotAt(t)];if(sh&&sh.cmb==='on')return true;if(sh&&sh.cmb==='off')return false;return!!(C&&C.on)};
+{const f=sceneWigHTML;sceneWigHTML=function(sh){const c=cmbCfg();return f.apply(this,arguments)+sel_('sCmb','Camera motion blur · this scene',{def:`Like all scenes (${c.on?'on':'off'})`,on:'On in this scene',off:'Off in this scene'},sh.cmb==='on'||sh.cmb==='off'?sh.cmb:'def').replace('<select id="sCmb"',`<select id="sCmb" data-shid="${esc(String(sh.id))}"`)}}
+document.addEventListener('change',e=>{if(!e.target||e.target.id!=='sCmb')return;const sh=P.shots.find(q=>String(q.id)===e.target.dataset.shid)||P.shots[view];if(!sh)return;const v=e.target.value;if(v==='def')delete sh.cmb;else sh.cmb=v;commit();refresh();dirty=true;
+ toast(v==='on'?'Camera motion blur on for this scene.':v==='off'?'Camera motion blur off for this scene.':'This scene follows the camera motion blur setting for all scenes.')});
+
+/* settings that live on the project and its scenes survive save, open and undo */
+{const l0=loadP;loadP=function(d,keep){const r=l0.apply(this,arguments);try{if(d&&Array.isArray(d.shots))d.shots.forEach((s,i)=>{const sh=P.shots[i];if(!sh||!s)return;if(s.cmb==='on'||s.cmb==='off')sh.cmb=s.cmb;else delete sh.cmb;if(s.mbAll)sh.mbAll=true});
+ P.beats=Array.isArray(d&&d.beats)?d.beats.map(Number).filter(x=>isFinite(x)&&x>=0).sort((a,b)=>a-b).slice(0,2000):[]}catch(e){console.warn(e)}return r}}
+
+/* ---------- custom easing curves: an easing called "bz(x1,y1,x2,y2)" is a cubic Bézier, like CSS ---------- */
+const BZ=new Map();
+function bzParse(n){let f=BZ.get(n);if(f)return f;const m=/^bz\(([-\d.]+),([-\d.]+),([-\d.]+),([-\d.]+)\)$/.exec(n);if(!m)return null;const[x1,y1,x2,y2]=m.slice(1).map(Number).map((v,i)=>i%2?clamp(v,-1.5,2.5):clamp(v,0,1));
+ const B=(a,b,t)=>3*a*t*(1-t)*(1-t)+3*b*t*t*(1-t)+t*t*t,dB=(a,b,t)=>3*a*(1-t)*(1-t)+6*(b-a)*t*(1-t)+3*(1-b)*t*t;
+ f=u=>{if(u<=0)return 0;if(u>=1)return 1;let t=u;for(let i=0;i<6;i++){const x=B(x1,x2,t)-u,d=dB(x1,x2,t);if(Math.abs(x)<1e-5)break;if(Math.abs(d)<1e-6)break;t=clamp(t-x/d,0,1)}
+  let lo=0,hi=1;if(Math.abs(B(x1,x2,t)-u)>1e-4){t=u;for(let i=0;i<30;i++){const x=B(x1,x2,t);if(x<u)lo=t;else hi=t;t=(lo+hi)/2}}return B(y1,y2,t)};f.pts=[x1,y1,x2,y2];if(BZ.size>200)BZ.clear();BZ.set(n,f);return f}
+window.bzParse=bzParse;
+{const e0=ease;ease=function(type,str,u){if(typeof type==='string'&&type.charCodeAt(0)===98&&type.startsWith('bz(')){const f=bzParse(type);if(f)return f(clamp(u,0,1))}return e0.apply(this,arguments)}}
+/* anything that checks "is this a known easing" also accepts a curve */
+try{Object.setPrototypeOf(EASES,new Proxy({},{get:(t,k)=>typeof k==='string'&&/^bz\(/.test(k)&&bzParse(k)?'Custom curve':undefined,has:(t,k)=>typeof k==='string'&&/^bz\(/.test(k)&&!!bzParse(k)}))}catch(e){console.warn(e)}
+{const s0=sel_;sel_=function(id,label,map,cur,cls){if(map===EASES&&typeof cur==='string'&&/^bz\(/.test(cur)&&bzParse(cur))map=Object.assign({},EASES,{[cur]:'Custom curve'});return s0.call(this,id,label,map,cur,cls)}}
+const bzName=p=>'bz('+p.map(v=>Math.round(v*1000)/1000).join(',')+')';
+const PRESET={inout:[.42,0,.58,1],out:[0,0,.2,1],in:[.6,0,1,1],linear:[0,0,1,1],snap:[.7,0,.1,1],slowmid:[.1,.7,.9,.3],over:[.3,1.5,.6,1],anticip:[.5,-.4,.6,1]};
+const PNAME={inout:'Smooth',out:'Ease out',in:'Ease in',linear:'Linear',snap:'Snappy',slowmid:'Slow middle',over:'Overshoot',anticip:'Anticipate'};
+function ptsOf(name){if(typeof name==='string'&&/^bz\(/.test(name)){const f=bzParse(name);if(f)return f.pts.slice()}return PRESET[name]?PRESET[name].slice():PRESET.inout.slice()}
+function curveDialog(cur,done){document.querySelectorAll('.dcdlg').forEach(x=>x.remove());const w=document.createElement('div');w.className='dcdlg';
+ w.innerHTML=`<div role="dialog" aria-modal="true" aria-label="Easing curve"><h2>Easing curve</h2><p class="note">Drag the two dots. Steep means fast, flat means slow. The dot shows how the move will run.</p><canvas id="crvC" width="640" height="640"></canvas>
+ <div class="crvp">${Object.keys(PRESET).map(k=>`<button type="button" class="btn sm" data-crv="${k}">${PNAME[k]}</button>`).join('')}</div>
+ <div class="acts"><button type="button" class="btn sm" data-x="1">Cancel</button><button type="button" class="btn sm pri" data-ok="1">Use this curve</button></div></div>`;document.body.appendChild(w);
+ let p=ptsOf(cur);const c=w.querySelector('#crvC'),g=c.getContext('2d'),pad=160,S=640-2*pad;let drag=-1,t0=performance.now(),raf=0;
+ const P2=(x,y)=>[pad+x*S,pad+(1-y)*S];
+ function draw(){const f=bzParse(bzName(p));g.clearRect(0,0,640,640);g.strokeStyle='#2a2f37';g.lineWidth=2;g.strokeRect(pad,pad,S,S);g.setLineDash([6,8]);g.beginPath();g.moveTo(...P2(0,0));g.lineTo(...P2(1,1));g.stroke();g.setLineDash([]);
+  g.strokeStyle='#666';g.lineWidth=2;g.beginPath();g.moveTo(...P2(0,0));g.lineTo(...P2(p[0],p[1]));g.moveTo(...P2(1,1));g.lineTo(...P2(p[2],p[3]));g.stroke();
+  g.strokeStyle='#f2b705';g.lineWidth=5;g.beginPath();for(let i=0;i<=80;i++){const u=i/80,[x,y]=P2(u,f(u));i?g.lineTo(x,y):g.moveTo(x,y)}g.stroke();
+  [[p[0],p[1]],[p[2],p[3]]].forEach(([x,y])=>{const[X,Y]=P2(x,y);g.fillStyle='#fff';g.beginPath();g.arc(X,Y,16,0,7);g.fill();g.strokeStyle='#7a5200';g.lineWidth=3;g.stroke()});
+  const u=((performance.now()-t0)/1400)%1.25,uu=Math.min(1,u),[bx,by]=P2(uu,f(uu));g.fillStyle='#18b9d6';g.beginPath();g.arc(bx,by,10,0,7);g.fill();
+  g.fillStyle='#18b9d6';g.beginPath();g.arc(pad+f(uu)*S,pad+S+45,12,0,7);g.fill();g.strokeStyle='#2a2f37';g.beginPath();g.moveTo(pad,pad+S+45);g.lineTo(pad+S,pad+S+45);g.stroke();
+  g.fillStyle='#9aa';g.font='600 22px Inter,sans-serif';g.fillText('time →',pad+S-70,pad+S+28);g.save();g.translate(pad-18,pad+90);g.rotate(-Math.PI/2);g.fillText('move →',0,0);g.restore();
+  raf=requestAnimationFrame(draw)}draw();
+ const at=e=>{const r=c.getBoundingClientRect();return[((e.clientX-r.left)*640/r.width-pad)/S,1-((e.clientY-r.top)*640/r.height-pad)/S]};
+ c.addEventListener('pointerdown',e=>{const[x,y]=at(e),d0=Math.hypot(x-p[0],y-p[1]),d1=Math.hypot(x-p[2],y-p[3]);drag=d0<d1?0:2;c.setPointerCapture(e.pointerId);move(e)});
+ const move=e=>{if(drag<0)return;const[x,y]=at(e);p[drag]=clamp(x,0,1);p[drag+1]=clamp(y,-.6,1.6)};c.addEventListener('pointermove',move);c.addEventListener('pointerup',()=>drag=-1);
+ const close=()=>{cancelAnimationFrame(raf);w.remove()};
+ w.addEventListener('click',e=>{const b=e.target.closest('button');if(e.target===w){close();return}if(!b)return;if(b.dataset.crv){p=PRESET[b.dataset.crv].slice();t0=performance.now()}else if(b.dataset.x)close();else if(b.dataset.ok){close();done(bzName(p))}});
+ w.addEventListener('keydown',e=>{if(e.key==='Escape')close()});}
+window.curveDialog=curveDialog;
+
+/* ---------- copy and paste keyframes ---------- */
+let KC=null;try{KC=JSON.parse(sessionStorage.getItem('dc-kclip')||'null')}catch(e){}
+const keepKC=()=>{try{sessionStorage.setItem('dc-kclip',JSON.stringify(KC))}catch(e){}};
+const KN={seg:'move keyframe',cam:'camera keyframe',m3v:'3D view keyframe',m3o:'3D object keyframe'};
+function kfContext(){const el=sel.ids.length===1?elById(sel.ids[0]):null;
+ if(el&&typeof m3Of==='function'&&m3Of(el)&&el.m3){const pi=window.DC_M3&&DC_M3.partOf[el.id];return pi!=null&&pi>=0&&['move','rotate','size'].includes(DC_M3.tool)?{kind:'m3o',el,pi}:{kind:'m3v',el}}
+ if(el&&!isL(el)&&sel.kind==='el')return{kind:'seg',el};if(sel.kind==='shot'||camMode)return{kind:'cam'};return null}
+function kfCopy(kind){const c=kfContext();if(!c){toast('Select an element, a 3D layer or a scene first.');return}const k=kind||c.kind;
+ if(k==='seg'){const el=c.el;const i=sel.seg>0?sel.seg:el.segs.map((s,j)=>[s,j]).filter(([s,j])=>j>0&&s.t<=playhead+1e-6).map(x=>x[1]).pop();const sg=i?el.segs[i]:null;
+  KC={kind:'seg',d:sg?{s:JSON.parse(JSON.stringify(sg.s)),ease:sg.ease,dur:sg.dur,str:sg.str}:{s:evalEl(el,clamp(playhead,el.start,el.end)),ease:'inout',dur:.6,str:.5}}}
+ else if(k==='cam'){const sh=P.shots[shotAt(playhead)];if(!sh){return}const kk=curCK(sh);const d={};CAMF.forEach(f=>d[f]=kk[f]);KC={kind:'cam',d:Object.assign(d,{ease:kk.ease,dur:kk.dur,cut:kk.cut})}}
+ else if(k==='m3v'){const el=c.el,t=m3T(el),K2=el.m3.keys,kk=K2.find(q=>Math.abs(q.t-t)<.045);KC={kind:'m3v',d:Object.assign({},m3View(el,t),{ease:kk?kk.ease:'inout'})}}
+ else if(k==='m3o'){const el=c.el,t=m3T(el),e=el.m3.pt&&el.m3.pt[c.pi],kk=e&&e.keys.find(q=>Math.abs(q.t-t)<.045),v=window.DC_M3PT?DC_M3PT(el,c.pi,t):{};KC={kind:'m3o',d:Object.assign({},v,{ease:kk?kk.ease:'inout'})}}
+ keepKC();toast(`Copied the ${KN[KC.kind]}. Move the playhead (or pick another element of the same kind) and paste.`)}
+function kfPaste(){if(!KC){toast('Copy a keyframe first.');return}const c=kfContext(),k=KC.kind,d=KC.d;
+ if(k==='seg'){const el=c&&c.el;if(!el||isL(el)||(typeof m3Of==='function'&&m3Of(el))){toast('Select an element to paste the move keyframe into.');return}const t=clamp(r3(playhead),el.start,el.end);if(t<=el.start+.02||t>=el.end-.02){toast('Put the playhead inside the element’s bar (not at its very start or end) to paste a keyframe.');return}
+  let j=el.segs.findIndex((s,i)=>i>0&&Math.abs(s.t-t)<1/(P.fps||30));if(j>0)Object.assign(el.segs[j],{s:JSON.parse(JSON.stringify(d.s)),ease:d.ease,dur:d.dur,str:d.str});else j=addSeg(el,t,JSON.parse(JSON.stringify(d.s)),d.ease,d.dur,d.str);sortSegs(el);sel.seg=Math.max(1,el.segs.findIndex(s=>Math.abs(s.t-t)<1/(P.fps||30)));}
+ else if(k==='cam'){const i=shotAt(playhead),sh=P.shots[i];if(!sh)return;if(!sh.cam||!sh.cam.on){toast('Turn on the 3D camera for this scene, then paste.');return}const u=Math.max(0,playhead-starts().a[i]),K2=camKeys(sh);let kk=K2.find(q=>Math.abs(q.t-u)<.02);if(!kk){kk=mkCamKey({t:u});K2.push(kk);K2.sort((a,b)=>a.t-b.t)}CAMF.forEach(f=>kk[f]=d[f]);kk.ease=d.ease;kk.dur=d.dur;kk.cut=!!d.cut}
+ else if(k==='m3v'||k==='m3o'){if(!c||(c.kind!=='m3v'&&c.kind!=='m3o')){toast('Select a 3D layer to paste the 3D keyframe into.');return}const el=c.el,t=m3T(el);
+  if(k==='m3v'){const m=el.m3;let kk=m.keys.find(q=>Math.abs(q.t-t)<.045);if(!kk){kk={t};m.keys.push(kk);m.keys.sort((a,b)=>a.t-b.t)}M3.VK.forEach(f=>{if(d[f]!=null)kk[f]=d[f]});kk.ease=d.ease||'inout'}
+  else{const pi=c.kind==='m3o'?c.pi:(DC_M3.partOf[el.id]);if(pi==null||pi<0){toast('Pick the object to paste into first.');return}el.m3.pt=el.m3.pt||{};const e=el.m3.pt[pi]||(el.m3.pt[pi]={v:{x:0,y:0,z:0,rx:0,ry:0,rz:0,s:1},keys:[]});let kk=e.keys.find(q=>Math.abs(q.t-t)<.045);if(!kk){kk={t};e.keys.push(kk);e.keys.sort((a,b)=>a.t-b.t)}['x','y','z','rx','ry','rz','s'].forEach(f=>{if(d[f]!=null)kk[f]=d[f]});kk.ease=d.ease||'inout'}}
+ commit();refresh();dirty=true;toast(`Pasted the ${KN[k]} at the playhead.`)}
+window.kfCopy=kfCopy;window.kfPaste=kfPaste;
+document.addEventListener('keydown',e=>{if(!e.altKey||e.ctrlKey||e.metaKey)return;if(/input|textarea|select/i.test((e.target&&e.target.tagName)||'')||e.target&&e.target.isContentEditable)return;const k=e.key.toLowerCase();
+ if(k==='c'||e.code==='KeyC'){e.preventDefault();e.stopPropagation();kfCopy()}else if(k==='v'||e.code==='KeyV'){e.preventDefault();e.stopPropagation();kfPaste()}},true);
+
+/* the curve, copy and paste buttons under every easing choice */
+const KFSEL={aE:'seg',ckEase:'cam',dEase:null,m3kEase:'m3',tE:null};
+function addKfButtons(){document.querySelectorAll('#insp select').forEach(s=>{if(s.dataset.kfx)return;const ids=[...s.options].map(o=>o.value);if(!(ids.includes('spring')&&ids.includes('back')))return;s.dataset.kfx='1';
+  const kind=KFSEL[s.id],box=document.createElement('div');box.className='kfx';box.innerHTML=`<button type="button" class="btn sm" data-kcurve="1" title="Draw your own easing curve">Curve…</button>${kind?`<button type="button" class="btn sm" data-kcopy="1" title="Copy this keyframe (Alt+C)">Copy key</button><button type="button" class="btn sm" data-kpaste="1" title="Paste a copied keyframe at the playhead (Alt+V)"${KC?'':' disabled'}>Paste key</button>`:''}`;
+  box.querySelector('[data-kcurve]').onclick=()=>curveDialog(s.value,v=>{if(![...s.options].some(o=>o.value===v)){const o=document.createElement('option');o.value=v;o.textContent='Custom curve';s.appendChild(o)}s.value=v;s.dispatchEvent(new Event('change',{bubbles:true}));s.dispatchEvent(new Event('input',{bubbles:true}));setTimeout(()=>{commit();refresh();dirty=true;toast('Custom curve set.')},30)});
+  const cp=box.querySelector('[data-kcopy]'),pa=box.querySelector('[data-kpaste]');if(cp)cp.onclick=()=>{kfCopy(kind==='m3'?null:kind);if(pa)pa.disabled=false};if(pa)pa.onclick=()=>kfPaste();
+  (s.closest('.fld')||s).after(box)})}
+{const b0=buildInsp;buildInsp=function(){const r=b0.apply(this,arguments);try{addKfButtons()}catch(e){console.warn(e)}return r}}
+
+/* 3D layers: easing for the keyframe at the playhead (view, or the picked object) */
+{const f=m3Section;m3Section=function(el){let h=f.apply(this,arguments);try{const a=m3Of(el);if(!a||!a.m3.info||a.m3.err||!el.m3)return h;const t=m3T(el),pi=window.DC_M3?DC_M3.partOf[el.id]:-1,obj=pi!=null&&pi>=0&&['move','rotate','size'].includes(DC_M3.tool),
+  K2=obj?((el.m3.pt&&el.m3.pt[pi]&&el.m3.pt[pi].keys)||[]):el.m3.keys,kk=K2.find(q=>Math.abs(q.t-t)<.045);
+  h+=ps('m3k','3D keyframe',kk?`<p class="hint">${obj?'Object':'View'} keyframe at ${t.toFixed(2)}s: how the move <b>into</b> it runs.</p>${sel_('m3kEase','Easing',EASES,kk.ease||'inout')}`:`<p class="hint">No ${obj?'object':'view'} keyframe at the playhead. Go to one (the diamonds on the bar) to set its easing, or paste a copied one here.</p><div class="kfx"><button type="button" class="btn sm" data-kcopy3="1">Copy key</button><button type="button" class="btn sm" data-kpaste3="1"${KC?'':' disabled'}>Paste key</button></div>`,{force:true})}catch(e){console.warn(e)}return h}}
+try{if(!IORDER.includes('m3k'))IORDER.splice((IORDER.indexOf('m3o')+1)||IORDER.length,0,'m3k');ISHORT.m3k='3D key'}catch(e){}
+document.addEventListener('change',e=>{if(!e.target||e.target.id!=='m3kEase')return;const el=sel.ids.length===1&&elById(sel.ids[0]);if(!el||!el.m3)return;const t=m3T(el),pi=DC_M3.partOf[el.id],obj=pi!=null&&pi>=0&&['move','rotate','size'].includes(DC_M3.tool),K2=obj?((el.m3.pt&&el.m3.pt[pi]&&el.m3.pt[pi].keys)||[]):el.m3.keys,kk=K2.find(q=>Math.abs(q.t-t)<.045);if(!kk)return;kk.ease=e.target.value;commit();dirty=true});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-kcopy3],[data-kpaste3]');if(!b)return;if(b.dataset.kcopy3)kfCopy();else kfPaste()});
+
+/* ---------- 3D layers: pick an object by clicking it ---------- */
+function projAt(cx,cy){const r=cv.getBoundingClientRect(),M=viewM(),x=(cx-r.left)*cv.width/r.width,y=(cy-r.top)*cv.height/r.height;return[((x-M.tx)/M.s-OX)/K,((y-M.ty)/M.s-OY)/K]}
+window.DC_M3PICK=function(el,cx,cy){try{const a=m3Of(el);if(!a||!a.m3.model||!window.DC3D)return-1;const T=DC3D.THREE,t=clamp(playhead,el.start,el.end),tt=m3T(el),[px,py]=projAt(cx,cy),b=elBox(el,t),bw=b.x1-b.x0,bh=b.y1-b.y0;if(!(bw>2&&bh>2))return-1;
+ const u=(px-b.x0)/bw,v=(py-b.y0)/bh;if(!(u>=0&&u<=1&&v>=0&&v<=1))return-1;const w=400,h=Math.max(16,Math.round(400*bh/bw)),s=m3State(el,tt);delete s.solo;const model=a.m3.model;try{DC3D.render(model,w,h,s)}catch(e){}a.m3.last='';
+ const R=Math.PI/180,d=s.fov||30,l=s.yaw*R,uu=clamp(s.pitch,-89.9,89.9)*R,asp=w/h,m=d*R/2,F=asp<1?Math.atan(Math.tan(m)*asp):m,bb=1.04/Math.sin(F)*s.dist,cam=new T.PerspectiveCamera(d,asp,.01,100);
+ cam.up.set(0,1,0);cam.position.set(Math.sin(l)*Math.cos(uu),Math.sin(uu),Math.cos(l)*Math.cos(uu)).multiplyScalar(bb);cam.lookAt(0,0,0);cam.updateMatrixWorld();const A=new T.Vector3().setFromMatrixColumn(cam.matrixWorld,0),G=new T.Vector3().setFromMatrixColumn(cam.matrixWorld,1),sp=2*Math.tan(m)*bb;
+ cam.position.addScaledVector(A,-(s.x||0)*sp*asp).addScaledVector(G,(s.y||0)*sp);if(s.roll)cam.rotateZ(s.roll*R);cam.near=Math.max(.005,bb-3.2);cam.far=bb+16;cam.updateProjectionMatrix();cam.updateMatrixWorld();
+ model.scene.updateMatrixWorld(true);const rc=new T.Raycaster();rc.setFromCamera(new T.Vector2(u*2-1,1-v*2),cam);let best=-1,bd=1e9;
+ model.parts.forEach((p,i)=>{if(!p.o||p.o.visible===false)return;let hit=null;try{hit=rc.intersectObject(p.o,false)[0]}catch(e){}if(hit&&hit.distance<bd){bd=hit.distance;best=i}});return best}catch(e){console.warn('pick',e);return-1}};
+
+/* ---------- motion paths ---------- */
+let PATHS=true;try{PATHS=localStorage.getItem('dc-paths')!=='0'}catch(e){}
+function drawPaths(){if(!PATHS||playing||exporting||camMode||!P.shots.length)return;const g=sctx,M=viewM();
+ const one=sel.ids.length===1?elById(sel.ids[0]):null;
+ if(one&&!isL(one)&&sel.kind==='el'&&one.segs.length>1){g.save();g.setTransform(M.s*K,0,0,M.s*K,M.tx+M.s*OX,M.ty+M.s*OY);const px=1/(K*M.s);const N=72,pts=[];
+  for(let i=0;i<=N;i++){const tt=one.start+(one.end-one.start)*i/N;try{const b=elBox(one,tt);pts.push([(b.x0+b.x1)/2,(b.y0+b.y1)/2])}catch(e){}}
+  if(pts.length>1&&pts.some(p=>Math.hypot(p[0]-pts[0][0],p[1]-pts[0][1])>2)){g.lineJoin='round';g.lineCap='round';g.strokeStyle='rgba(0,0,0,.55)';g.lineWidth=5*px;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.stroke();
+   g.strokeStyle='#ff8a3d';g.lineWidth=2*px;g.setLineDash([7*px,5*px]);g.beginPath();pts.forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.stroke();g.setLineDash([]);
+   for(let i=1;i<=N;i+=6){const a=pts[i-1],b=pts[i];if(!a||!b)continue;const an=Math.atan2(b[1]-a[1],b[0]-a[0]);if(Math.hypot(b[0]-a[0],b[1]-a[1])<1)continue;g.save();g.translate(b[0],b[1]);g.rotate(an);g.fillStyle='#ff8a3d';g.beginPath();g.moveTo(5*px,0);g.lineTo(-4*px,-4*px);g.lineTo(-4*px,4*px);g.fill();g.restore()}
+   one.segs.forEach((sg,k)=>{if(!k)return;[sg.t,Math.min(one.end,sg.t+sg.dur)].forEach((tt,z)=>{if(tt<one.start||tt>one.end)return;try{const b=elBox(one,tt),x=(b.x0+b.x1)/2,y=(b.y0+b.y1)/2;g.fillStyle=z?'#f2b705':'#18b9d6';g.strokeStyle='#111';g.lineWidth=1.5*px;g.beginPath();g.rect(x-5*px,y-5*px,10*px,10*px);g.fill();g.stroke()}catch(e){}})});
+   try{const b=elBox(one,clamp(playhead,one.start,one.end));g.fillStyle='#fff';g.beginPath();g.arc((b.x0+b.x1)/2,(b.y0+b.y1)/2,4.5*px,0,7);g.fill()}catch(e){}}
+  g.restore()}
+ /* the scene camera, seen from above (3D camera) or as framing (camera moves) */
+ if(sel.ids.length&&sel.kind!=='shot')return;
+ const i=shotAt(playhead),sh=P.shots[i];if(!sh)return;const s0=starts().a[i],dur=sh.dur,N2=60;let pts=[],keys=[],cur=null,mode='';
+ if(sh.cam&&sh.cam.on&&sh.cam.keys&&sh.cam.keys.length>1){mode='3d';for(let j=0;j<=N2;j++){const c=camAt(sh,dur*j/N2);if(c)pts.push([c.x,c.z])}sh.cam.keys.forEach(k=>{const c=camAt(sh,Math.min(dur,k.t+(+k.dur||0)));if(c)keys.push([c.x,c.z])});const c=camAt(sh,clamp(playhead-s0,0,dur));if(c)cur=[c.x,c.z,c.pan||0]}
+ else if(sh.moves&&sh.moves.length){mode='2d';for(let j=0;j<=N2;j++){try{const c=evalCam(sh,dur*j/N2);pts.push([c.cx,c.cy,c.s])}catch(e){}}try{const c=evalCam(sh,clamp(playhead-s0,0,dur));cur=[c.cx,c.cy,c.s]}catch(e){}}
+ if(pts.length<2)return;let mv=0;for(const p of pts)mv=Math.max(mv,Math.hypot(p[0]-pts[0][0],p[1]-pts[0][1]),mode==='2d'?Math.abs(p[2]-pts[0][2])*.2:0);if(mv<1e-3)return;
+ g.save();g.setTransform(1,0,0,1,0,0);const fx=M.tx+M.s*OX,fy=M.ty+M.s*(OY+FH),bw=150,bh=mode==='2d'?Math.round(150*H()/W()):110,x0=fx+10,y0=fy-bh-10;
+ g.fillStyle='rgba(10,12,15,.82)';g.strokeStyle='rgba(255,255,255,.25)';g.lineWidth=1;g.beginPath();g.roundRect?g.roundRect(x0,y0,bw,bh,8):g.rect(x0,y0,bw,bh);g.fill();g.stroke();
+ g.fillStyle='#bbb';g.font='650 10.5px Inter,sans-serif';g.fillText(mode==='3d'?'Camera path · from above':'Camera framing path',x0+7,y0+13);
+ let map;if(mode==='3d'){let xs=pts.map(p=>p[0]),zs=pts.map(p=>p[1]);const a0=Math.min(...xs),a1=Math.max(...xs),b0=Math.min(...zs),b1=Math.max(...zs),sp=Math.max(a1-a0,b1-b0,1e-6),sc=Math.min((bw-24)/sp,(bh-30)/sp),cx=(a0+a1)/2,cz=(b0+b1)/2;map=(x,z)=>[x0+bw/2+(x-cx)*sc,y0+18+(bh-18)/2+(z-cz)*sc]}
+ else{const fw=bw-16,fh=bh-24;g.strokeStyle='rgba(255,255,255,.35)';g.strokeRect(x0+8,y0+18,fw,fh);map=(x,y)=>[x0+8+x*fw,y0+18+y*fh];if(cur){const ww=fw/Math.max(.2,cur[2]),hh=fh/Math.max(.2,cur[2]),[cx,cy]=map(cur[0],cur[1]);g.strokeStyle='#18b9d6';g.setLineDash([3,3]);g.strokeRect(cx-ww/2,cy-hh/2,ww,hh);g.setLineDash([])}}
+ g.strokeStyle='#ff8a3d';g.lineWidth=2;g.beginPath();pts.forEach((p,j)=>{const q=map(p[0],p[1]);j?g.lineTo(...q):g.moveTo(...q)});g.stroke();
+ keys.forEach(k=>{const q=map(k[0],k[1]);g.fillStyle='#f2b705';g.beginPath();g.rect(q[0]-3.5,q[1]-3.5,7,7);g.fill()});
+ if(cur){const q=map(cur[0],cur[1]);g.fillStyle='#fff';g.beginPath();g.arc(q[0],q[1],4.5,0,7);g.fill();if(mode==='3d'){const an=(cur[2]||0)*Math.PI/180;g.strokeStyle='#fff';g.lineWidth=1.5;g.beginPath();g.moveTo(q[0],q[1]);g.lineTo(q[0]+Math.sin(an)*14,q[1]-Math.cos(an)*14);g.stroke()}}
+ g.restore()}
+{const r0=render;render=function(){const r=r0.apply(this,arguments);try{drawPaths()}catch(e){console.warn('paths',e)}return r}}
+
+/* ---------- beat markers ---------- */
+function beats(){if(!Array.isArray(P.beats))P.beats=[];return P.beats}
+function beatAdd(t){const B=beats();t=frR?frR(t):Math.round(t*30)/30;if(B.some(x=>Math.abs(x-t)<.06)){toast('There is already a marker here.');return}B.push(t);B.sort((a,b)=>a-b);if(!playing)commit();else commitSoon();buildTL();dirty=true;toast(`Marker ${B.indexOf(t)+1} at ${t.toFixed(2)}s.${playing?' Keep tapping B on the beats.':''}`)}
+function beatSplit(){const B=beats().slice();if(!B.length){toast('Drop markers first (B while it plays).');return}const keep=playhead,t0=toast,h0=hi;let n=0;
+ toast=()=>{};try{for(const t of B){const{a,total}=starts();if(t<=0||t>=total-.02)continue;const i=shotAt(t);if(Math.abs(t-a[i])<.04)continue;const before=P.shots.length;playhead=t;cutHere();if(P.shots.length>before)n++}}finally{toast=t0}
+ playhead=keep;commit();if(hi>h0+1){const last=hist[hi];hist=hist.slice(0,h0+1);hist.push(last);hi=hist.length-1;updUndo()}refresh();dirty=true;toast(n?`Split into ${n} more scene${n>1?'s':''}, one at every marker.`:'Every marker is already at a scene edge.')}
+window.beatAdd=beatAdd;window.beatSplit=beatSplit;
+document.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||e.key.toLowerCase()!=='b')return;if(/input|textarea|select/i.test((e.target&&e.target.tagName)||'')||e.target&&e.target.isContentEditable)return;e.preventDefault();e.stopPropagation();beatAdd(playhead)},true);
+{const b0=buildTL;buildTL=function(){const r=b0.apply(this,arguments);try{const B=beats(),row=document.getElementById('wave')&&document.getElementById('wave').parentElement;if(row){const{a}=starts(),s0=a[view]||0,s1=s0+(P.shots[view]?P.shots[view].dur:0)+30;
+  B.forEach((t,i)=>{if(t<s0-1e-3||t>s1)return;const d=document.createElement('div');d.className='beat';d.style.left=X(t)+'px';d.dataset.beat=i;d.title=`Marker ${i+1} · ${t.toFixed(2)}s · click to go there, double-click to remove`;row.appendChild(d)});
+  const lab=row.querySelector('.lab');if(lab&&B.length){const s=document.createElement('span');s.className='beatact';s.innerHTML=`<button type="button" data-bsplit="1" title="Split the scenes at every marker">✂ ${B.length}</button><button type="button" data-bclear="1" title="Remove every marker">Clear</button>`;lab.appendChild(s)}}}catch(e){console.warn(e)}return r}}
+window.addEventListener('pointerdown',e=>{const b=e.target.closest&&e.target.closest('.beat,[data-bsplit],[data-bclear]');if(!b)return;e.stopPropagation();e.preventDefault();
+ if(b.dataset.bsplit)beatSplit();else if(b.dataset.bclear){P.beats=[];commit();buildTL();toast('Markers removed.')}else{const t=beats()[+b.dataset.beat];if(t!=null){playhead=t;refresh();dirty=true}}},true);
+window.addEventListener('dblclick',e=>{const b=e.target.closest&&e.target.closest('.beat');if(!b)return;e.stopPropagation();beats().splice(+b.dataset.beat,1);commit();buildTL();dirty=true;toast('Marker removed.')},true);
+
+/* ---------- light preview ---------- */
+let LITE=true;try{LITE=localStorage.getItem('dc-lite')!=='0'}catch(e){}
+window.dcLiteW=function(){if(exporting)return 0;const dr=typeof M3!=='undefined'&&M3.drag,busy=playing||dr||(typeof fchScrub==='function'&&fchScrub());if(LITE&&busy)return 640;return dr?1280:0};
+
+/* ---------- history: undo steps and autosaved versions ---------- */
+const HT=new Map();{const c0=commit;commit=function(){const r=c0.apply(this,arguments);try{const j=hist[hi];if(j&&!HT.has(j))HT.set(j,Date.now());if(HT.size>140){const live=new Set(hist);for(const k of HT.keys())if(!live.has(k))HT.delete(k)}}catch(e){}return r}}
+function stepLabel(A,B){try{if(!A)return'Opened the project';const a=JSON.parse(A),b=JSON.parse(B),ea=new Map(a.els.map(e=>[e.id,e])),eb=new Map(b.els.map(e=>[e.id,e])),nm=e=>e.name||(e.type==='text'?(e.text||'').replace(/<[^>]+>/g,'').slice(0,24):'')||{text:'text',image:'picture',shape:'shape',layer:'layer',null:'group',markup:'pen markup',callout:'callout',char:'character'}[e.type]||e.type;
+ if(b.shots.length>a.shots.length)return`Added a scene (${b.shots.length} scenes)`;if(b.shots.length<a.shots.length)return`Removed a scene (${b.shots.length} left)`;
+ const add=[...eb.keys()].filter(k=>!ea.has(k)),del=[...ea.keys()].filter(k=>!eb.has(k));if(add.length)return`Added ${add.length>1?add.length+' items':'“'+nm(eb.get(add[0]))+'”'}`;if(del.length)return`Deleted ${del.length>1?del.length+' items':'“'+nm(ea.get(del[0]))+'”'}`;
+ const ch=[...eb.keys()].filter(k=>JSON.stringify(ea.get(k))!==JSON.stringify(eb.get(k)));if(ch.length===1){const x=ea.get(ch[0]),y=eb.get(ch[0]);const what=x.segs&&y.segs&&x.segs.length!==y.segs.length?'keyframes':JSON.stringify(x.m3)!==JSON.stringify(y.m3)?'3D':x.start!==y.start||x.end!==y.end?'timing':'look';return`Changed “${nm(y)}” (${what})`}if(ch.length)return`Changed ${ch.length} items`;
+ const sc=b.shots.findIndex((s,i)=>JSON.stringify(s)!==JSON.stringify(a.shots[i]));if(sc>=0){const x=a.shots[sc],y=b.shots[sc];return`Scene ${sc+1}: ${JSON.stringify(x.cam)!==JSON.stringify(y.cam)?'camera':x.dur!==y.dur?'length':'settings'}`}
+ if(JSON.stringify(a.beats)!==JSON.stringify(b.beats))return'Markers';return'Project settings'}catch(e){return'Change'}}
+const VKEY='ver:';let lastVer='',verTimer=0;
+async function verSave(force){try{const j=hist[hi]||exportJSON();if(!force&&j===lastVer)return;const nm=P.name||'Untitled project',d={name:nm,t:Date.now(),scenes:P.shots.length,items:P.els.length,json:j};await IDB.put(VKEY+d.t,d);lastVer=j;
+ const ks=(await IDB.keys()).filter(k=>String(k).startsWith(VKEY)).sort();const mine=[];for(const k of ks)mine.push(k);if(mine.length>40){const db=await IDB.open();if(db){const tx=db.transaction('f','readwrite'),os=tx.objectStore('f');mine.slice(0,mine.length-40).forEach(k=>os.delete(k))}}}catch(e){console.warn('versions',e)}}
+setInterval(()=>{if(document.hidden)return;verSave(false)},150000);window.addEventListener('beforeunload',()=>{try{verSave(false)}catch(e){}});
+async function verList(){const ks=(await IDB.keys()).filter(k=>String(k).startsWith(VKEY)).sort().reverse();const out=[];for(const k of ks.slice(0,40)){const d=await IDB.get(k);if(d)out.push(Object.assign({key:k},d))}return out}
+const tfmt=t=>{const d=new Date(t),n=new Date();const hm=d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'});return d.toDateString()===n.toDateString()?hm:d.toLocaleDateString([],{day:'numeric',month:'short'})+' '+hm};
+async function histDialog(which){document.querySelectorAll('.dcdlg').forEach(x=>x.remove());const w=document.createElement('div');w.className='dcdlg';which=which||'steps';
+ const steps=hist.map((j,i)=>({i,lab:stepLabel(i?hist[i-1]:null,j),t:HT.get(j)})).reverse();const vers=which==='vers'?await verList():[];
+ w.innerHTML=`<div role="dialog" aria-modal="true" aria-label="History"><h2>History</h2><div class="htabs"><button type="button" class="btn sm${which==='steps'?' on':''}" data-ht="steps">Undo steps (${hist.length})</button><button type="button" class="btn sm${which==='vers'?' on':''}" data-ht="vers">Saved versions</button></div>
+ ${which==='steps'?`<p class="note">Click a step to go back (or forward) to it. Nothing is lost: you can click a later step again.</p><div class="hlist">${steps.map(s=>`<button type="button" data-hs="${s.i}" class="${s.i===hi?'on':s.i>hi?'fut':''}">${s.i===hi?'● ':''}${esc(s.lab)}<small>${s.t?tfmt(s.t):s.i===0?'start':''}</small></button>`).join('')}</div>`
+ :`<p class="note">A version is kept every few minutes while you work (the last 40, on this device). Opening one replaces what is on screen; you can undo that.</p><div class="acts" style="justify-content:flex-start"><button type="button" class="btn sm" data-vnow="1">Keep a version now</button></div><div class="hlist">${vers.length?vers.map(v=>`<button type="button" data-vk="${esc(String(v.key))}">${esc(v.name)} · ${v.scenes} scene${v.scenes>1?'s':''}, ${v.items} item${v.items===1?'':'s'}<small>${tfmt(v.t)}</small></button>`).join(''):'<p class="note">No versions yet. The first is kept a couple of minutes after you start editing.</p>'}</div>`}
+ <div class="acts"><button type="button" class="btn sm" data-x="1">Close</button></div></div>`;document.body.appendChild(w);
+ w.addEventListener('click',async e=>{const b=e.target.closest('button');if(e.target===w){w.remove();return}if(!b)return;const d=b.dataset;
+  if(d.ht)histDialog(d.ht);else if(d.x)w.remove();
+  else if(d.hs!=null){const i=+d.hs;if(i===hi)return;clearTimeout(ct);hi=i;loadP(JSON.parse(hist[hi]),true);updUndo();refresh();dirty=true;histDialog('steps');toast('Went to that step. Ctrl+Z / Ctrl+Shift+Z still work from here.')}
+  else if(d.vnow){await verSave(true);histDialog('vers');toast('Version kept.')}
+  else if(d.vk){const v=await IDB.get(d.vk);if(!v)return;try{loadP(JSON.parse(v.json),true);commit();refresh();dirty=true;w.remove();toast(`Opened the version from ${tfmt(v.t)}. Ctrl+Z goes back to what you had.`)}catch(err){toast('That version could not be opened.')}}})}
+window.histDialog=histDialog;
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='h'){if(/input|textarea/i.test((e.target&&e.target.tagName)||''))return;e.preventDefault();e.stopPropagation();histDialog('steps')}},true);
+
+/* ---------- buttons: history next to undo; paths, beat marker and light preview in the tool column ---------- */
+(()=>{const r=document.getElementById('bRedo');if(r&&!document.getElementById('bHist')){const b=document.createElement('button');b.className='ib';b.id='bHist';b.title='History: undo steps and saved versions (Ctrl+H)';b.setAttribute('aria-label','History');
+  b.innerHTML='<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/></svg>';b.onclick=()=>histDialog('steps');r.after(b)}
+ const mk=(id,title,svg,on)=>{if(document.getElementById(id))return document.getElementById(id);const b=document.createElement('button');b.id=id;b.className='ib';b.title=title;b.setAttribute('aria-label',title.split(' (')[0]);b.innerHTML=`<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${svg}</svg>`;b.onclick=on;(document.getElementById('vtbHold')||document.body).appendChild(b);return b};
+ const bp=mk('bPaths','Motion paths: show where the selected item and the camera travel','<path d="M4 18c4-1 3-8 8-8s4 6 8 4"/><circle cx="4" cy="18" r="1.6"/><circle cx="20" cy="14" r="1.6"/>',()=>{PATHS=!PATHS;try{localStorage.setItem('dc-paths',PATHS?'1':'0')}catch(e){}bp.classList.toggle('on2',PATHS);dirty=true;toast(PATHS?'Motion paths on.':'Motion paths off.')});
+ const bb=mk('bBeat','Beat marker at the playhead (B) · tap B while it plays to mark the beats of the voiceover','<path d="M12 3v18"/><path d="M8 7l4-4 4 4"/><circle cx="12" cy="15" r="3"/>',()=>beatAdd(playhead));
+ const bl=mk('bLite','Light preview: 3D layers draw smaller while playing or dragging, for smoother playback','<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',()=>{LITE=!LITE;try{localStorage.setItem('dc-lite',LITE?'1':'0')}catch(e){}bl.classList.toggle('on2',LITE);dirty=true;toast(LITE?'Light preview on: smoother playback with 3D layers.':'Light preview off: full detail while playing.')});
+ bp.classList.toggle('on2',PATHS);bl.classList.toggle('on2',LITE);
+ try{const g=VTB.groups[VTB.groups.length-1];['bPaths','bBeat','bLite'].forEach(id=>{if(!g.includes(id))g.push(id)});vtbSetup()}catch(e){console.warn(e)}})();
+})();
+
+
 /* ---------- shell: menus, panes, project name ---------- */
 function syncChecks(){const set=(id,on)=>{const x=document.getElementById(id);if(x)x.textContent=on?'✓':''};set('ckWork',work);set('ckSafe',safe);set('ckIso',iso);const ar=$('#bAR');if(ar&&P)ar.innerHTML=`<span class="ck"></span>Switch frame to ${P.size[0]>P.size[1]?'9:16 (Shorts)':'16:9'}`}
 function closeMenus(){document.querySelectorAll('.menu').forEach(m=>m.hidden=true);document.querySelectorAll('[data-menu]').forEach(b=>b.setAttribute('aria-expanded','false'))}
@@ -11868,6 +12522,197 @@ document.querySelectorAll('[data-ui]').forEach(b=>b.onclick=()=>{setUI(b.dataset
 try{setUI(localStorage.getItem('depthcut-ui')||'pro')}catch(e){setUI('pro')}restoreFiles().then(n=>{if(n)toast(`${n} imported file${n>1?'s':''} restored.`)});
 if(document.fonts)document.fonts.ready.then(()=>{dirty=true;buildTL()});
 new ResizeObserver(()=>{fitCv()}).observe($('#stagewrap'));
+/* ================= Depth Cut 1.0.49 =================
+   · a selected 3D layer is turned straight on the preview (Orbit, Pan, Zoom), and each object inside a model can be moved,
+     rotated and resized with its own keyframes;
+   · "Takes" and "Speed" for pen markups, element highlights and text highlight animations;
+   · join several scenes into one (keeps every scene's background layers and 3D camera keyframes). */
+(()=>{
+/* ---------- 3D layer: tools on the preview ---------- */
+const PK=['x','y','z','rx','ry','rz','s'],P0={x:0,y:0,z:0,rx:0,ry:0,rz:0,s:1};
+const TOOLS={orbit:'Orbit',pan:'Pan',zoom:'Zoom',move:'Move',rotate:'Rotate',size:'Size'};
+let tool='orbit',act=null,auto=false,lastSel=null;const partOf={};
+try{tool=localStorage.getItem('dc-m3tool')||'orbit';if(!TOOLS[tool])tool='orbit';auto=localStorage.getItem('dc-m3auto')==='1'}catch(e){}
+const saveUI=()=>{try{localStorage.setItem('dc-m3tool',tool);localStorage.setItem('dc-m3auto',auto?'1':'0')}catch(e){}};
+/* the older "turn it on the preview" mode is replaced: its handlers read M3.turn, which now always says no */
+Object.defineProperty(M3,'turn',{configurable:true,get(){return null},set(v){act=v||null}});
+{const ob=document.getElementById('m3Bar');if(ob)ob.remove()}
+window.DC_M3={get tool(){return tool},get act(){return act},get auto(){return auto},partOf};window.DC_M3PT=(el,i,t)=>ptView(el,i,t);
+
+/* objects inside a model: el.m3.pt = {index:{v:{x,y,z,rx,ry,rz,s},keys:[{t,ease,…}]}} · x,y,z in % of the model's size, r* in degrees */
+const ptOf=(el,i)=>{const m=el.m3;m.pt=m.pt||{};return m.pt[i]||(m.pt[i]={v:Object.assign({},P0),keys:[]})};
+function cleanPT(pt){const o={};if(!pt||typeof pt!=='object')return o;const n=(v,d,a,b)=>isFinite(+v)&&v!==''&&v!=null?clamp(+v,a,b):d,V=q=>({x:n(q.x,0,-1000,1000),y:n(q.y,0,-1000,1000),z:n(q.z,0,-1000,1000),rx:n(q.rx,0,-36000,36000),ry:n(q.ry,0,-36000,36000),rz:n(q.rz,0,-36000,36000),s:n(q.s,1,.01,50)});
+ for(const[k,e]of Object.entries(pt)){const i=+k;if(!(i>=0&&i<5000)||!e||typeof e!=='object')continue;o[i]={v:V(Object.assign({},P0,e.v||{})),keys:(Array.isArray(e.keys)?e.keys:[]).filter(q=>q&&isFinite(+q.t)).slice(0,200).map(q=>Object.assign({t:+q.t,ease:EASES[q.ease]?q.ease:'inout'},V(q))).sort((a,b)=>a.t-b.t)}}return o}
+{const c0=cleanM3;cleanM3=function(m){const r=c0.apply(this,arguments);r.pt=cleanPT(m&&m.pt);return r}}
+function ptView(el,i,tt){const e=el.m3&&el.m3.pt&&el.m3.pt[i];if(!e)return Object.assign({},P0);const K2=e.keys;let v;if(!K2.length)v=e.v;else if(tt<=K2[0].t)v=K2[0];else{let j=0;while(j+1<K2.length&&K2[j+1].t<=tt)j++;const A=K2[j],B=K2[j+1];if(!B)v=A;else{const q=B.ease==='cut'?0:ease(B.ease,.5,clamp((tt-A.t)/Math.max(1e-4,B.t-A.t),0,1));v={};PK.forEach(k=>v[k]=k==='s'?A[k]*Math.pow(B[k]/A[k],q):A[k]+(B[k]-A[k])*q)}}
+ const o={};PK.forEach(k=>o[k]=v[k]);return o}
+function ptStates(el,tt){const pt=el.m3&&el.m3.pt;if(!pt)return null;const out=[];for(const k of Object.keys(pt)){const v=ptView(el,+k,tt);if(PK.some(q=>Math.abs(v[q]-P0[q])>1e-6))out.push([+k].concat(PK.map(q=>Math.round(v[q]*1e4)/1e4)))}return out.length?out:null}
+function ptSet(el,i,patch){const e=ptOf(el,i),t=m3T(el);if(!e.keys.length){if(auto&&t>.05){e.keys.push(Object.assign({t:0,ease:'inout'},e.v))}else{Object.assign(e.v,patch);return}}
+ let k=e.keys.find(q=>Math.abs(q.t-t)<.045);if(!k){k=Object.assign({t,ease:'inout'},ptView(el,i,t));e.keys.push(k);e.keys.sort((a,b)=>a.t-b.t)}Object.assign(k,patch)}
+function ptKey(el,i){const e=ptOf(el,i),t=m3T(el);if(e.keys.some(q=>Math.abs(q.t-t)<.045)){toast('This object already has a keyframe here.');return}e.keys.push(Object.assign({t,ease:'inout'},ptView(el,i,t)));e.keys.sort((a,b)=>a.t-b.t);commit();refresh();dirty=true;
+ toast(e.keys.length===1?'Object keyframe saved. Move the playhead, then move, rotate or resize the object: Depth Cut animates between the two.':'Object keyframe added.')}
+/* view keyframes: with auto-keyframe on, the first change away from the start makes the animation at once */
+{const s0=m3Set;m3Set=function(el,patch){const m=el.m3,t=m3T(el);if(auto&&!m.keys.length&&t>.05)m.keys.push(Object.assign({t:0,ease:'inout'},m3View(el,0)));return s0.apply(this,arguments)}}
+/* what the model looks like at a moment: the objects' moves go along with the view, and a just-picked object is shown alone for a moment */
+let solo=null;
+{const st0=m3State;m3State=function(el,tt){const s=st0.apply(this,arguments);const p=ptStates(el,tt);if(p)s.pt=p;if(solo&&solo.id===el.id&&!exporting&&performance.now()<solo.until)s.solo=solo.i;return s}}
+function patchLib(){const D=window.DC3D;if(!D||D.__pt)return;const r0=D.render;D.render=function(model,w,h,s){try{applyParts(model,s||{})}catch(e){console.warn('3D objects',e)}return r0.apply(this,arguments)};D.__pt=true}
+function pivot(model,i){model.__piv=model.__piv||[];let pv=model.__piv[i];if(pv)return pv;const T=DC3D.THREE,part=model.parts[i];if(!part)return null;const o=part.o,par=o.parent;if(!par)return null;
+ model.root.updateMatrixWorld(true);const c=part.box.getCenter(new T.Vector3()),rel=new T.Matrix4().copy(model.root.matrixWorld).invert().multiply(par.matrixWorld),inv=rel.clone().invert(),cl=c.clone().applyMatrix4(inv);
+ const q=new T.Quaternion(),sc=new T.Vector3(),ps=new T.Vector3();rel.decompose(ps,q,sc);const G=new T.Group(),J=new T.Group();G.name='dcObject';J.name='dcObjectPivot';const at=par.children.indexOf(o);par.remove(o);J.add(o);G.add(J);par.add(G);
+ if(at>=0){par.children.splice(par.children.indexOf(G),1);par.children.splice(at,0,G)}G.position.copy(cl);J.position.copy(cl).multiplyScalar(-1);
+ const box=new T.Box3();model.parts.forEach(p=>box.union(p.box));pv={G,J,cl,q,qi:q.clone().invert(),sc,diam:box.getSize(new T.Vector3()).length()||1};model.__piv[i]=pv;return pv}
+function applyParts(model,s){const T=DC3D.THREE,want=new Map((s.pt||[]).map(r=>[r[0],r]));
+ for(const i of want.keys())pivot(model,i);
+ (model.__piv||[]).forEach((pv,i)=>{if(!pv)return;const r=want.get(i);if(!r){pv.G.position.copy(pv.cl);pv.G.quaternion.identity();pv.G.scale.set(1,1,1);return}
+  const[ ,x,y,z,rx,ry,rz,sz]=r,d=pv.diam/100,v=new T.Vector3(x*d,y*d,z*d).applyQuaternion(pv.qi).divide(pv.sc),D=Math.PI/180,qm=new T.Quaternion().setFromEuler(new T.Euler(rx*D,ry*D,rz*D,'XYZ'));
+  pv.G.position.copy(pv.cl).add(v);pv.G.quaternion.copy(pv.qi).multiply(qm).multiply(pv.q);pv.G.scale.setScalar(sz)});
+ const so=s.solo;model.parts.forEach((p,i)=>{p.o.visible=so==null||so===i})}
+const libWait=setInterval(()=>{if(window.DC3D){patchLib();clearInterval(libWait);try{for(const a of Object.values(assets))if(a&&a.m3)a.m3.last=''}catch(e){}dirty=true}},300);
+
+/* the bar over the preview */
+(()=>{const st=document.createElement('style');st.textContent=`#m3Tools{position:absolute;left:0;right:0;margin:0 auto;top:6px;width:max-content;max-width:calc(100% - 16px);z-index:7;display:flex;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;align-items:center;gap:3px;background:rgba(14,18,22,.92);border:1px solid var(--acc);border-radius:9px;padding:3px 5px;box-shadow:0 6px 24px #0008}
+#m3Tools[hidden]{display:none}#m3Tools button,#m3Tools select{min-height:24px;padding:0 7px;border-radius:6px;border:1px solid #2f3a40;background:#1c2329;color:#eef;font:650 11.5px Inter,sans-serif;cursor:pointer;white-space:nowrap}
+#m3Tools select{max-width:140px;padding:0 4px}#m3Tools button:hover{border-color:var(--acc)}#m3Tools button.on{background:var(--acc);color:var(--accInk);border-color:var(--acc)}#m3Tools button:disabled{opacity:.4;cursor:default}
+#m3Tools .sep{width:1px;align-self:stretch;background:#2f3a40;margin:0 2px}#m3Tools .lb{font:650 11px Inter,sans-serif;color:#9aa;padding:0 2px}#m3Tools label.ak{display:flex;align-items:center;gap:5px;white-space:nowrap;font:650 12px Inter,sans-serif;color:#eef;padding:0 4px;cursor:pointer}
+.m3tool #cv{cursor:grab}.m3tool.m3drag #cv{cursor:grabbing}.m3tool.m3t-move #cv{cursor:move}.m3tool.m3t-size #cv,.m3tool.m3t-zoom #cv{cursor:ns-resize}
+.bar .m3pk{position:absolute;bottom:-1px;width:9px;height:9px;margin-left:-5px;transform:rotate(45deg);background:#ff8a3d;border:1px solid #2b1203;z-index:5;cursor:ew-resize;touch-action:none}.bar .m3pk.on{background:#f2b705}
+.m3obj .c3{margin-top:6px}.m3obj select{width:100%}.dcjoin{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:#0009}.dcjoin form{background:var(--p1,#1b1d21);color:var(--ink,#eee);border:1px solid var(--line2,#333);border-radius:12px;padding:16px 18px;min-width:min(420px,92vw);display:flex;flex-direction:column;gap:10px;font:14px Inter,sans-serif}
+.dcjoin h2{margin:0;font-size:17px}.dcjoin .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.dcjoin label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mut,#aaa)}.dcjoin select{font:inherit;padding:7px;border-radius:8px;border:1px solid var(--line2,#333);background:var(--p2,#24272c);color:inherit}.dcjoin .acts{display:flex;gap:8px;justify-content:flex-end}.dcjoin .note{font-size:12px;color:var(--mut,#aaa);margin:0}
+.dcpace{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}.dcpace button{flex:1;min-width:0}`;document.head.appendChild(st)})();
+const partName=(a,i)=>{const p=a&&a.m3.info&&a.m3.info.parts[i];return p?p.name:'Object '+(i+1)};
+function bar(){let b=document.getElementById('m3Tools');const el=m3Sel(),on=!!(el&&act===el.id&&!camMode);stg.classList.toggle('m3tool',on&&tool!=='layer');['orbit','pan','zoom','move','rotate','size'].forEach(k=>stg.classList.toggle('m3t-'+k,on&&tool===k));
+ if(!on){if(b)b.hidden=true;return}const a=m3Of(el),I=a&&a.m3.info,pi=partOf[el.id]!=null?partOf[el.id]:-1,objOk=pi>=0;
+ if(!b){b=document.createElement('div');b.id='m3Tools';b.setAttribute('role','toolbar');b.setAttribute('aria-label','3D layer tools');stg.appendChild(b);b.addEventListener('pointerdown',e=>e.stopPropagation());
+  b.addEventListener('click',e=>{const q=e.target.closest('button');const el=m3Sel();if(!q||!el)return;const d=q.dataset;
+   if(d.tool){tool=d.tool;saveUI();if((tool==='move'||tool==='rotate'||tool==='size')&&(partOf[el.id]==null||partOf[el.id]<0))toast('Pick the object to change in the list first.');bar()}
+   else if(d.view)m3Go(el,d.view);else if(d.key){const p=partOf[el.id];if(['move','rotate','size'].includes(tool)&&p!=null&&p>=0)ptKey(el,p);else m3Key(el)}
+   else if(d.layer){act=null;bar();refresh();toast('Move layer: drag the 3D layer around the frame like any element. Click the 3D tools again (or double-click the model) to turn it.')}});
+  b.addEventListener('change',e=>{const el=m3Sel();if(!el)return;if(e.target.id==='m3tAuto'){auto=e.target.checked;saveUI();toast(auto?'Auto-keyframe on: every turn or move at a new moment becomes a keyframe.':'Auto-keyframe off: changes without keyframes set the look of the whole clip.')}
+   else if(e.target.id==='m3tObj'){const v=+e.target.value;partOf[el.id]=v;if(v>=0){solo={id:el.id,i:v,until:performance.now()+900};if(!['move','rotate','size'].includes(tool)){tool='move';saveUI()}setTimeout(()=>{dirty=true},950)}else if(['move','rotate','size'].includes(tool)){tool='orbit';saveUI()}refresh();dirty=true}})}
+ const T=(k,l,dis)=>`<button type="button" data-tool="${k}" class="${tool===k?'on':''}"${dis?' disabled':''} aria-pressed="${tool===k}">${l}</button>`;
+ b.innerHTML=`${T('orbit','Orbit')}${T('pan','Pan')}${T('zoom','Zoom')}<span class="sep"></span>
+  <select id="m3tObj" aria-label="Object to change"><option value="-1">Whole model</option>${I?I.parts.slice(0,400).map((p,i)=>`<option value="${i}"${i===pi?' selected':''}>${esc(p.name)}</option>`).join(''):''}</select>${T('move','Move',!objOk)}${T('rotate','Rotate',!objOk)}${T('size','Size',!objOk)}<span class="sep"></span>
+  <button type="button" data-key="1" title="Save a keyframe at the playhead (the object's, when an object tool is on)">+ Key</button><label class="ak"><input type="checkbox" id="m3tAuto"${auto?' checked':''}>Auto-key</label><span class="sep"></span><button type="button" data-layer="1" title="Move the 3D layer itself around the frame (Esc)">Layer</button>`;b.hidden=false}
+m3Bar=bar;
+{const r0=refresh;refresh=function(){const r=r0.apply(this,arguments);try{const el=m3Sel();if(el&&el.id!==lastSel&&!camMode){act=el.id}if(!el){act=null}lastSel=el?el.id:null;bar()}catch(e){console.warn(e)}return r}}
+
+/* dragging on the preview */
+(()=>{const pts=new Map();let D=null;
+ const live=e=>{const el=m3Sel();return el&&act===el.id&&!camMode&&e.target===cv&&!el.locked?el:null};
+ const frac=(el,dx,dy)=>{const r=cv.getBoundingClientRect(),k=cv.width/r.width/viewM().s/K,G=elGeom(el,clamp(playhead,el.start,el.end)),w=el.size*G.sc||1;return[dx*k/w,dy*k/(w*H()/W())]};
+ const stop=e=>{e.preventDefault();e.stopImmediatePropagation()};
+ const objTool=()=>['move','rotate','size'].includes(tool);
+ const basis=v=>{const D2=Math.PI/180,l=v.yaw*D2,u=v.pitch*D2;return{R:[Math.cos(l),0,-Math.sin(l)],U:[-Math.sin(u)*Math.sin(l),Math.cos(u),-Math.sin(u)*Math.cos(l)]}};
+ function moveObj(el,i,dx,dy){const v=m3View(el,m3T(el)),f=frac(el,dx,dy),D2=Math.PI/180,m=(v.fov||30)*D2/2,b=1.04/Math.sin(m)*v.dist,vh=2*Math.tan(m)*b,vw=vh*W()/H(),gx=f[0]*vw/2*100,gy=-f[1]*vh/2*100,{R,U}=basis(v),p=ptView(el,i,m3T(el));
+  ptSet(el,i,{x:p.x+R[0]*gx+U[0]*gy,y:p.y+R[1]*gx+U[1]*gy,z:p.z+R[2]*gx+U[2]*gy})}
+ function rotObj(el,i,dx,dy){const T=window.DC3D&&DC3D.THREE;if(!T)return;const v=m3View(el,m3T(el)),{R,U}=basis(v),p=ptView(el,i,m3T(el)),D2=Math.PI/180,q0=new T.Quaternion().setFromEuler(new T.Euler(p.rx*D2,p.ry*D2,p.rz*D2,'XYZ')),
+  qa=new T.Quaternion().setFromAxisAngle(new T.Vector3(...U),dx*.6*D2),qb=new T.Quaternion().setFromAxisAngle(new T.Vector3(...R),dy*.6*D2),q=qa.multiply(qb).multiply(q0),e=new T.Euler().setFromQuaternion(q,'XYZ');
+  ptSet(el,i,{rx:e.x/D2,ry:e.y/D2,rz:e.z/D2})}
+ const sizeObj=(el,i,f)=>{const p=ptView(el,i,m3T(el));ptSet(el,i,{s:clamp(p.s*f,.01,50)})};
+ window.addEventListener('pointerdown',e=>{const el=live(e);if(!el||tool==='layer')return;if(e.pointerType==='pen'&&e.button>0)return;stop(e);if(playing)setPlaying(false);if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+  pts.set(e.pointerId,[e.clientX,e.clientY]);try{cv.setPointerCapture(e.pointerId)}catch(_){}if(!D&&objTool()&&window.DC_M3PICK){const pk=DC_M3PICK(el,e.clientX,e.clientY);if(pk>=0&&pk!==partOf[el.id]){partOf[el.id]=pk;bar();toast('Picked “'+partName(m3Of(el),pk)+'”.')}}if(!D)D={el,moved:false,pan:tool==='pan'||(tool==='orbit'&&(e.shiftKey||e.button>0))};M3.drag=true;stg.classList.add('m3drag')},true);
+ window.addEventListener('pointermove',e=>{const o=pts.get(e.pointerId);if(!o||!D)return;stop(e);const p=[e.clientX,e.clientY],dx=p[0]-o[0],dy=p[1]-o[1],el=D.el;if(!dx&&!dy)return;D.moved=true;const v=m3View(el,m3T(el)),pi=partOf[el.id];
+  if(objTool()&&pi!=null&&pi>=0){if(pts.size===2){const q=[...pts].find(x=>x[0]!==e.pointerId)[1],d0=Math.hypot(o[0]-q[0],o[1]-q[1])||1,d1=Math.hypot(p[0]-q[0],p[1]-q[1])||1;sizeObj(el,pi,d1/d0)}
+   else if(tool==='move')moveObj(el,pi,dx,dy);else if(tool==='rotate')rotObj(el,pi,dx,dy);else sizeObj(el,pi,Math.exp(-dy*.006))}
+  else if(pts.size===2){const q=[...pts].find(x=>x[0]!==e.pointerId)[1],d0=Math.hypot(o[0]-q[0],o[1]-q[1])||1,d1=Math.hypot(p[0]-q[0],p[1]-q[1])||1,f=frac(el,dx/2,dy/2);m3Set(el,{dist:clamp(v.dist*d0/d1,.04,12),x:clamp(v.x+f[0],-6,6),y:clamp(v.y+f[1],-6,6)})}
+  else if(tool==='zoom')m3Set(el,{dist:clamp(v.dist*Math.exp(dy*.005),.04,12)});
+  else if(D.pan){const f=frac(el,dx,dy);m3Set(el,{x:clamp(v.x+f[0],-6,6),y:clamp(v.y+f[1],-6,6)})}
+  else if(tool==='orbit')m3Set(el,{yaw:v.yaw-dx*.4,pitch:clamp(v.pitch+dy*.4,-89.9,89.9)});
+  pts.set(e.pointerId,p);dirty=true},true);
+ const tidy=el=>{const rd=v=>{M3.VK.forEach(k=>{if(isFinite(v[k]))v[k]=Math.round(v[k]*1000)/1000})},rp=v=>{PK.forEach(k=>{if(isFinite(v[k]))v[k]=Math.round(v[k]*1000)/1000})};rd(el.m3.v);el.m3.keys.forEach(rd);for(const e of Object.values(el.m3.pt||{})){rp(e.v);e.keys.forEach(rp)}};
+ const up=e=>{if(!pts.has(e.pointerId))return;stop(e);pts.delete(e.pointerId);if(!pts.size&&D){const m=D.moved,el=D.el;D=null;M3.drag=false;stg.classList.remove('m3drag');if(m){tidy(el);commit();refresh()}else if(!objTool()&&window.DC_M3PICK){const pk=DC_M3PICK(el,e.clientX,e.clientY);if(pk>=0){partOf[el.id]=pk;tool='move';saveUI();bar();refresh();toast('Picked “'+partName(m3Of(el),pk)+'”. Drag it to move it; Rotate and Size are in the bar. Click Whole model in the list to go back.')}}else refresh();dirty=true}};
+ window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',up,true);window.addEventListener('contextmenu',e=>{if(live(e)&&tool!=='layer')stop(e)},true);
+ let wt=0;window.addEventListener('wheel',e=>{const el=live(e);if(!el||tool==='layer'||e.ctrlKey&&!e.deltaY)return;stop(e);const pi=partOf[el.id],f=Math.exp(clamp(e.deltaY,-150,150)*.0014);
+  if(objTool()&&pi!=null&&pi>=0)sizeObj(el,pi,1/f);else{const v=m3View(el,m3T(el));m3Set(el,{dist:clamp(v.dist*f,.04,12)})}dirty=true;clearTimeout(wt);wt=setTimeout(()=>{tidy(el);commit();refresh()},350)},{capture:true,passive:false});
+ window.addEventListener('dblclick',e=>{const el=m3Sel();if(!el||e.target!==cv||camMode)return;stop(e);act=act===el.id?null:el.id;bar();refresh()},true);
+ window.addEventListener('keydown',e=>{if(e.key==='Escape'&&act&&!/input|textarea|select/i.test(e.target.tagName||'')){e.stopPropagation();act=null;bar();refresh()}},true)})();
+
+/* object keyframes on the element's timeline bar (orange), next to the view keyframes (blue) */
+(()=>{const b0=buildTL;buildTL=function(){const r=b0.apply(this,arguments);try{for(const el of P.els){if(!m3Of(el)||!el.m3||!el.m3.pt)continue;const b=tli.querySelector(`[data-bar="${el.id}"]`);if(!b)continue;const x0=b.offsetLeft,seen=new Set();
+  for(const[pi,e]of Object.entries(el.m3.pt))e.keys.forEach((k,ki)=>{const t=el.start+k.t-(el.toff||0),x=X(t)-x0;if(t<el.start-1e-3||t>el.end+1e-3||x<-6)return;const d=document.createElement('i');d.className='m3pk'+(Math.abs(t-playhead)<.045?' on':'');d.style.left=x+'px';d.dataset.m3pp=pi;d.dataset.m3pi=ki;d.dataset.m3pe=el.id;d.title=`${partName(m3Of(el),+pi)}: object keyframe · click to go there, drag to move it`;b.appendChild(d)})}}catch(e){console.warn(e)}return r};
+ let D=null;window.addEventListener('pointerdown',e=>{const d=e.target.closest&&e.target.closest('.m3pk');if(!d)return;e.preventDefault();e.stopImmediatePropagation();const el=elById(d.dataset.m3pe);if(!el)return;const pi=+d.dataset.m3pp,k=el.m3.pt[pi].keys[+d.dataset.m3pi];D={el,k,pi,x:e.clientX,t:k.t,moved:false};select([el.id],{keepView:true});partOf[el.id]=pi;playhead=clamp(el.start+k.t-(el.toff||0),el.start,el.end-1e-3);refresh();dirty=true},true);
+ window.addEventListener('pointermove',e=>{if(!D)return;e.stopImmediatePropagation();const dx=e.clientX-D.x;if(!D.moved&&Math.abs(dx)<4)return;D.moved=true;const fps=P.fps||30;D.k.t=clamp(Math.round((D.t+dx/zoom)*fps)/fps,D.el.toff||0,D.el.end-D.el.start+(D.el.toff||0));D.el.m3.pt[D.pi].keys.sort((a,b)=>a.t-b.t);playhead=clamp(D.el.start+D.k.t-(D.el.toff||0),D.el.start,D.el.end-1e-3);buildTL();dirty=true},true);
+ window.addEventListener('pointerup',()=>{if(!D)return;const m=D.moved;D=null;if(m){commit();refresh()}},true)})();
+
+/* the 3D model panel: the old "turn" button becomes a note about the tools; a new "3D objects" section */
+{const f=m3Section;m3Section=function(el){let h=f.apply(this,arguments);h=h.replace(/<button type="button" class="btn blk[^"]*" id="m3Turn">[^<]*<\/button>\s*<p class="hint">[^<]*<\/p>/,
+ `<p class="hint">While this 3D layer is selected, the bar over the preview turns it: <b>Orbit</b> (drag), <b>Pan</b> (Shift-drag), <b>Zoom</b> (scroll). Pick an object there to <b>Move</b>, <b>Rotate</b> or <b>Size</b> it. <b>Move layer</b> (or Esc) moves the whole layer in the frame.</p>${tgl('m3AutoP','Auto-keyframe',auto,'every change at a new moment becomes a keyframe, so you just move the playhead and turn')}`);const a=m3Of(el);if(a&&a.m3.info&&!a.m3.err)h+=ps('m3o','3D objects',objSection(el),{force:true,meta:objMeta(el)});return h}}
+const objMeta=el=>{const n=Object.values((el.m3&&el.m3.pt)||{}).filter(e=>e.keys.length||PK.some(k=>Math.abs(e.v[k]-P0[k])>1e-6)).length;return n?`${n} moved`:''};
+function objSection(el){const a=m3Of(el);if(!a||!a.m3.info||a.m3.err)return'';const I=a.m3.info,pi=partOf[el.id]!=null?partOf[el.id]:-1,t=m3T(el),num=(id,l,x,s,at)=>`<div class="fld"><label for="${id}">${l}</label><input type="number" id="${id}" step="${s}" value="${Math.round(x*100)/100}" ${at||''}></div>`;
+ let h=`<div class="m3obj"><div class="fld"><label for="m3oSel">Object</label><select id="m3oSel"><option value="-1">Pick an object…</option>${I.parts.slice(0,400).map((p,i)=>`<option value="${i}"${i===pi?' selected':''}>${esc(p.name)}</option>`).join('')}</select></div>`;
+ if(pi<0)return h+`<p class="hint">Pick an object to move, rotate or resize it on its own, with its own keyframes. Picking one shows it alone for a moment, so you can see which it is.</p></div>`;
+ const v=ptView(el,pi,t),e=el.m3.pt&&el.m3.pt[pi],K2=e?e.keys:[];
+ h+=`<div class="fl c3">${num('m3o_x','Move X %',v.x,1)}${num('m3o_y','Move Y %',v.y,1)}${num('m3o_z','Move Z %',v.z,1)}${num('m3o_rx','Turn X °',v.rx,1)}${num('m3o_ry','Turn Y °',v.ry,1)}${num('m3o_rz','Turn Z °',v.rz,1)}${num('m3o_s','Size %',v.s*100,5,'min="1"')}</div>
+  <div class="acts" style="margin-top:6px"><button type="button" class="btn sm" id="m3oKey">+ Object keyframe at ${t.toFixed(2)}s</button><button type="button" class="btn sm" id="m3oReset">Reset object</button></div>
+  ${K2.length?`<div class="m3keys">${K2.map((k,i)=>`<span class="${Math.abs(k.t-t)<.045?'on':''}"><button type="button" data-m3ogo="${i}">${k.t.toFixed(2)}s</button><button type="button" data-m3odel="${i}" aria-label="Delete the object keyframe at ${k.t.toFixed(2)}s">×</button></span>`).join('')}</div><p class="hint">Move the playhead and change the object: a keyframe is made there. Orange diamonds on the timeline bar are object keyframes.</p>`:'<p class="hint">Without keyframes the object keeps this position for the whole clip. Add a keyframe, move the playhead, then move it again to animate it.</p>'}
+  <p class="hint">Move is in % of the whole model's size; the axes are the model's own (X right, Y up, Z towards the front).</p></div>`;return h}
+try{if(!IORDER.includes('m3o'))IORDER.splice(IORDER.indexOf('m3d')+1||0,0,'m3o');ISHORT.m3o='3D objects'}catch(e){}
+document.addEventListener('change',e=>{const t=e.target;if(!t)return;const el=m3Sel();if(!el)return;
+ if(t.id==='m3AutoP'){auto=t.checked;saveUI();refresh();return}
+ if(t.id==='m3oSel'){const v=+t.value;partOf[el.id]=v;if(v>=0){solo={id:el.id,i:v,until:performance.now()+900};act=el.id;if(!['move','rotate','size'].includes(tool)){tool='move';saveUI()}setTimeout(()=>{dirty=true},950)}refresh();dirty=true;return}
+ if(/^m3o_/.test(t.id)){const pi=partOf[el.id];if(pi==null||pi<0)return;const x=+t.value;if(!isFinite(x))return;const k=t.id.slice(4);ptSet(el,pi,{[k]:k==='s'?clamp(x/100,.01,50):x});commit();refresh();dirty=true}});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#m3oKey,#m3oReset,[data-m3ogo],[data-m3odel]');if(!b)return;const el=m3Sel();if(!el)return;const pi=partOf[el.id];if(pi==null||pi<0)return;const d=b.dataset;
+ if(b.id==='m3oKey')ptKey(el,pi);else if(b.id==='m3oReset'){if(el.m3.pt)delete el.m3.pt[pi];commit();refresh();dirty=true;toast('Object back where it was, with its keyframes removed.')}
+ else if(d.m3ogo){const k=el.m3.pt[pi].keys[+d.m3ogo];playhead=clamp(el.start+k.t-(el.toff||0),el.start,el.end-1e-3);refresh();dirty=true}
+ else if(d.m3odel){const e2=el.m3.pt[pi],k=e2.keys.splice(+d.m3odel,1)[0];if(!e2.keys.length)PK.forEach(q=>e2.v[q]=k[q]);commit();refresh();dirty=true}});
+/* a project saved with objects moved keeps them: loading passes el.m3 through cleanM3 (wrapped above) */
+
+/* ---------- speed: pen markups ---------- */
+window.mkAutoDin=function(el){try{const L=mkGeo(el).L,m=el.mk;return r3(m.kind==='hl'?clamp(L/650,.35,6):m.kind==='free'?clamp(L/1400,.4,2):m.kind==='circle'?.8:.6)}catch(e){return .6}};
+const PACE=[['Slow',.5],['Normal',1],['Fast',2],['Very fast',4]];
+window.dcPaceHTML=(attr,cur)=>`<div class="dcpace" role="group" aria-label="Pace">${PACE.map(([l,f])=>`<button type="button" class="btn sm${Math.abs(cur-f)<.02?' on':''}" ${attr}="${f}">${l}</button>`).join('')}</div>`;
+const selOne=()=>sel.ids.length===1?elById(sel.ids[0]):null;
+function mkSpeed(el,sp){const m=el.mk,b=mkAutoDin(el);sp=clamp(+sp||1,.05,40);m.din=r3(clamp(b/sp,.05,20));if(m.off)m.offAt=Math.max(m.din+.2,m.offAt);commit();refresh();dirty=true}
+document.addEventListener('change',e=>{const t=e.target;if(!t||t.id!=='mkSpd')return;const el=selOne();if(el&&el.type==='markup')mkSpeed(el,t.value)});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-mkpace]');if(!b)return;const el=selOne();if(el&&el.type==='markup')mkSpeed(el,+b.dataset.mkpace)});
+
+/* ---------- speed: text highlight animations (and every other text animation) ---------- */
+function txSpeed(el,sp){const x=el.tx;if(!x)return;sp=clamp(+sp||1,.05,40);if(!x.abase)x.abase={ad:+x.adur||.5,st:+x.stag||0};x.adur=r3(Math.max(.05,x.abase.ad/sp));x.stag=r3(Math.max(0,x.abase.st/sp));if(Math.abs(sp-1)<1e-3)delete x.abase;try{txCache.clear()}catch(e){}commit();refresh();dirty=true}
+window.txSpeedOf=x=>x&&x.abase?Math.round(x.abase.ad/Math.max(.05,+x.adur||.5)*100)/100:1;
+document.addEventListener('change',e=>{const t=e.target;if(!t||t.id!=='txSpd')return;const el=selOne();if(el&&el.tx)txSpeed(el,t.value)});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-txpace]');if(!b)return;const el=selOne();if(el&&el.tx)txSpeed(el,+b.dataset.txpace)});
+/* typing a new Duration by hand starts a new base for Speed */
+document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset||(t.dataset.tx!=='adur'&&t.dataset.tx!=='stag'))return;const el=selOne();if(el&&el.tx&&el.tx.abase){delete el.tx.abase;setTimeout(()=>{try{refresh()}catch(_){}},0)}},true);
+
+/* ---------- scenes: join several into one ---------- */
+/* layers of a joined scene keep the stretch of time they had: L.win = [from, to] in seconds of their scene */
+window.lyrIn=function(L,sh,u,t){if(!L.win)return true;if(u==null){if(t==null)return true;const i=P.shots.indexOf(sh);if(i<0)return true;u=t-starts().a[i]}const lo=L.win[0]<=1e-3?-1e9:L.win[0],hi=L.win[1]>=sh.dur-1e-3?1e9:L.win[1];return u>=lo-1e-6&&u<hi-1e-6};
+function joinScenes(i0,i1){const S=P.shots;if(S.length<2)return;i0=clamp(i0|0,0,S.length-2);i1=clamp(i1|0,i0+1,S.length-1);const tg=S[i0];let off=tg.dur;
+ const live=layersOf(tg);live.forEach(L=>{if(!L.win)L.win=[0,r3(tg.dur)]});
+ const anyCam=S.slice(i0,i1+1).some(s=>s.cam&&s.cam.on);if(anyCam){if(!tg.cam)tg.cam=mkCam();if(!tg.cam.on){tg.cam.keys=[mkCamKey()];tg.cam.on=true}camKeys(tg)}
+ let moved=0;
+ for(let k=i0+1;k<=i1;k++){const s=S[k];(s.moves||[]).forEach(q=>q.at=r1(q.at+off));tg.moves=(tg.moves||[]).concat(s.moves||[]);
+  if(anyCam){const K2=camKeys(tg),src=s.cam&&s.cam.on?camKeys(s):[mkCamKey()];src.forEach((kk,j)=>{const c=JSON.parse(JSON.stringify(kk));c.id=uid('ck');c.t=r3(kk.t+off);if(j===0)c.cut=true;K2.push(c)});K2.sort((a,b)=>a.t-b.t)}
+  layersOf(s).forEach(L=>{const w0=L.win?L.win[0]:0,w1=L.win?L.win[1]:s.dur;const tw=w0<=1e-3&&live.find(q=>q.img===L.img&&Math.abs((q.z||0)-(L.z||0))<1e-3&&Math.abs((q.size||1)-(L.size||1))<1e-3&&!!q.hidden===!!L.hidden&&Math.abs(q.win[1]-off)<1e-3);
+   if(tw)tw.win[1]=r3(off+w1);else{L.shot=tg.id;L.win=[r3(off+w0),r3(off+w1)];live.push(L);moved++}});
+  if(s.note&&!tg.note)tg.note=s.note;tg.out=s.out;off=r3(off+s.dur)}
+ tg.dur=r3(off);S.splice(i0+1,i1-i0);
+ layersOf(tg).forEach(L=>{if(L.win&&L.win[0]<=1e-3&&L.win[1]>=tg.dur-1e-3)delete L.win});
+ sel={ids:[],seg:0,kind:'shot',shot:i0,mid:null};tab='shot';view=i0;commit();refresh();
+ toast(`Scenes ${i0+1}–${i1+1} joined into one ${tg.dur.toFixed(1)}s scene.${moved?' Their backgrounds still change at the old cuts.':''} Ctrl+Z undoes it.`)}
+window.joinScenes=joinScenes;
+sceneMerge=function(i){if(P.shots.length<2)return;if(i===0)joinScenes(0,1);else joinScenes(i-1,i)};
+/* splitting keeps the layers' stretches right on both sides */
+{const c0=cutHere;cutHere=function(){const{a}=starts(),i=shotAt(playhead),sh=P.shots[i],n0=P.shots.length,u=sh?r3(playhead-a[i]):0;const r=c0.apply(this,arguments);
+ if(P.shots.length===n0+1&&sh){const nw=P.shots[i+1],gone=new Set();layersOf(sh).forEach(L=>{if(!L.win)return;if(L.win[0]>=u-1e-3)gone.add(L.id);else L.win[1]=Math.min(L.win[1],u)});
+  layersOf(nw).forEach(L=>{if(!L.win)return;const w=[r3(L.win[0]-u),r3(L.win[1]-u)];if(w[1]<=1e-3)gone.add(L.id);else L.win=[Math.max(0,w[0]),w[1]]});
+  if(gone.size)P.els=P.els.filter(e=>!gone.has(e.id));[sh,nw].forEach(s=>layersOf(s).forEach(L=>{if(L.win&&L.win[0]<=1e-3&&L.win[1]>=s.dur-1e-3)delete L.win}));if(gone.size){commit();refresh()}}return r}}
+function joinDialog(i){if(P.shots.length<2)return;let m=document.getElementById('dcJoin');if(m)m.remove();const S=P.shots,{a}=starts(),opt=(sel_)=>S.map((s,k)=>`<option value="${k}"${k===sel_?' selected':''}>Scene ${k+1}${s.label?' · '+esc(s.label):''} (${fmt(a[k])})</option>`).join('');
+ const from=clamp(i,0,S.length-2),to=Math.min(S.length-1,from+1);
+ m=document.createElement('div');m.id='dcJoin';m.className='dcjoin';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-labelledby','dcJoinH');
+ m.innerHTML=`<form><h2 id="dcJoinH">Join scenes into one</h2><div class="row"><label>From<select id="dcJ0">${opt(from)}</select></label><label>To<select id="dcJ1">${opt(to)}</select></label></div>
+  <p class="note" id="dcJInfo"></p><p class="note">Every scene in between joins too. Camera moves and keyframes carry on, and each background stays for its own part of the time.</p>
+  <div class="acts"><button type="button" class="btn" id="dcJX">Cancel</button><button type="submit" class="btn pri">Join</button></div></form>`;document.body.appendChild(m);
+ const $m=id=>m.querySelector('#'+id),info=()=>{let x=+$m('dcJ0').value,y=+$m('dcJ1').value;if(y<x)[x,y]=[y,x];const d=S.slice(x,y+1).reduce((q,s)=>q+s.dur,0);$m('dcJInfo').textContent=y===x?'Pick two different scenes.':`${y-x+1} scenes → one scene of ${d.toFixed(1)}s.`};info();
+ $m('dcJ0').onchange=info;$m('dcJ1').onchange=info;const close=()=>m.remove();$m('dcJX').onclick=close;m.addEventListener('pointerdown',e=>{if(e.target===m)close()});m.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();close()}});
+ m.querySelector('form').onsubmit=e=>{e.preventDefault();let x=+$m('dcJ0').value,y=+$m('dcJ1').value;if(y<x)[x,y]=[y,x];if(y===x){info();return}close();joinScenes(x,y)};$m('dcJ1').focus()}
+window.joinDialog=joinDialog;
+{const c=document.querySelector('.mi[data-do="cut"]');if(c&&!document.getElementById('miJoin')){const b=document.createElement('button');b.className='mi';b.id='miJoin';b.innerHTML='Join scenes…<kbd>Ctrl+J</kbd>';b.addEventListener('click',()=>{closeMenus();joinDialog(shotAt(playhead))});c.after(b)}}
+/* Ctrl+J: join scenes, starting from the scene under the playhead */
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='j'&&!/input|textarea|select/i.test(e.target.tagName||'')){e.preventDefault();e.stopImmediatePropagation();joinDialog(shotAt(playhead))}},true);
+})();
+
 requestAnimationFrame(loop);
 }
 </script>
