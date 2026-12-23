@@ -11589,14 +11589,16 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
 
 /* ================= Animate…: describe an animation, Claude writes it, it lands at the playhead =================
    Only where Depth Cut is opened from Claude (it asks Claude with the viewer's own account). */
-const ANMAI={ok:false,sample:null,limits:{},busy:null};
-(async()=>{try{if(!window.claude||!window.claude.use)return;const s=await window.claude.use('sample');if(!s)return;ANMAI.sample=s;ANMAI.ok=true;try{ANMAI.limits=await s.limits()||{}}catch(e){}
- anmBtn();try{refresh()}catch(e){}}catch(e){}})();
-function anmBtn(){if(!ANMAI.ok||document.getElementById('bAnim'))return;const g=document.querySelector('#vtb .vg');const b=document.createElement('button');b.type='button';b.className='ib';b.id='bAnim';
+const ANMAI={ok:false,sample:null,limits:{},busy:null,state:'checking'};
+/* look for Claude for a while: the Claude viewer can attach a moment after the page starts */
+(async()=>{for(let i=0;i<40&&!ANMAI.ok;i++){try{const C=window.claude;if(C&&typeof C.use==='function'){const s=await C.use('sample');if(s){ANMAI.sample=s;ANMAI.ok=true;ANMAI.state='ready';try{ANMAI.limits=await s.limits()||{}}catch(e){}anmBtn();try{refresh()}catch(e){}return}ANMAI.state='refused';break}}catch(e){}await new Promise(r=>setTimeout(r,500))}
+ if(!ANMAI.ok&&ANMAI.state==='checking')ANMAI.state='none';anmBtn()})();
+function anmBtn(){if(document.getElementById('bAnim'))return;const g=document.querySelector('#vtb .vg');const b=document.createElement('button');b.type='button';b.className='ib';b.id='bAnim';
  b.title='Animate: describe an animation and Claude makes it at the playhead';b.setAttribute('aria-label','Animate');
  b.innerHTML='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20l9.5-9.5"/><path d="M15.5 3.5l1 2.6 2.6 1-2.6 1-1 2.6-1-2.6-2.6-1 2.6-1z"/><path d="M20 13l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z"/><path d="M8 3l.5 1.2L9.7 4.7 8.5 5.2 8 6.4l-.5-1.2-1.2-.5 1.2-.5z"/></svg><span class="lbl">Animate</span>';
- b.onclick=()=>anmDialog();if(g)g.insertBefore(b,g.firstChild);else{const bar=document.getElementById('vtb');if(bar)bar.prepend(b);else setTimeout(anmBtn,800)}}
-setInterval(()=>{if(ANMAI.ok&&!document.getElementById('bAnim'))anmBtn()},2000);
+ b.onclick=()=>{if(ANMAI.ok)anmDialog();else anmWhy()};if(g)g.insertBefore(b,g.firstChild);else{const bar=document.getElementById('vtb');if(bar)bar.prepend(b);else setTimeout(anmBtn,800)}}
+setInterval(()=>{if(!document.getElementById('bAnim'))anmBtn()},2000);
+function anmWhy(){toast(ANMAI.state==='checking'?'Still connecting to Claude… try again in a moment.':ANMAI.state==='refused'?'Claude is not available to this page right now (it may need permission or be turned off for this account).':'Animate works when Depth Cut is opened from Claude (the artifact). Animations made there play here too.',6000)}
 const ANM_SPEC=(o)=>`You write animations for Depth Cut, a video editor. An animation is plain JavaScript that defines one constant:
 
 const ANIM = {
