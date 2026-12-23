@@ -8,7 +8,7 @@
 //   plate  true for a full-frame picture placed at a depth behind the items
 //   depth  0 = the subject plane, + farther, − nearer
 import { clamp } from './ease.js';
-import { valueAt, keyTimes, changeAt, setKey } from './keys.js';
+import { valueAt, keyTimes, changeAt, setKey, glideAt } from './keys.js';
 
 export const FORMAT = 6;
 export const PROPS = {
@@ -49,8 +49,10 @@ export const cutOut = () => ({ type: 'cut', dur: 0.6, tdir: '', ease: 'inout', s
 export function mkScene(o = {}) {
   return Object.assign({ id: uid('s'), name: 'Scene', dur: 4, note: '', bg: '#000000', dof: 0, drift: 0, grade: 'none', choppy: 0, moves: [], flow: true, lead: 0.35, cam: { on: false, dof: false, smooth: true, begin: false, end: 1, a: Object.fromEntries(CAMK.map((q) => [q, CAM[q].d])), k: {} }, blur: 'auto', lights: null, out: cutOut() }, o);
 }
+/** a moment kept to thousandths, never later than the frame it belongs to, so an item is there from its very first frame */
+export function t3(v) { return Math.floor(v * 1000 + 0.02) / 1000; }
 export function mkItem(type, start, end, o = {}) {
-  const it = { id: uid('i'), type, name: '', start: r3(start), end: r3(end), parent: null, space: 'world', plate: false, depth: 0, hidden: false, locked: false, size: 640, color: '#ffffff', in: { k: 'none', d: 0.35 }, out: { k: 'none', d: 0.3 }, look: LOOK(), a: Object.fromEntries(KEYS.map((q) => [q, PROPS[q].d])), k: {} };
+  const it = { id: uid('i'), type, name: '', start: t3(start), end: t3(end), parent: null, space: 'world', plate: false, depth: 0, hidden: false, locked: false, size: 640, color: '#ffffff', in: { k: 'none', d: 0.35 }, out: { k: 'none', d: 0.3 }, look: LOOK(), a: Object.fromEntries(KEYS.map((q) => [q, PROPS[q].d])), k: {} };
   if (type === 'text') { it.text = 'Your title'; it.tx = TX(); it.size = 110; it.space = 'screen'; }
   if (type === 'shape') { it.shape = 'rect'; it.size = 420; it.color = '#f2b705'; }
   if (type === 'ink') { it.strokes = []; it.w = 8; it.draw = 0.6; it.space = 'world'; }
@@ -74,7 +76,9 @@ export const frame = (P, t) => Math.round(t * P.fps) / P.fps;
 /* ---- values ---- */
 export const byId = (P, id) => P.items.find((x) => x.id === id) || null;
 export const kids = (P, id) => P.items.filter((x) => x.parent === id);
-export function valuesAt(it, t) { const o = {}; for (const q of KEYS) o[q] = valueAt(it.k[q], t, it.a[q] ?? PROPS[q].d); return o; }
+const FADES = { op: 1, bri: 1, blur: 1 };
+/** glide: one flowing move through every keyframe of this item, instead of stopping at each */
+export function valuesAt(it, t) { const o = {}, G = it.glide; for (const q of KEYS) o[q] = G && it.k[q] && it.k[q].length > 1 ? glideAt(it.k[q], t, it.a[q] ?? PROPS[q].d, G.begin && !FADES[q], G.end && !FADES[q] ? 3 : 0) : valueAt(it.k[q], t, it.a[q] ?? PROPS[q].d); return o; }
 export const poseTimes = (o) => keyTimes(Object.values(o.k));
 
 /** change a property at time t (keys it when the item is animated) */
@@ -90,7 +94,7 @@ export function addPose(o, t, table = PROPS) {
 }
 export function removePose(o, t) { for (const q of Object.keys(o.k)) { o.k[q] = o.k[q].filter((k) => Math.abs(k.t - t) > 1 / 120); if (!o.k[q].length) delete o.k[q]; } }
 export function keysAt(o, t) { const r = []; for (const q in o.k) for (const k of o.k[q]) if (Math.abs(k.t - t) < 1 / 120) r.push(k); return r; }
-export function shiftItem(it, dt) { it.start = r3(it.start + dt); it.end = r3(it.end + dt); for (const q in it.k) for (const k of it.k[q]) k.t = r3(k.t + dt); if (it.shp) for (const g of it.shp) if (g.t != null) g.t = r3(g.t + dt); }
+export function shiftItem(it, dt) { it.start = t3(it.start + dt); it.end = t3(it.end + dt); for (const q in it.k) for (const k of it.k[q]) k.t = r3(k.t + dt); if (it.shp) for (const g of it.shp) if (g.t != null) g.t = r3(g.t + dt); }
 
 /* ---- clips cut into pieces: {t: where it starts, s: from which second of the file, d: how much of the file, r: speed, v: volume} ---- */
 export const pieceLen = (p) => p.d / (p.r || 1);
@@ -107,7 +111,7 @@ export function syncMain(P) {
   const M = P.main; if (!M) { if (P.items.some((i) => i.main)) P.items = P.items.filter((i) => !i.main); return; }
   M.off = M.off || {}; const a = starts(P), seen = new Set(), ids = new Set(P.scenes.map((s) => s.id));
   P.items = P.items.filter((i) => { if (!i.main) return true; if (!ids.has(i.scene) || seen.has(i.scene)) return false; seen.add(i.scene); return true; });
-  P.scenes.forEach((s, j) => { let it = P.items.find((i) => i.main && i.scene === s.id); if (!it) { if (M.off[s.id]) return; const like = P.items.find((i) => i.main); it = like ? structuredClone(like) : mkItem('image', 0, 1, { name: 'Main video', size: P.size[0], space: 'screen' }); Object.assign(it, { id: uid('i'), main: true, scene: s.id, k: {} }); P.items.unshift(it); } it.media = M.media; const d = a[j] - it.start; if (Math.abs(d) > 1e-4) shiftItem(it, d); it.start = r3(a[j]); it.end = r3(a[j] + s.dur); });
+  P.scenes.forEach((s, j) => { let it = P.items.find((i) => i.main && i.scene === s.id); if (!it) { if (M.off[s.id]) return; const like = P.items.find((i) => i.main); it = like ? structuredClone(like) : mkItem('image', 0, 1, { name: 'Main video', size: P.size[0], space: 'screen' }); Object.assign(it, { id: uid('i'), main: true, scene: s.id, k: {} }); P.items.unshift(it); } it.media = M.media; const d = a[j] - it.start; if (Math.abs(d) > 1e-4) shiftItem(it, d); it.start = t3(a[j]); it.end = t3(a[j] + s.dur); });
 }
 
 /* ---- scene edits ---- */
@@ -119,7 +123,7 @@ export function splitScene(P, t) {
   if (u < min || s.dur - u < min) return -1;
   const n = structuredClone(s); n.id = uid('s'); n.dur = s.dur - u; s.dur = u; n.name = s.name; shiftCam(n, -u, true); s.out = cutOut();
   P.scenes.splice(i + 1, 0, n);
-  for (const it of [...P.items]) if (it.plate && it.start < a[i] + u - 1e-4 && it.end > a[i] + u + 1e-4) { const c = structuredClone(it); c.id = uid('i'); c.start = r3(a[i] + u); it.end = r3(a[i] + u); P.items.splice(P.items.indexOf(it) + 1, 0, c); }
+  for (const it of [...P.items]) if (it.plate && it.start < a[i] + u - 1e-4 && it.end > a[i] + u + 1e-4) { const c = structuredClone(it); c.id = uid('i'); c.start = t3(a[i] + u); it.end = t3(a[i] + u); P.items.splice(P.items.indexOf(it) + 1, 0, c); }
   return i + 1;
 }
 export function joinScenes(P, i, j) {

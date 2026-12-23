@@ -17,8 +17,8 @@ function tracks(e) {
       const tr = []; let cur = sv(S[0].s, q);
       L.forEach((g, i) => {
         const nb = L[i + 1] ? L[i + 1].t : e.end, d = Math.max(0.05, Math.min(+g.dur || 0.6, nb - g.t)), to = sv(g.s, q), last = tr[tr.length - 1];
-        if (!last || g.t - last.t > 1e-6) tr.push({ t: g.t, v: cur });
-        tr.push({ t: Math.max(g.t + d, (tr[tr.length - 1] || {}).t || 0), v: to, e: g.ease || 'inout', s: g.str ?? 0.5 }); cur = to;
+        const flow = i > 0 && L[i - 1].glg && L[i - 1].glg[n]; if (!last || (g.t - last.t > 1e-6 && !flow)) tr.push({ t: g.t, v: cur });
+        tr.push({ t: Math.max(g.t + d, (tr[tr.length - 1] || {}).t || 0), v: to, e: g.ease || 'inout', s: g.str ?? 0.5, ...(e.segs.some((x) => x.glg) && !(g.glg && g.glg[n]) ? { p: 1 } : {}) }); cur = to;
       });
       if (tr.some((x) => Math.abs(x.v - tr[0].v) > 1e-9)) k[q] = tr; else if (Math.abs(tr[0].v - sv(S[0].s, q)) > 1e-9) k[q] = tr;
     }
@@ -59,13 +59,14 @@ const INS = { slideup: 'up', slideleft: 'left', slideright: 'right' }, OUTS = { 
 function look(l = {}, e) {
   const o = LOOK(); o.shadow = l.shadow ? 0.6 : 0; if (l.glow) { o.glow = clamp((+l.glowSize || 18) / 40, 0, 4); o.glowC = l.glowAuto ? e.color || '#f2b705' : l.glowColor; } o.glowAmt = l.glowAmt == null ? 1 : +l.glowAmt; if (l.cut > 0) { o.edge = +l.cut; o.edgeC = l.cutC || '#ffffff'; o.edgeDrop = true; }
   if (l.half > 0) o.half = +l.half; if (l.edge && l.edge.on) o.rough = l.edge; if (l.tex) Object.assign(o, { tex: l.tex, texBlend: l.texBlend || 'multiply', texAmt: l.texAmt ?? 0.8, texSc: l.texSc || 1, texBoil: +l.texBoil || 0 });
-  o.card = !!e.border && e.type === 'image'; o.bw = !!l.bw; o.mblur = !!l.mblur; o.blend = l.blend || 'source-over'; if (l.key && l.key.on) o.key = { c: l.key.color, tol: +l.key.tol, soft: +l.key.soft, spill: +l.key.spill }; if (l.wig) o.wig = +l.wigAmt || 4; return o;
+  o.card = !!e.border && e.type === 'image'; o.bw = !!l.bw; o.mblur = !!l.mblur; o.blend = l.blend || 'source-over'; if (l.key && l.key.on) o.key = { c: l.key.color, tol: +l.key.tol, soft: +l.key.soft, spill: +l.key.spill }; if (l.wig) o.wig = +l.wigAmt || 4; if (l.spill) Object.assign(o, { spill: l.spillI ?? 0.45, spillR: l.spillR ?? 2.2, spillC: l.glowAuto ? e.color || '#f2b705' : l.glowColor }); else if (l.glow && l.glowLight > 0) Object.assign(o, { spill: Math.min(1, l.glowLight * 0.7), spillR: (l.glowReach || 1) * 2, spillSh: true }); return o;
 }
 function item(e, P5, st) {
   const type = { image: 'image', layer: 'image', text: 'text', shape: 'shape', null: 'group', overlay: 'fx', markup: 'mark', callout: 'callout', char: 'char' }[e.type] || 'legacy';
   const s0 = (e.segs && e.segs[0] && e.segs[0].s) || {}, a = Object.fromEntries(KEYS.map((q) => [q, sv(s0, q)])), it = mkItem(type, +e.start || 0, +e.end || 1, { id: String(e.id), name: e.name || '', parent: e.parent || null, hidden: !!e.hidden, locked: !!e.locked, size: +e.size || 100, color: e.color || '#ffffff', a });
   it.k = tracks(e); it.look = look(e.look, e); it.a.blur += (e.look && +e.look.blur) || 0; it.depth = +e.z || 0; it.space = e.pin && !e.stay ? 'world' : 'screen';
   it.in = { k: INS[e.enterT] || e.enterT || 'none', d: +e.enterD || 0.35 }; if (e.fxDir) it.in.dir = e.fxDir; it.out = { k: OUTS[e.exitT] || e.exitT || 'none', d: +e.exitD || 0.3 }; if (e.type === 'text' && !e.cont && it.out.k === 'none') it.out = { k: 'fade', d: 0.2 };
+  if (e.gls || (e.segs && e.segs.some((g) => g.glg))) { const z = e.segs[e.segs.length - 1]; it.glide = { begin: !!e.gls, end: !!(z && z.glg && Object.keys(z.glg).length) }; }
   if (e.toff) it.trim = +e.toff; if (e.fx && e.fx.length) it.hl = e.fx; if (e.fxs && e.fxs.length) it.layers = e.fxs; if (e.erase && e.erase.length) it.erase = e.erase; if (e.rig) it.rig = e.rig; if (e.slot) it.slot = { bg: 'Background', fg: 'Foreground', subj: 'Subject', text: 'Text' }[e.slot] || 'Picture'; if (e.slotAsp) it.asp = +e.slotAsp;
   if (e.segs && e.segs.some((g) => g.shp)) it.shp = e.segs.map((g) => ({ t: g.t, dur: g.dur, ease: g.ease, str: g.str, shp: g.shp }));
   if (type === 'image') { it.media = e.img || null; if (e.m3) it.m3 = e.m3; if (e.ap) it.ap = e.ap; if (e.aspd) it.apSp = +e.aspd; if (e.aloop) it.apLoop = true; if (e.ahist && e.ahist.length) it.was = e.ahist; if (e.mv && P5.mv) { it.main = true; it.scene = String(e.mvs || ''); it.space = e.pin && !e.stay ? 'world' : 'screen'; } else { const v = P5.vedits && (P5.vedits[e.vx] || P5.vedits[e.img]); if (v && v.pcs && v.pcs.length) it.pcs = cleanPieces(v.pcs); } if (e.type === 'layer') { it.plate = true; it.space = 'world'; it.drift = [+e.vx || 0, +e.vy || 0]; const i = P5.shots.findIndex((s) => s.id === e.shot); if (i >= 0) { it.start = r3(Math.max(it.start, st[i])); it.end = r3(Math.min(it.end, st[i] + P5.shots[i].dur)); if (it.end <= it.start) { it.start = r3(st[i]); it.end = r3(st[i] + P5.shots[i].dur); } } } }

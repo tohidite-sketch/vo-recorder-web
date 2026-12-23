@@ -8,7 +8,7 @@ import { newModel } from '../pack/model.js';
 export { mkHL };
 export const sync = (it) => { setEnv({ P: A.P }); D.charSync(view(it)); };
 /** put a new item on the timeline and select it */
-export function put(it, label) { fixItem(it); if (it.type === 'char') sync(it); A.P.items.push(it); select([it.id]); A.fresh = { id: it.id, t: A.t }; commit(label || 'Added ' + (it.name || 'an item').toLowerCase()); emit('added'); return it; }
+export function put(it, label) { fixItem(it); it.start = M.t3(it.start); it.end = M.t3(it.end); if (it.type === 'char') sync(it); A.P.items.push(it); select([it.id]); A.fresh = { id: it.id, t: A.t }; commit(label || 'Added ' + (it.name || 'an item').toLowerCase()); emit('added'); return it; }
 const span = (d) => { const [a, b] = newSpan(); return [a, d ? Math.min(b, a + d) : b]; };
 export const shape = (k, name) => { const [a, b] = span(); return put(M.mkItem('shape', a, b, { shape: k, name, space: 'screen', size: k === 'line' ? 700 : 420 }), 'Added a shape'); };
 export function text(o = {}, tx = {}, look = {}) { const [a, b] = span(); return put(M.mkItem('text', a, b, { text: 'Your title', ...o, tx, look: { shadow: 0.4, ...look } }), 'Added text'); }

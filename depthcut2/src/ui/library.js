@@ -32,5 +32,7 @@ function draw() {
   if (q.trim()) { const L = Object.values(CATS).flatMap(([, , f]) => [...fill(h('div'), f()).querySelectorAll('.tile')]).filter((e) => e.title.toLowerCase().includes(q.trim().toLowerCase()) || e.textContent.toLowerCase().includes(q.trim().toLowerCase())); fill(box, h('div.pad', null, find), L.length ? grid(L) : h('div.empty', null, 'Nothing by that name. Try another word.')); return; }
   fill(box, h('div.pad', null, find), h('div.kinds', null, Object.entries(CATS).map(([k, [n, ic]]) => h('button', { type: 'button', cls: k === cat ? 'on' : '', onclick: () => { cat = k; draw(); if (k === 'scene') load(); } }, icon(ic), n))), CATS[cat][2]());
 }
+/** everything that can be added, for the search box */
+export const everyTile = () => Object.values(CATS).flatMap(([n, ic, f]) => [...fill(h('div'), f()).querySelectorAll('.tile')].map((e) => ({ t: e.textContent, w: n, i: ic, f: () => e.click() })));
 export function libraryView(k) { if (k) cat = k; draw(); if (cat === 'scene' && !own.length) load(); return box; }
 

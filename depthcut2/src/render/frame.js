@@ -1,7 +1,7 @@
 // Draws one moment of the project. Same function for the preview, thumbnails and the exported video.
 import { nativeFilter } from './filters.js';
 import { clamp, ease } from '../core/ease.js';
-import { valueAt } from '../core/keys.js';
+import { valueAt, glideAt } from '../core/keys.js';
 import { valuesAt, starts, sceneAt, homeOf, clipTime, CAM, CAMK } from '../core/model.js';
 import { drawText, textHalf } from './text.js';
 import { drawInk, inkHalf } from './ink.js';
@@ -26,15 +26,8 @@ function finish(g, c, L, G, k) { const w = c.width, h = c.height, z = c.getConte
   const tint = (id, col) => { const m = tmp(id, w, h), q = m.getContext('2d'); q.drawImage(c, 0, 0); q.globalCompositeOperation = 'source-in'; q.fillStyle = col; q.fillRect(0, 0, w, h); return m; }; if (L.shadow > 0) g.drawImage(soften(tint('tsh', `rgba(0,0,0,${L.shadow})`), 20 * k, 's'), 8 * k, 14 * k); if (L.glow > 0) { const m = tint('tgl', L.glowC); for (const r of [44, 14]) g.drawImage(soften(m, r * L.glow * k, 'g'), 0, 0, w, h); } if (L.edge > 0) { const m = tint('ted', L.edgeC), e = L.edge * k; for (let i = 0; i < 12; i++) g.drawImage(m, Math.cos((i / 12) * 6.283) * e, Math.sin((i / 12) * 6.283) * e); } g.drawImage(c, 0, 0); }
 
 /* ---- camera ---- */
-/** one continuous path through every keyframe; after the last one the camera keeps drifting slowly */
-function smoothAt(tr, u, def, begin, end) {
-  if (!tr || !tr.length) return def; let r0 = 0, r1 = tr.length; for (let j = 1; j < tr.length; j++) { if (tr[j].e === 'hold' && tr[j].t <= u + 1e-9) r0 = j; } for (let j = r0 + 1; j < tr.length; j++) if (tr[j].e === 'hold') { r1 = j; break; }
-  const K = tr.slice(r0, r1), n = K.length - 1; if (n < 1 || u <= K[0].t) return K[0].v; const d = [], m = []; for (let i = 0; i < n; i++) d.push((K[i + 1].v - K[i].v) / Math.max(1e-4, K[i + 1].t - K[i].t)); m[0] = begin && !r0 ? d[0] * 0.9 : 0; m[n] = end && r1 === tr.length ? (end === 2 ? 0.45 : 0.35) * d[n - 1] : 0; if (u >= K[n].t) return K[n].v + m[n] * (end === 2 ? 2.5 * (1 - Math.exp(-(u - K[n].t) / 2.5)) : u - K[n].t);
-  for (let i = 1; i < n; i++) { const a = d[i - 1], b = d[i]; if (a * b <= 0) { m[i] = 0; continue; } const h0 = K[i].t - K[i - 1].t, h1 = K[i + 1].t - K[i].t, w1 = 2 * h1 + h0, w2 = h1 + 2 * h0; m[i] = (w1 + w2) / (w1 / a + w2 / b); }
-  let i = 0; while (i < n - 1 && u > K[i + 1].t) i++; const h = K[i + 1].t - K[i].t, s = (u - K[i].t) / h, s2 = s * s, s3 = s2 * s; return (2 * s3 - 3 * s2 + 1) * K[i].v + (s3 - 2 * s2 + s) * h * m[i] + (-2 * s3 + 3 * s2) * K[i + 1].v + (s3 - s2) * h * m[i + 1];
-}
 const SPACE = { x: 1, y: 1, z: 1, zoom: 1, pan: 1, tilt: 1, roll: 1 };
-export function camValues(s, u) { const o = {}; for (const q of CAMK) o[q] = s.cam.smooth ? smoothAt(s.cam.k[q], u, s.cam.a[q] ?? CAM[q].d, SPACE[q] && s.cam.begin, SPACE[q] && (s.cam.end ?? 1)) : valueAt(s.cam.k[q], u, s.cam.a[q] ?? CAM[q].d); o.zoom = clamp(o.zoom, 8, 400); return o; }
+export function camValues(s, u) { const o = {}; for (const q of CAMK) o[q] = s.cam.smooth ? glideAt(s.cam.k[q], u, s.cam.a[q] ?? CAM[q].d, SPACE[q] && s.cam.begin, SPACE[q] && (s.cam.end ?? 1)) : valueAt(s.cam.k[q], u, s.cam.a[q] ?? CAM[q].d); o.zoom = clamp(o.zoom, 8, 400); return o; }
 /** a flowing camera is already moving when its scene appears, and still moving when it leaves */
 const spill = (P, s) => { const i = P.scenes.findIndex((x) => x.id === s.id), pv = i > 0 ? P.scenes[i - 1].out : null, nx = i >= 0 && i < P.scenes.length - 1 ? s.out : null, on = (o) => (o && o.type !== 'cut' && o.type !== 'zoomarea' ? o.dur / 2 : 0); return [on(pv) + s.lead, on(nx) + s.lead]; };
 function flowing(P, s) { const [L, E] = spill(P, s); return s.moves.map((m) => { let a = m.at, b = m.at + Math.max(0.05, m.dur); if (a <= 0.5) a = Math.min(a, 0) - L; if (b >= s.dur - 0.5 && m.k !== 'rack') b = Math.max(b, s.dur) + E; return { ...m, at: a, dur: b - a }; }); }
@@ -139,12 +132,24 @@ export function drawItem(g, P, it, t, X) {
   if (it.hidden || it.type === 'group' || it.type === 'fx' || it.type === 'legacy' || t < it.start - 1e-6 || t >= it.end - 1e-6 && !X.keep) return;
   if (it.parent) { const p = P.items.find((q) => q.id === it.parent); if (p && (p.hidden || t < p.start - 1e-6 || t > p.end + 1e-6)) return; }
   if (it.main || it.pcs) { if (!clipTime(P, it, t)) return; }
+  if (X.dim) { const a = X.dim(it); if (a < 1) X = { ...X, dim: null, alpha: (X.alpha ?? 1) * a }; }
   const L = it.look, v = view(it), plain = X.plain;
+  if (L.spill > 0 && !plain && !X.fxNo && !X.mb && !X.noSp) { spillLight(g, P, it, t, X); X = { ...X, noSp: true }; }
   if (!plain && !X.fxNo && !X.mb && (L.glow > 0 || L.half > 0 || active(it))) { const lk = L.blend; D.effectLayers(g, v, t, (q) => { L.blend = 'source-over'; try { drawItem(q, P, it, t, { ...X, fxNo: true }); } finally { L.blend = lk; } }); return; }
   if (!X.fxIn && !X.mb && (D.FXEL[it.in.k] || D.FXEL[it.out.k]) && D.fxElDraw(g, v, t, {})) return;
   if (!X.hlIn && !X.mb && !plain && it.hl && it.hl.length && D.hlActive(v, t)) { D.drawHL(g, v, t, {}); return; }
   nest++; try { core(g, P, it, t, X, v); } finally { nest--; }
 }
+/** a glowing item throws its light on whatever is behind it */
+function spillLight(g, P, it, t, X) {
+  const L = it.look, G = geom(P, it, t, X.media, X.st), a = clamp(G.op * inout(it, t, X.nx).a, 0, 1) * (X.alpha ?? 1) * clamp(L.spill, 0, 1), big = Math.max(G.hw, G.hh) * 2 * G.sc; if (a < 0.004) return; g.save();
+  if (L.spillSh) { const M = g.getTransform(), k = Math.hypot(M.a, M.b), c = tmp('sp' + nest, g.canvas.width, g.canvas.height), q = c.getContext('2d'); q.setTransform(M); drawItem(q, P, it, t, { ...X, plain: true, alpha: 1 }); const s = soften(c, Math.min(220, big * 0.12 * (L.spillR || 2) * k), 'p'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'screen'; g.globalAlpha = a; for (let i = 0; i < 3; i++) g.drawImage(s, 0, 0, g.canvas.width, g.canvas.height); }
+  else { const r = big * (L.spillR || 2.2), col = L.spillC || L.glowC || '#ffd21f', q = g.createRadialGradient(G.X, G.Y, 0, G.X, G.Y, r); q.addColorStop(0, col); q.addColorStop(0.45, col + '66'); q.addColorStop(1, col + '00'); g.globalCompositeOperation = 'screen'; g.globalAlpha = a; g.fillStyle = q; g.fillRect(G.X - r, G.Y - r, 2 * r, 2 * r); } g.restore();
+}
+/* ---- for the 3D camera view: an item flat on its own sheet, and where that sheet stands ---- */
+export function sheet(P, it, t, media, px = 512, use = null) { const st = starts(P); setEnv({ P, st }); if (it.type !== 'fx' && it.type !== 'group') { const [hw, hh] = half(P, it, media), pad = 1.08, k = Math.min(px / (hw * 2 * pad), px / (hh * 2 * pad), 2), c = use || document.createElement('canvas'); c.width = Math.max(4, Math.round(hw * 2 * pad * k)); c.height = Math.max(4, Math.round(hh * 2 * pad * k)); const g = c.getContext('2d'); g.translate(c.width / 2, c.height / 2); g.scale(k, k); try { body(g, P, it, clamp(t, it.start, it.end - 1e-3) - it.start + (it.trim || 0), media, { plain: false, k, sc: 1, final: false }); } catch (e) { console.warn(e); } return { c, w: hw * pad, h: hh * pad, hw, hh }; } return null; }
+/** place in the world: x, y from the middle of the frame in project pixels, d its distance from the resting camera (1 = as far as the frame itself) */
+export function stand(P, it, t, media) { const G = geom(P, { ...it, space: 'screen' }, t, media), F = P.size[0] * 1.3889, v = valuesAt(it, clamp(t, it.start, it.end)), d = Math.max(0.1, 1 + it.depth + (it.plate ? 0 : v.dz / F)); return { x: (G.X - P.size[0] / 2) * d, y: (G.Y - P.size[1] / 2) * d, d, sc: G.sc * d, rot: G.rot, rx: G.rx, ry: G.ry, op: G.op, hw: G.hw, hh: G.hh }; }
 function core(g, P, it, t, X, v) {
   const { media, st } = X, G = geom(P, it, t, media, st), I = inout(it, t, X.nx), L = it.look, plain = X.plain, tt = t - it.start + (it.trim || 0), a = clamp(G.op * I.a, 0, 1) * (X.alpha ?? 1), S = G.sc * I.k, M = g.getTransform(), k = Math.hypot(M.a, M.b) || X.k, cw = g.canvas.width, ch = g.canvas.height;
   if (a < 0.003 || S < 1e-3) return;
@@ -212,7 +217,7 @@ wire({ geom: (P, it, t, media, st) => geom(P, it, t, media, st), half: (P, it, m
 export async function settle(P, t, media) { setEnv({ P, st: starts(P), final: true, draft: false, playing: false }); await Promise.all([media.seek(P, t), D.seekClips(t), readyPages(t), D.ready()]); }
 
 /** draw time t into ctx (canvas size sets the detail). opt: media, final (export), draft (fast) */
-export function render(g, P, t, opt) { const st = starts(P), s = P.scenes[sceneAt(P, t)]; if (s.choppy) t = Math.floor(t * s.choppy + 1e-6) / s.choppy; t = clamp(t, 0, Math.max(0, st.total - 1e-4)); const X = (NOW = { media: opt.media, final: !!opt.final, draft: !!opt.draft, k: g.canvas.width / P.size[0], st }); opt.media.P = P; opt.media.pass = (opt.media.pass || 0) + 1; if (!opt.final) opt.media.still = false; setEnv({ P, st, X, k: X.k, w: g.canvas.width, h: g.canvas.height, t, final: X.final, draft: X.draft, playing: !!opt.playing, fb: g.canvas, edit: opt.edit || null }); g.canvas.width && g.setTransform(1, 0, 0, 1, 0, 0);
+export function render(g, P, t, opt) { const st = starts(P), s = P.scenes[sceneAt(P, t)]; if (s.choppy) t = Math.floor(t * s.choppy + 1e-6) / s.choppy; t = clamp(t, 0, Math.max(0, st.total - 1e-4)); const X = (NOW = { media: opt.media, final: !!opt.final, draft: !!opt.draft, dim: opt.dim || null, k: g.canvas.width / P.size[0], st }); opt.media.P = P; opt.media.pass = (opt.media.pass || 0) + 1; opt.media.still = !!opt.final; setEnv({ P, st, X, k: X.k, w: g.canvas.width, h: g.canvas.height, t, final: X.final, draft: X.draft, playing: !!opt.playing, fb: g.canvas, edit: opt.edit || null }); g.canvas.width && g.setTransform(1, 0, 0, 1, 0, 0);
   const on = s.blur === 'on' || (s.blur !== 'off' && P.camBlur); let mv = 0; if (on && !opt.draft) { const i = sceneAt(P, t), u = t - st[i], h = P.shutter / P.fps / 2, a = cameraAt(P, s, u - h), b = cameraAt(P, s, u + h), [w, H] = P.size; const q = (c, x, y) => { let X0 = (x - c.cx * w) * c.s + w / 2, Y0 = (y - c.cy * H) * c.s + H / 2; if (c.M) return [c.M[0] * X0 + c.M[2] * Y0 + c.M[4], c.M[1] * X0 + c.M[3] * Y0 + c.M[5]]; return [X0, Y0]; }; for (const [x, y] of [[0, 0], [w, 0], [0, H], [w, H], [w / 2, H / 2]]) { const p = q(a, x, y), r = q(b, x, y); mv = Math.max(mv, Math.hypot(p[0] - r[0], p[1] - r[1])); } }
   g.imageSmoothingQuality = 'high'; if (mv < 3) { frame1(g, P, t, X); return; }
   const n = Math.round(clamp(mv / (opt.final ? 2.5 : 7), 3, opt.final ? 13 : 5)), c = tmp('mb', g.canvas.width, g.canvas.height), q = c.getContext('2d'); for (let i = 0; i < n; i++) { frame1(q, P, clamp(t + (((i + 0.5) / n - 0.5) * P.shutter) / P.fps, 0, st.total - 1e-4), X); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1 / (i + 1); g.drawImage(c, 0, 0); } g.globalAlpha = 1; }

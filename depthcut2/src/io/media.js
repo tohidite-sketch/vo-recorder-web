@@ -2,6 +2,7 @@ import { clipTime } from '../core/model.js';
 import { setMedia } from '../pack/env.js';
 import { ANM_EXT, anmParse, addAnim, anmStop } from '../pack/pages.js';
 import { openModel } from '../pack/model.js';
+import { lighten } from './proxy.js';
 // Pictures, videos, sounds, animations and 3D models. Files are kept in the browser's own storage (IndexedDB), so a project reopens with its media.
 const DB = 'depthcut2'; let db = null;
 const open = () => db || (db = new Promise((res) => { try { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => { r.result.createObjectStore('files'); r.result.createObjectStore('docs'); }; r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch { res(null); } }));
@@ -18,7 +19,9 @@ export class Media {
   dims(n) { const a = this.m.get(n); return a && a.w ? [a.w, a.h] : null; }
   list() { return [...this.m.values()]; }
   /** another project: let go of the files of the last one */
-  reset(id) { if (this.scope === id) return; for (const a of this.m.values()) { if (a.kind === 'anim') anmStop(a.name); if (a.kind === 'video' && a.el && a.el.pause) { a.el.pause(); a.el.removeAttribute('src'); a.el.load(); } if (a.url) URL.revokeObjectURL(a.url); } this.m.clear(); this.keyed.clear(); this.scope = id; }
+  reset(id) { if (this.scope === id) return; for (const a of this.m.values()) { if (a.kind === 'anim') anmStop(a.name); for (const v of [a.full, a.light]) if (v) { v.pause(); v.removeAttribute('src'); v.load(); } if (a.url) URL.revokeObjectURL(a.url); } this.m.clear(); this.keyed.clear(); this.scope = id; }
+  /** every player behind a video: the original and its light copy */
+  players() { return this.list().flatMap((a) => (a.kind === 'video' ? [a.full, a.light].filter(Boolean) : [])); }
   /** files are kept per project, so two projects can both have a "1.png" */
   path(n) { return (this.scope || '') + '/' + n; }
   store(n, blob) { store.put('files', this.path(n), blob); const P = this.P; if (P) { P.files = P.files || []; if (!P.files.includes(n)) P.files.push(n); } }
@@ -29,7 +32,7 @@ export class Media {
     const kind = kindOf(name, blob.type), a = { name, kind, type: kind === 'video' ? 'video' : 'image', blob, url: URL.createObjectURL(blob), ready: false, w: 0, h: 0, dur: 0 }; this.m.set(name, a); if (keep) this.store(name, blob);
     try {
       if (kind === 'image') { const i = new Image(); i.src = a.url; await i.decode().catch(() => new Promise((r, j) => { i.onload = r; i.onerror = j; if (i.complete && i.naturalWidth) r(); })); a.el = i; a.w = i.naturalWidth || 1000; a.h = i.naturalHeight || 1000; a.thumb = this.thumb(i, a.w, a.h); }
-      else if (kind === 'video') { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = a.url; await new Promise((r, j) => { v.onloadeddata = r; v.onerror = () => j(new Error('This video format cannot be played here.')); setTimeout(() => j(new Error('This video took too long to open.')), 15000); }); a.el = v; a.w = v.videoWidth; a.h = v.videoHeight; a.dur = v.duration; v.onseeked = () => this.changed(); a.thumb = this.thumb(v, a.w, a.h); }
+      else if (kind === 'video') { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = a.url; await new Promise((r, j) => { v.onloadeddata = r; v.onerror = () => j(new Error('This video format cannot be played here.')); setTimeout(() => j(new Error('This video took too long to open.')), 15000); }); a.full = v; Object.defineProperty(a, 'el', { configurable: true, get: () => (a.light && !this.still && !this.whole ? a.light : a.full), set() {} }); a.w = v.videoWidth; a.h = v.videoHeight; a.dur = v.duration; v.onseeked = () => this.changed(); a.thumb = this.thumb(v, a.w, a.h); setTimeout(() => lighten(this, a), 1500); }
       else if (kind === 'model') { a.m3 = {}; this.changed(name); const m = await openModel(blob); a.m3.model = m.model; a.m3.info = m.info; a.thumb = m.thumb; const c = document.createElement('canvas'); c.width = 16; c.height = 9; a.el = c; const P = () => this.P || { size: [1920, 1080] }; Object.defineProperties(a, { w: { get: () => P().size[0], set() {} }, h: { get: () => P().size[1], set() {} } }); }
       else { a.dur = 0; const b = await this.decode(name); a.dur = b.duration; a.peaks = peaks(b, 2400); }
       a.ready = true;
