@@ -11586,6 +11586,10 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
  if(b.id==='apPrev'&&el.ahist&&el.ahist.length){const prev=el.ahist.pop();if(assets[prev]){el.img=prev;el.ap={};commit();refresh();dirty=true;toast('Back to the previous version.')}}});
 (()=>{const st=document.createElement('style');st.textContent=`.anmps{grid-template-columns:1fr 1fr}.anmps .fld.wide{grid-column:1/-1}.anmps input[type=color]{width:100%;height:32px;padding:2px}
 .anmerr{color:#f0a35e}.anmchg{margin-top:10px;padding-top:8px;border-top:1px solid var(--line2)}.anmchg label{display:block;font-size:12px;color:var(--mut);margin-bottom:4px}.anmchg textarea{width:100%;resize:vertical;font:inherit;font-size:13px;padding:7px 9px;border-radius:8px;border:1px solid var(--line2);background:var(--p2);color:var(--ink)}`;document.head.appendChild(st)})();
+/* Windows app: an animation saved in a project's media folder is reopened as an animation (not as a picture) */
+(()=>{try{if(typeof DCLINK==='undefined'||!DCLINK||!DCLINK.loadPath)return;const f=DCLINK.loadPath;DCLINK.loadPath=async function(name,p){if(!ANM_EXT.test(name||''))return f.apply(this,arguments);
+ const r=await fetch('depthcut://app/__media__?p='+encodeURIComponent(p));if(!r.ok)throw new Error(r.status===404?'not found':'could not read ('+r.status+')');const tx=await r.text();
+ addAssetFile(new File([tx],name,{type:'text/html'}),true);if(assets[name])assets[name].path=p;try{IDB.put('p:'+name,{path:p,size:tx.length,t:Date.now()})}catch(e){}return true}}catch(e){}})();
 
 /* ================= Animate…: describe an animation, Claude writes it, it lands at the playhead =================
    Only where Depth Cut is opened from Claude (it asks Claude with the viewer's own account). */
@@ -11723,6 +11727,59 @@ function dccDialog(after){let m=document.getElementById('dccDlg');if(m)m.remove(
   catch(err){st('Could not save the key: '+(err&&err.message||err))}finally{const g=$m('dccGo');if(g)g.disabled=false}}}
 (()=>{const st=document.createElement('style');st.textContent=`.dcctx{margin:0;font-size:13px;line-height:1.5;color:var(--mut)}ol.dcctx{padding-left:20px}.dcctx b{color:var(--ink)}
 .lnk{background:none;border:0;padding:0;color:var(--acc);font:inherit;text-decoration:underline;cursor:pointer}#dccK{width:100%;font:inherit;font-size:14px;padding:8px 10px;border-radius:9px;border:1px solid var(--line2);background:var(--p2);color:var(--ink)}`;document.head.appendChild(st)})();
+
+/* ================= Claude Desktop → Depth Cut: animations arrive at the playhead =================
+   The "Depth Cut" extension in Claude Desktop (your Claude subscription) talks to this app on this computer only.
+   Claude asks for the context, writes the animation, sends it; Depth Cut test-plays it and places it at the playhead. */
+function anmPlace(code,info,meta,title){const t=playhead,name=anmName(meta.prompt||title||'animation');anmMakeAsset(name,code,Object.assign({made:Date.now(),title:title||info.title||''},meta));
+ try{IDB.put('a:'+name,{blob:assets[name].blob,t:Date.now()})}catch(_){}
+ const el=mkEl('image',r3(t),r3(t+info.duration),{img:name,name:'Animation: '+String(title||info.title||meta.prompt||'Claude').slice(0,32),size:W(),pin:false,enterT:'none',exitT:'none',border:false,s:{x:.5,y:.5}});
+ el.ahist=[];P.els.push(el);select([el.id]);commit();try{buildBin()}catch(e){}refresh();dirty=true;return el}
+function anmSel(){let el=sel.ids.length===1&&elById(sel.ids[0]);if(el&&el.img&&assets[el.img]&&assets[el.img].anim)return el;
+ return P.els.find(e=>e.type==='image'&&e.img&&assets[e.img]&&assets[e.img].anim&&playhead>=e.start&&playhead<=e.end)||null}
+function anmSpecFor(){return ANM_SPEC({w:P.size[0],h:P.size[1],dur:4,place:'what the user asks for (whole frame if they do not say)',bg:''})
+ .replace('duration: 4,                   // seconds','duration: 4,                   // seconds: pick what fits the request (usually 2 to 12)')
+ .replace(/Reply with ONE[^\n]*$/,'Send the complete code to Depth Cut with the depthcut_add_animation tool (or depthcut_update_animation to change the selected one).')}
+const BRIDGE={async context(){const i=shotAt(playhead),sh=P.shots[i],a=starts().a,el=anmSel();
+  return{project:P.name||'Untitled project',size:{width:P.size[0],height:P.size[1]},fps:P.fps||30,playhead:fmt(playhead),playheadSeconds:r3(playhead),
+   scene:{number:i+1,name:sh&&sh.label||'',starts:fmt(a[i]),length:r3(sh?sh.dur:0),secondsLeftInScene:r3(a[i]+(sh?sh.dur:0)-playhead)},
+   selectedAnimation:el?{title:(assets[el.img].anim.meta||{}).title||el.name,request:(assets[el.img].anim.meta||{}).prompt||'',start:fmt(el.start),end:fmt(el.end)}:null,
+   animationFormat:anmSpecFor()}},
+ async frame(){const d=fb.toDataURL('image/jpeg',.82);return{data:d.split(',')[1],mime:'image/jpeg',width:fb.width,height:fb.height,at:fmt(playhead)}},
+ async add(p){const code=String(p&&p.code||'');if(!/ANIM/.test(code))return{ok:false,error:'the code must define const ANIM'};toast('Claude sent an animation. Testing it…');
+  const T=await anmTest(code);if(T.err)return{ok:false,error:T.err};const title=String(p.title||T.info.title||'').slice(0,60);
+  const el=anmPlace(code,T.info,{prompt:String(p.request||title||'').slice(0,500),place:'full',via:'Claude Desktop'},title);
+  toast(`Claude's animation “${title||'animation'}” placed at ${fmt(el.start)}.`);return{ok:true,title:title||'animation',at:fmt(el.start),scene:shotAt(el.start)+1,duration:r3(T.info.duration),warn:T.warn||''}},
+ async getcode(){const el=anmSel();if(!el)return{error:'No animation is selected or under the playhead in Depth Cut.'};const a=assets[el.img];
+  return{title:(a.anim.meta||{}).title||el.name,request:(a.anim.meta||{}).prompt||'',code:a.anim.code,editorValues:el.ap||{},start:fmt(el.start),end:fmt(el.end)}},
+ async update(p){const el=anmSel();if(!el)return{ok:false,error:'No animation is selected in Depth Cut'};const code=String(p&&p.code||'');toast('Claude sent a new version. Testing it…');
+  const T=await anmTest(code);if(T.err)return{ok:false,error:T.err};const old=assets[el.img],meta=Object.assign({},old.anim.meta||{},{made:Date.now(),title:T.info.title||(old.anim.meta||{}).title,changes:((old.anim.meta||{}).changes||[]).concat([String(p.change||'changed by Claude')])});
+  const name=anmName(meta.prompt||meta.title||'animation');anmMakeAsset(name,code,meta);try{IDB.put('a:'+name,{blob:assets[name].blob,t:Date.now()})}catch(_){}
+  (el.ahist||(el.ahist=[])).push(el.img);el.img=name;el.ap={};const D0=old.anim.info?old.anim.info.duration:0;if(Math.abs(D0-T.info.duration)>.05)el.end=r3(el.start+T.info.duration/(+el.aspd||1));
+  select([el.id]);commit();try{buildBin()}catch(e){}refresh();dirty=true;toast('Claude updated the animation. “Previous version” goes back.');return{ok:true,title:meta.title||'animation'}}};
+if(window.dcNative&&dcNative.onBridge){dcNative.onBridge(async(id,method,params)=>{let r;try{const f=BRIDGE[method];r=f?{result:await f(params)}:{error:'unknown request '+method}}catch(e){r={error:String(e&&e.message||e)}}dcNative.bridgeReply(id,r)})}
+/* the wand in the Windows app: Claude Desktop (your subscription) first, an API key as the other way */
+function cdDialog(){let m=document.getElementById('cdDlg');if(m)m.remove();m=document.createElement('div');m.id='cdDlg';m.className='anmdlg';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-labelledby','cdH');
+ const seen=(()=>{try{return localStorage.getItem('dc-cdext')==='1'}catch(e){return false}})();
+ m.innerHTML=`<form class="anmbox"><h2 id="cdH">Animate with Claude <small>at ${fmt(playhead)} · scene ${shotAt(playhead)+1}</small></h2>
+  <p class="dcctx">Uses <b>your Claude subscription</b> through the Claude desktop app. Ask there, and Claude sends the animation straight to the playhead here.</p>
+  <ol class="dcctx"><li>${seen?'The Depth Cut extension is installed. <button type="button" class="lnk" id="cdExt">Install it again</button>':'<b>Once:</b> <button type="button" class="btn sm" id="cdExt">Install the Depth Cut extension in Claude</button> then click <b>Install</b> in Claude.'}</li>
+  <li>Describe the animation, then open Claude. Sign in there if it asks.</li></ol>
+  <label for="cdP">Describe the animation (optional, you can also type it in Claude)</label><textarea id="cdP" rows="3" placeholder="e.g. A map of India draws in, then a red arrow goes from Delhi to Mumbai with “1,400 km”"></textarea>
+  <p class="anmst" id="cdSt" aria-live="polite"></p>
+  <div class="acts"><button type="button" class="lnk" id="cdKey" style="margin-right:auto">Use an API key instead</button><button type="submit" class="btn pri" id="cdGo">Open Claude</button><button type="button" class="btn" id="cdX">Close</button></div></form>`;
+ document.body.appendChild(m);const $m=id=>m.querySelector('#'+id),st=x=>{$m('cdSt').textContent=x};$m('cdP').focus();
+ const close=()=>{m.remove();document.removeEventListener('keydown',kd,true)},kd=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close()}};document.addEventListener('keydown',kd,true);
+ $m('cdX').onclick=close;$m('cdKey').onclick=()=>{close();if(DCC.connected)anmDialog();else dccDialog(()=>anmDialog())};
+ $m('cdExt').onclick=async()=>{st('Opening the extension in Claude…');const r=await dcNative.installClaudeExt();if(r&&r.ok){try{localStorage.setItem('dc-cdext','1')}catch(e){}st('In Claude, click Install (and turn the extension on). Then come back and click Open Claude.')}
+  else st('Could not open it automatically'+(r&&r.path?`. It is saved as ${r.path}: open that file, or in Claude go to Settings → Extensions and drag it in.`:': '+(r&&r.message||'')))};
+ m.querySelector('form').onsubmit=async e=>{e.preventDefault();const d=$m('cdP').value.trim();
+  const q=d?`Make this animation for my video in Depth Cut and send it to Depth Cut at the playhead: ${d}`:'';const r=await dcNative.openClaude(q);
+  if(r!==true){st('Could not open Claude: '+r+'. Open the Claude app yourself and ask it to “make an animation and send it to Depth Cut”.');return}
+  close();toast(d?'Claude is open with your request. Press Enter there; the animation will arrive here.':'Claude is open. Ask it for an animation and to send it to Depth Cut.')}}
+if(window.dcNative&&dcNative.openClaude){const w0=anmWhy;anmWhy=function(){return cdDialog()};
+ /* with an API key connected the wand still offers both: Claude Desktop is the default */
+ setInterval(()=>{const b=document.getElementById('bAnim');if(b&&!b.__cd){b.__cd=1;b.onclick=()=>cdDialog();b.title='Animate with Claude: ask in Claude and it lands at the playhead'}},1500)}
 
 
 /* ---------- shell: menus, panes, project name ---------- */
