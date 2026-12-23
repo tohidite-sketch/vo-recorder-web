@@ -11491,6 +11491,201 @@ function mbAllApply(){P.shots.forEach((sh,i)=>{if(!sh.mbAll)return;for(const e o
  for(const el of sceneEls(i))if(el.look)el.look.mblur=sh.mbAll;commit();refresh();dirty=true;toast(sh.mbAll?'Motion blur on for everything in this scene.':'Motion blur off for this scene.')};return r}})();
 (()=>{const c=commit;commit=function(){try{mbAllApply()}catch(e){}return c.apply(this,arguments)}})();
 
+/* ================= animations: code that draws itself at any moment, as an element on the timeline =================
+   An animation is a small program: const ANIM={width,height,duration,params,draw(ctx,t,p,W,H)}. It runs in its own worker
+   (no page, no files, no network) and hands back pictures of any moment. Depth Cut shows it like a picture element, so it can
+   be moved, scaled, put in depth, filmed by the camera, blurred, faded and rendered frame-exact.
+   It is stored as a small .dcanim.html file: the code, plus what it was asked to do. */
+const ANM={workers:new Map(),cache:new Map(),wait:new Map(),seq:0,max:24};
+const ANM_PRE=`"use strict";
+self.fetch=undefined;self.XMLHttpRequest=undefined;self.WebSocket=undefined;self.EventSource=undefined;self.importScripts=undefined;
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),lerp=(a,b,t)=>a+(b-a)*t,prog=(t,a,b)=>b>a?clamp((t-a)/(b-a),0,1):(t>=a?1:0);
+const ease={linear:x=>x,inQuad:x=>x*x,outQuad:x=>1-(1-x)*(1-x),inOutQuad:x=>x<.5?2*x*x:1-Math.pow(-2*x+2,2)/2,inCubic:x=>x*x*x,outCubic:x=>1-Math.pow(1-x,3),inOutCubic:x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2,
+ outQuart:x=>1-Math.pow(1-x,4),inOutQuart:x=>x<.5?8*x**4:1-Math.pow(-2*x+2,4)/2,outExpo:x=>x>=1?1:1-Math.pow(2,-10*x),inOutExpo:x=>x<=0?0:x>=1?1:x<.5?Math.pow(2,20*x-10)/2:(2-Math.pow(2,-20*x+10))/2,
+ outBack:x=>{const c1=1.70158,c3=c1+1;return 1+c3*Math.pow(x-1,3)+c1*Math.pow(x-1,2)},inOutBack:x=>{const c=1.70158*1.525;return x<.5?(Math.pow(2*x,2)*((c+1)*2*x-c))/2:(Math.pow(2*x-2,2)*((c+1)*(x*2-2)+c)+2)/2},
+ outElastic:x=>x<=0?0:x>=1?1:Math.pow(2,-10*x)*Math.sin((x*10-.75)*(2*Math.PI)/3)+1,outBounce:x=>{const n=7.5625,d=2.75;if(x<1/d)return n*x*x;if(x<2/d)return n*(x-=1.5/d)*x+.75;if(x<2.5/d)return n*(x-=2.25/d)*x+.9375;return n*(x-=2.625/d)*x+.984375}};
+const rnd=i=>{const x=Math.sin(i*127.1+311.7)*43758.5453;return x-Math.floor(x)};
+let __s=12345;Math.random=()=>{__s=(__s*16807)%2147483647;return(__s-1)/2147483646};
+`;
+const ANM_POST=`
+;let __cv=null,__cx=null;
+const __defs=()=>{const o={};for(const[k,v]of Object.entries(ANIM.params||{}))o[k]=v&&typeof v==='object'&&'value'in v?v.value:v;return o};
+self.onmessage=e=>{const m=e.data;
+ if(m.info){const ps={};for(const[k,v]of Object.entries(ANIM.params||{}))ps[k]=v&&typeof v==='object'?{label:String(v.label||k),type:String(v.type||'text'),value:v.value,min:v.min,max:v.max,step:v.step}:{label:k,type:typeof v==='number'?'number':'text',value:v};
+  postMessage({info:{width:+ANIM.width||${'${W0}'},height:+ANIM.height||${'${H0}'},duration:+ANIM.duration||4,params:ps,title:String(ANIM.title||'')}});return}
+ const w=m.w|0,h=m.h|0;if(!__cv||__cv.width!==w||__cv.height!==h){__cv=new OffscreenCanvas(w,h);__cx=__cv.getContext('2d')}
+ __s=12345;const W=+ANIM.width||${'${W0}'},H=+ANIM.height||${'${H0}'};__cx.setTransform(1,0,0,1,0,0);__cx.globalAlpha=1;__cx.globalCompositeOperation='source-over';__cx.clearRect(0,0,w,h);__cx.save();__cx.scale(w/W,h/H);
+ const t0=performance.now();let err=null;try{ANIM.draw(__cx,m.t,Object.assign(__defs(),m.p||{}),W,H)}catch(x){err=String(x&&x.message||x)+(x&&x.stack?' | '+String(x.stack).split('\\n').slice(0,3).join(' / '):'')}
+ __cx.restore();const bmp=__cv.transferToImageBitmap();postMessage({id:m.id,bmp,err,ms:performance.now()-t0},[bmp])};`;
+function anmSource(code){const W0=P.size[0],H0=P.size[1];return ANM_PRE+'\n'+code+'\n'+ANM_POST.split('${W0}').join(W0).split('${H0}').join(H0)}
+/* one worker per animation file; answers come back by id */
+function anmWorker(name){let w=ANM.workers.get(name);if(w)return w;const a=assets[name];if(!a||!a.anim)return null;
+ const url=URL.createObjectURL(new Blob([anmSource(a.anim.code)],{type:'text/javascript'}));let wk;try{wk=new Worker(url)}catch(e){a.anim.err='This browser could not start the animation: '+e.message;return null}
+ w={wk,url,pend:new Map(),err:null};wk.onmessage=e=>{const m=e.data;if(m.info){w.info=m.info;(w.onInfo||[]).forEach(f=>f(m.info));w.onInfo=[];return}const f=w.pend.get(m.id);if(f){w.pend.delete(m.id);f(m)}};
+ wk.onerror=e=>{e.preventDefault&&e.preventDefault();w.err=(e.message||'the animation code has an error')+(e.lineno?` (line ${Math.max(1,e.lineno-ANM_PRE.split('\n').length)})`:'');a.anim.err=w.err;(w.onInfo||[]).forEach(f=>f(null));w.onInfo=[];w.pend.forEach(f=>f({err:w.err}));w.pend.clear();dirty=true};
+ ANM.workers.set(name,w);return w}
+function anmInfo(name,ms=4000){const w=anmWorker(name);if(!w)return Promise.resolve(null);if(w.info)return Promise.resolve(w.info);if(w.err)return Promise.resolve(null);
+ return new Promise(r=>{(w.onInfo||(w.onInfo=[])).push(r);w.wk.postMessage({info:1});setTimeout(()=>r(w.info||null),ms)})}
+function anmAsk(name,t,p,wpx,hpx){const w=anmWorker(name);if(!w||w.err)return Promise.resolve({err:w&&w.err||'not ready'});const id=++ANM.seq;
+ return new Promise(r=>{w.pend.set(id,r);w.wk.postMessage({id,t,p,w:wpx,h:hpx});setTimeout(()=>{if(w.pend.has(id)){w.pend.delete(id);r({err:'timed out drawing the animation (over 8 s for one frame)'})}},8000)})}
+function anmStop(name){const w=ANM.workers.get(name);if(w){try{w.wk.terminate()}catch(e){}URL.revokeObjectURL(w.url);ANM.workers.delete(name)}for(const k of [...ANM.cache.keys()])if(k.startsWith(name+'|')){try{ANM.cache.get(k).close()}catch(e){}ANM.cache.delete(k)}}
+/* where on its own clock an element is at local time tt */
+function anmT(el,tt,D){const sp=+el.aspd||1;let u=tt*sp;if(el.aloop&&D>0){u=((u%D)+D)%D}else u=clamp(u,0,Math.max(0,D-1e-4));return u}
+function anmPx(el,a){const iw=a.el.naturalWidth||a.el.width||P.size[0],ih=a.el.naturalHeight||a.el.height||P.size[1],k=(fb&&fb.width?fb.width:P.size[0])/W();let w=Math.round(clamp((el.size||iw)*k,16,4096));w=Math.min(w,Math.round(iw*(exporting?2:1)));w=Math.max(16,Math.round(w/8)*8);const h=Math.max(16,Math.round(w*ih/iw));return[w,h]}
+function anmKey(name,el,fi,w){return `${name}|${JSON.stringify(el.ap||{})}|${w}|${fi}`}
+function anmGet(name,el,u,want){const a=assets[name],fps=P.fps||30,fi=Math.round(u*fps),[w,h]=anmPx(el,a),k=anmKey(name,el,fi,w);const b=ANM.cache.get(k);if(b){ANM.cache.delete(k);ANM.cache.set(k,b);return b}
+ if(want!==false&&!ANM.wait.has(k)){const pr=anmAsk(name,fi/fps,el.ap||{},w,h).then(m=>{ANM.wait.delete(k);if(m&&m.bmp){ANM.cache.set(k,m.bmp);a.anim.ms=m.ms;while(ANM.cache.size>ANM.max){const k0=ANM.cache.keys().next().value;try{ANM.cache.get(k0).close()}catch(e){}ANM.cache.delete(k0)}dirty=true}if(m&&m.err){a.anim.err=m.err;dirty=true}return m});ANM.wait.set(k,pr)}return null}
+/* draw the right moment into the asset's canvas just before the element is painted */
+const _paintBodyANM=paintBody;paintBody=function(g,el,tt,k,o){const a=el&&el.type==='image'&&el.img&&assets[el.img];if(a&&a.anim){const D=a.anim.info?a.anim.info.duration:4,u=anmT(el,tt,D);
+  const b=anmGet(el.img,el,u);const c=a.el,q=c.getContext('2d');
+  if(b){if(c.width!==b.width||c.height!==b.height){c.width=b.width;c.height=b.height;c.complete=true}q.clearRect(0,0,c.width,c.height);q.drawImage(b,0,0);a.anim.shown=Math.round(u*(P.fps||30))}
+  else if(!a.anim.shown&&a.anim.shown!==0){q.clearRect(0,0,c.width,c.height)}
+  if(playing&&!exporting){const fps=P.fps||30;for(let j=1;j<=3;j++)anmGet(el.img,el,anmT(el,tt+j/fps,D))}}
+ return _paintBodyANM.apply(this,arguments)};
+/* renders and Check frame wait until every animation on screen has drawn this moment (and its neighbours, for motion blur) */
+const _seekVideosANM=seekVideos;seekVideos=async function(t){const r=await _seekVideosANM.apply(this,arguments);const jobs=[],fps=P.fps||30;
+ for(const e of P.els){if(e.type!=='image'||!e.img||t<e.start-1e-6||t>e.end+1e-6)continue;const a=assets[e.img];if(!a||!a.anim)continue;if(!a.anim.info)await anmInfo(e.img);const D=a.anim.info?a.anim.info.duration:4;
+  const tt=t-e.start+(e.toff||0);for(const d of [0,-1,1]){const u=anmT(e,tt+d/fps,D);anmGet(e.img,e,u);const fi=Math.round(u*fps),[w]=anmPx(e,a),k=anmKey(e.img,e,fi,w);const p=ANM.wait.get(k);if(p)jobs.push(p)}}
+ if(jobs.length)await Promise.race([Promise.all(jobs),new Promise(z=>setTimeout(z,10000))]);return r};
+/* make an animation asset from its file (or from fresh code) */
+const ANM_EXT=/\.dcanim\.html?$/i;
+function anmFileText(code,meta){const LT='<',safe=s=>String(s).split(LT+'/').join(LT+'\\/').split(LT+'!--').join(LT+'\\!--');return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(meta.title||'Animation')} · Depth Cut animation</title></head>
+<body style="margin:0;font:14px system-ui;background:#16171a;color:#ddd;padding:20px"><p>This is a Depth Cut animation. Import it into Depth Cut to use it.</p>
+${LT}script id="dcmeta" type="application/json">${safe(JSON.stringify(meta))}<\/script>
+${LT}script id="dcanim" type="text/plain">${safe(code)}<\/script></body></html>`}
+function anmParse(text){const LT='<',g=(id)=>{const m=new RegExp(LT+'script id="'+id+'"[^>]*>([\\s\\S]*?)'+LT+'\\/script>').exec(text);return m?m[1].split(LT+'\\/').join(LT+'/').split(LT+'\\!--').join(LT+'!--'):null};const code=g('dcanim');let meta={};try{meta=JSON.parse(g('dcmeta')||'{}')}catch(e){}return code?{code,meta}:null}
+function anmMakeAsset(name,code,meta,blob){const c=document.createElement('canvas');c.width=P.size[0];c.height=P.size[1];c.complete=true;c.naturalWidth=c.width;c.naturalHeight=c.height;
+ const f=blob||new File([anmFileText(code,meta)],name,{type:'text/html'});anmStop(name);
+ assets[name]={url:'',type:'image',el:c,thumb:'',blob:f,anim:{code,meta,info:null,err:null}};
+ anmInfo(name).then(info=>{const a=assets[name];if(!a)return;if(info){a.anim.info=info;c.width=info.width;c.height=info.height;c.naturalWidth=info.width;c.naturalHeight=info.height;
+   anmAsk(name,info.duration*.6,{},320,Math.round(320*info.height/info.width)).then(m=>{if(m&&m.bmp){const t=document.createElement('canvas');t.width=m.bmp.width;t.height=m.bmp.height;const q=t.getContext('2d');q.fillStyle='#2a2d33';q.fillRect(0,0,t.width,t.height);q.drawImage(m.bmp,0,0);a.thumb=t.toDataURL('image/jpeg',.8);try{buildBin()}catch(e){}}})}
+  dirty=true;try{buildTL()}catch(e){}try{const se=sel&&sel.ids.length===1&&elById(sel.ids[0]);if(se&&se.img===name&&tab==='el')refresh()}catch(e){}});return name}
+(()=>{const f=addAssetFile;addAssetFile=function(file,noStore){if(file&&ANM_EXT.test(file.name||'')){if(!noStore)try{IDB.put('a:'+file.name,{blob:file,t:Date.now()})}catch(e){}
+  const name=file.name;assets[name]={url:'',type:'image',el:Object.assign(document.createElement('canvas'),{width:16,height:16}),thumb:'',blob:file,anim:{code:'',meta:{},info:null}};
+  file.text().then(tx=>{const p=anmParse(tx);if(!p){assets[name].anim.err='This file is not a Depth Cut animation.';return}anmMakeAsset(name,p.code,p.meta,file)});return name}
+ return f.apply(this,arguments)}})();
+/* the Animation section in the Element tab */
+function anmSection(el){const a=el&&el.type==='image'&&el.img&&assets[el.img];if(!a||!a.anim)return'';const I=a.anim.info,pr=I?I.params:{},v=Object.assign({},...Object.entries(pr).map(([k,d])=>({[k]:d.value})),el.ap||{});
+ const fld=Object.entries(pr).map(([k,d])=>{const id='ap_'+k.replace(/[^a-z0-9_]/gi,'_'),val=v[k];
+  if(d.type==='color')return `<div class="fld"><label for="${id}">${esc(d.label)}</label><input type="color" id="${id}" data-ap="${esc(k)}" value="${esc(String(val||'#ffffff'))}"></div>`;
+  if(d.type==='number')return `<div class="fld"><label for="${id}">${esc(d.label)}</label><input type="number" id="${id}" data-ap="${esc(k)}" value="${esc(String(val))}"${d.min!=null?` min="${+d.min}"`:''}${d.max!=null?` max="${+d.max}"`:''}${d.step!=null?` step="${+d.step}"`:' step="any"'}></div>`;
+  return `<div class="fld wide"><label for="${id}">${esc(d.label)}</label><input type="text" id="${id}" data-ap="${esc(k)}" value="${esc(String(val==null?'':val))}"></div>`}).join('');
+ const hist=el.ahist||[],ai=typeof ANMAI!=='undefined'&&ANMAI.ok;
+ return ps('agen','Animation code',`${a.anim.err?`<p class="hint anmerr">${esc(a.anim.err)}</p>`:''}${I?`<p class="hint">${esc(a.anim.meta&&a.anim.meta.prompt?('“'+String(a.anim.meta.prompt).slice(0,140)+'”'):'')} · ${I.duration.toFixed(1)}s · ${I.width}×${I.height}${a.anim.ms?` · ${a.anim.ms.toFixed(0)} ms a frame`:''}</p>`:'<p class="hint">Loading the animation…</p>'}
+  ${fld?`<div class="fl anmps">${fld}</div>`:''}
+  <div class="fl"><div class="fld"><label for="apSp">Speed</label><input type="number" id="apSp" min=".1" max="8" step=".05" value="${+el.aspd||1}"></div>${tgl('apLoop','Loop',!!el.aloop,'repeat instead of holding the last frame')}</div>
+  <div class="acts"><button type="button" class="btn sm" id="apFit" title="Make the element as long as the animation">Fit length to animation</button>${hist.length?`<button type="button" class="btn sm" id="apPrev" title="Go back to the previous version">↶ Previous version (${hist.length})</button>`:''}</div>
+  ${ai?`<div class="anmchg"><label for="apChg">Change it</label><textarea id="apChg" rows="2" placeholder="e.g. slower, make the arrow gold, add a label under the map"></textarea><div class="acts"><button type="button" class="btn sm pri" id="apChgGo">Change it</button><span class="hint" id="apChgSt" aria-live="polite"></span></div></div>`:''}`,{force:true,meta:I?I.duration.toFixed(1)+'s':''})}
+(()=>{const f=veSection;veSection=function(el){return f.apply(this,arguments)+anmSection(el)};try{if(!IORDER.includes('agen'))IORDER.splice(Math.max(0,IORDER.indexOf('vedit')),0,'agen');ISHORT.agen='Generated'}catch(e){}})();
+document.addEventListener('input',e=>{const t=e.target;if(!t||!t.dataset||t.dataset.ap==null)return;const el=elById(sel.ids[0]);if(!el)return;const a=assets[el.img];const d=a&&a.anim&&a.anim.info&&a.anim.info.params[t.dataset.ap];
+ el.ap=Object.assign({},el.ap||{},{[t.dataset.ap]:d&&d.type==='number'?+t.value:t.value});dirty=true});
+document.addEventListener('change',e=>{const t=e.target;if(!t)return;const el=elById(sel.ids[0]);if(!el)return;
+ if(t.dataset&&t.dataset.ap!=null){commit();return}if(t.id==='apSp'){el.aspd=clamp(+t.value||1,.1,8);commit();dirty=true}else if(t.id==='apLoop'){el.aloop=t.checked;commit();dirty=true}});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#apFit,#apPrev');if(!b)return;const el=elById(sel.ids[0]);if(!el)return;const a=assets[el.img];
+ if(b.id==='apFit'&&a&&a.anim&&a.anim.info){el.end=r3(el.start+a.anim.info.duration/(+el.aspd||1));commit();refresh();toast('Length now matches the animation.')}
+ if(b.id==='apPrev'&&el.ahist&&el.ahist.length){const prev=el.ahist.pop();if(assets[prev]){el.img=prev;el.ap={};commit();refresh();dirty=true;toast('Back to the previous version.')}}});
+(()=>{const st=document.createElement('style');st.textContent=`.anmps{grid-template-columns:1fr 1fr}.anmps .fld.wide{grid-column:1/-1}.anmps input[type=color]{width:100%;height:32px;padding:2px}
+.anmerr{color:#f0a35e}.anmchg{margin-top:10px;padding-top:8px;border-top:1px solid var(--line2)}.anmchg label{display:block;font-size:12px;color:var(--mut);margin-bottom:4px}.anmchg textarea{width:100%;resize:vertical;font:inherit;font-size:13px;padding:7px 9px;border-radius:8px;border:1px solid var(--line2);background:var(--p2);color:var(--ink)}`;document.head.appendChild(st)})();
+
+/* ================= Animate…: describe an animation, Claude writes it, it lands at the playhead =================
+   Only where Depth Cut is opened from Claude (it asks Claude with the viewer's own account). */
+const ANMAI={ok:false,sample:null,limits:{},busy:null};
+(async()=>{try{if(!window.claude||!window.claude.use)return;const s=await window.claude.use('sample');if(!s)return;ANMAI.sample=s;ANMAI.ok=true;try{ANMAI.limits=await s.limits()||{}}catch(e){}
+ anmBtn();try{refresh()}catch(e){}}catch(e){}})();
+function anmBtn(){if(!ANMAI.ok||document.getElementById('bAnim'))return;const g=document.querySelector('#vtb .vg');const b=document.createElement('button');b.type='button';b.className='ib';b.id='bAnim';
+ b.title='Animate: describe an animation and Claude makes it at the playhead';b.setAttribute('aria-label','Animate');
+ b.innerHTML='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20l9.5-9.5"/><path d="M15.5 3.5l1 2.6 2.6 1-2.6 1-1 2.6-1-2.6-2.6-1 2.6-1z"/><path d="M20 13l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z"/><path d="M8 3l.5 1.2L9.7 4.7 8.5 5.2 8 6.4l-.5-1.2-1.2-.5 1.2-.5z"/></svg><span class="lbl">Animate</span>';
+ b.onclick=()=>anmDialog();if(g)g.insertBefore(b,g.firstChild);else{const bar=document.getElementById('vtb');if(bar)bar.prepend(b);else setTimeout(anmBtn,800)}}
+setInterval(()=>{if(ANMAI.ok&&!document.getElementById('bAnim'))anmBtn()},2000);
+const ANM_SPEC=(o)=>`You write animations for Depth Cut, a video editor. An animation is plain JavaScript that defines one constant:
+
+const ANIM = {
+  title: "short name",
+  width: ${o.w}, height: ${o.h},        // canvas size in pixels (keep these numbers)
+  duration: ${o.dur},                   // seconds
+  params: {                            // 2 to 6 things the editor can change without code
+    title: { label: "Title", type: "text", value: "..." },
+    accent: { label: "Accent colour", type: "color", value: "#f2b705" },
+    // type: "text" | "color" (#rrggbb) | "number" (with min, max, step)
+  },
+  draw(ctx, t, p, W, H) { ... }        // draw the frame at time t seconds (0..duration); p holds the param values
+};
+
+Rules (they matter: the code runs in a sandbox and must render frame-exact):
+- draw() must depend ONLY on t and p. No requestAnimationFrame, timers, Date, performance.now, DOM, document, window, images, fetch or imports. Keep any state you need derived from t.
+- The canvas is cleared to TRANSPARENT before each frame.${o.bg?` Paint a ${o.bg} background yourself.`:' Do not paint a full background unless asked: it sits over the video.'}
+- Use ctx (Canvas 2D) only. Fonts: only system fonts ("Arial Black", Arial, Helvetica, "Segoe UI", Georgia, "Times New Roman", Impact, "Courier New", sans-serif, serif). Measure text with ctx.measureText and keep it inside the frame.
+- Helpers already exist: clamp(v,a,b), lerp(a,b,t), prog(t,start,end) -> 0..1, ease.linear/inQuad/outQuad/inOutQuad/inCubic/outCubic/inOutCubic/outQuart/inOutQuart/outExpo/inOutExpo/outBack/inOutBack/outElastic/outBounce, rnd(i) -> stable 0..1 for integer i. Math.random is seeded per frame, but prefer rnd(i).
+- Placement: ${o.place}. Keep important things inside a 5% safe margin.
+- Make it look like professional broadcast motion design: confident easing, staggered timing, clean shapes, good contrast, crisp lines. Everything should be finished (fully on screen and readable) by about 70% of the duration and hold until the end unless the request says otherwise.
+- Keep each frame fast (under about 15 ms): no per-pixel loops over the whole canvas, sparing shadowBlur.
+- No copyrighted characters or real brand logos.
+
+Reply with ONE \`\`\`js code block containing the complete code, nothing after it.`;
+const ANM_PLACE={full:'use the whole frame',lower:'a lower third: a name/title bar in the bottom-left area, leaving the rest of the frame empty',top:'a title across the top part of the frame, leaving the rest empty',corner:'a small badge in the top-right corner, leaving the rest empty',centre:'one graphic in the centre of the frame, leaving the edges empty'};
+function anmCode(text){const all=[...String(text||'').matchAll(/```(?:js|javascript)?\s*\n([\s\S]*?)```/gi)].map(m=>m[1]);let c=all.sort((a,b)=>b.length-a.length)[0];if(!c){const i=String(text).indexOf('const ANIM');if(i>=0)c=String(text).slice(i)}return c&&/ANIM/.test(c)?c.trim():null}
+/* try the code in a throw-away worker: draw a few moments, check for errors, blank frames and slow frames */
+async function anmTest(code){const name='__test'+Date.now()+'.dcanim.html';anmMakeAsset(name,code,{});try{const info=await anmInfo(name,6000);const a=assets[name];if(!info)return{err:(a&&a.anim.err)||'the code did not load (syntax error?)'};
+  if(!(info.duration>0&&info.duration<=120))return{err:'duration must be between 0 and 120 seconds'};const w=Math.min(640,info.width),h=Math.round(w*info.height/info.width);let ink=0,slow=0;
+  for(const f of [0,.25,.5,.75,.98]){const m=await anmAsk(name,info.duration*f,{},w,h);if(m.err)return{err:`at t=${(info.duration*f).toFixed(2)}s: ${m.err}`};if(m.ms>60)slow++;
+   const c=document.createElement('canvas');c.width=w;c.height=h;const q=c.getContext('2d');q.drawImage(m.bmp,0,0);const d=q.getImageData(0,0,w,h).data;let n=0;for(let i=3;i<d.length;i+=40)if(d[i]>10)n++;if(n>20)ink++;try{m.bmp.close()}catch(e){}}
+  if(!ink)return{err:'every test frame came out empty (nothing was drawn)'};return{info,warn:slow>=3?'frames are slow to draw':''}}
+ finally{anmStop(name);delete assets[name]}}
+function anmSlug(s){return String(s||'animation').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,28)||'animation'}
+function anmName(prompt){let i=1,b='anim-'+anmSlug(prompt);while(assets[`${b}-${i}.dcanim.html`])i++;return `${b}-${i}.dcanim.html`}
+/* ask Claude, test, and if it breaks send the error back (twice at most) */
+async function anmWrite(msgs,opt,st){const s=ANMAI.sample;let last='';for(let round=0;round<3;round++){
+  st(round?`Fixing a problem (try ${round+1} of 3)…`:'Claude is writing the animation…');
+  const r=await s(msgs,{signal:opt.signal,modelTier:opt.tier||'complex',images:opt.images,cache:false,onText:({text})=>{last=text;st((round?'Fixing… ':'Writing… ')+(text&&text!=='Thinking...'?Math.round(text.length/100)/10+'k characters':'thinking'))}});
+  const text=r&&r.text||last,code=anmCode(text);if(!code){msgs=msgs.concat([{role:'assistant',content:text||'(empty)'},{role:'user',content:'I could not find the code. Reply with ONE ```js block that defines const ANIM as specified.'}]);continue}
+  st('Testing it…');const T=await anmTest(code);if(!T.err)return{code,info:T.info,warn:T.warn,msgs:msgs.concat([{role:'assistant',content:'```js\n'+code+'\n```'}])};
+  msgs=msgs.concat([{role:'assistant',content:'```js\n'+code+'\n```'},{role:'user',content:`It failed a test: ${T.err}. Fix it and reply with the complete corrected code in ONE \`\`\`js block.`}])}
+ throw new Error('Claude could not make a working animation this time. Try describing it differently.')}
+function anmFrameBlob(){return new Promise(r=>{try{fb.toBlob(b=>r(b),'image/jpeg',.8)}catch(e){r(null)}})}
+function anmDialog(){if(!ANMAI.ok)return;let m=document.getElementById('anmDlg');if(m)m.remove();const t=playhead,i=shotAt(t),sh=P.shots[i],a=starts().a,left=Math.max(1,a[i]+sh.dur-t);
+ m=document.createElement('div');m.id='anmDlg';m.className='anmdlg';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-labelledby','anmH');
+ m.innerHTML=`<form class="anmbox"><h2 id="anmH">Animate at ${fmt(t)} <small>scene ${i+1}</small></h2>
+  <label for="anmP">Describe the animation</label><textarea id="anmP" rows="4" placeholder="e.g. A map of India draws in, then a red arrow travels from Delhi to Mumbai with the label “1,400 km”"></textarea>
+  <div class="anmrow"><div><label for="anmD">Length (s)</label><input type="number" id="anmD" min="1" max="60" step=".5" value="${Math.min(8,Math.max(2,Math.round(left*2)/2))}"></div>
+   <div><label for="anmW">Where</label><select id="anmW"><option value="full">Whole frame</option><option value="lower">Lower third</option><option value="top">Title at the top</option><option value="centre">Centre graphic</option><option value="corner">Corner badge</option></select></div>
+   <div><label for="anmB">Background</label><select id="anmB"><option value="">Transparent</option><option value="dark">Dark</option><option value="light">Light</option></select></div>
+   <div><label for="anmQ">Quality</label><select id="anmQ"><option value="complex">Best</option><option value="default">Faster</option></select></div></div>
+  ${ANMAI.limits.images?`<label class="tg" for="anmI"><span>Show Claude the current frame<small>so the animation fits what is already there</small></span><input type="checkbox" id="anmI" checked></label>`:''}
+  <p class="anmst" id="anmSt" aria-live="polite"></p>
+  <div class="acts"><button type="submit" class="btn pri" id="anmGo">Animate</button><button type="button" class="btn" id="anmX">Cancel</button></div></form>`;
+ document.body.appendChild(m);const $m=id=>m.querySelector('#'+id),st=x=>{$m('anmSt').textContent=x};$m('anmP').focus();let ctl=null;
+ const close=()=>{if(ctl)ctl.abort();m.remove();document.removeEventListener('keydown',kd,true)},kd=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close()}};document.addEventListener('keydown',kd,true);
+ $m('anmX').onclick=close;m.addEventListener('pointerdown',e=>{if(e.target===m&&!ctl)close()});
+ m.querySelector('form').onsubmit=async e=>{e.preventDefault();const prompt=$m('anmP').value.trim();if(!prompt){st('Describe what you want first.');$m('anmP').focus();return}if(ctl)return;
+  const dur=clamp(+$m('anmD').value||4,1,60),place=$m('anmW').value,bg=$m('anmB').value,tier=$m('anmQ').value,useImg=$m('anmI')&&$m('anmI').checked;
+  ctl=new AbortController();$m('anmGo').disabled=true;m.querySelector('form').classList.add('busy');
+  try{const img=useImg?await anmFrameBlob():null;const sys=ANM_SPEC({w:P.size[0],h:P.size[1],dur,place:ANM_PLACE[place],bg:bg==='dark'?'dark':bg==='light'?'light':''});
+   const msgs=[{role:'user',content:sys+`\n\nThe animation to make:\n${prompt}${img?'\n\n(The attached picture is the current frame of the video at this point; make the animation fit it.)':''}`}];
+   const R=await anmWrite(msgs,{signal:ctl.signal,tier,images:img?[img]:undefined},st);
+   const name=anmName(prompt);anmMakeAsset(name,R.code,{prompt,place,made:Date.now(),title:R.info.title||prompt.slice(0,40),msgs:R.msgs.slice(-2)});
+   try{IDB.put('a:'+name,{blob:assets[name].blob,t:Date.now()})}catch(_){}
+   const el=mkEl('image',r3(t),r3(t+R.info.duration),{img:name,name:'Animation: '+(R.info.title||prompt).slice(0,32),size:W(),pin:false,enterT:'none',exitT:'none',border:false,s:{x:.5,y:.5}});
+   el.ahist=[];P.els.push(el);select([el.id]);commit();buildBin();refresh();dirty=true;m.remove();document.removeEventListener('keydown',kd,true);
+   toast(`Animation placed at ${fmt(t)}.${R.warn?' It is a little slow to draw; Draft mode helps while editing.':''} Change it from the Element tab.`)}
+  catch(err){if(err&&err.name==='AbortError')return;const c=err&&err.code;st(c==='not_granted'?'Depth Cut was not allowed to ask Claude.':c==='rate_limited'?'You have hit your Claude usage limit for now. Try again later.':'Could not make it: '+(err&&err.message||err))}
+  finally{ctl=null;const g=$m('anmGo');if(g)g.disabled=false;const f=m.querySelector('form');if(f)f.classList.remove('busy')}}}
+/* Change it…: send the current code and the request, put the new version in place (the old one stays for "Previous version") */
+document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('#apChgGo');if(!b||ANMAI.busy)return;const el=elById(sel.ids[0]),a=el&&assets[el.img];if(!a||!a.anim)return;
+ const tx=document.getElementById('apChg'),req=tx&&tx.value.trim(),st=x=>{const s=document.getElementById('apChgSt');if(s)s.textContent=x};if(!req){st('Say what to change first.');return}
+ ANMAI.busy=new AbortController();b.disabled=true;try{const I=a.anim.info||{width:P.size[0],height:P.size[1],duration:4};const meta=a.anim.meta||{};
+  const base=ANM_SPEC({w:I.width,h:I.height,dur:I.duration,place:ANM_PLACE[meta.place]||ANM_PLACE.full,bg:''});
+  const msgs=[{role:'user',content:base+`\n\nThe animation was made for: ${meta.prompt||'(unknown)'}\n\nCurrent code:\n\`\`\`js\n${a.anim.code}\n\`\`\`\n\nChange it like this: ${req}\nKeep everything else the same. If the change needs a different length, change duration.${el.ap&&Object.keys(el.ap).length?`\nThe editor currently uses these param values (keep them as the new defaults): ${JSON.stringify(el.ap)}`:''}`}];
+  const R=await anmWrite(msgs,{signal:ANMAI.busy.signal,tier:'complex'},st);const name=anmName(meta.prompt||req);
+  anmMakeAsset(name,R.code,Object.assign({},meta,{made:Date.now(),title:R.info.title||meta.title,changes:(meta.changes||[]).concat([req])}));try{IDB.put('a:'+name,{blob:assets[name].blob,t:Date.now()})}catch(_){}
+  (el.ahist||(el.ahist=[])).push(el.img);el.img=name;el.ap={};if(Math.abs((I.duration||0)-R.info.duration)>.05)el.end=r3(el.start+R.info.duration/(+el.aspd||1));commit();buildBin();refresh();dirty=true;toast('Changed. “Previous version” in the Element tab goes back.')}
+ catch(err){if(!(err&&err.name==='AbortError'))st(err&&err.code==='rate_limited'?'Usage limit reached; try later.':'Could not change it: '+(err&&err.message||err))}finally{ANMAI.busy=null;b.disabled=false}});
+(()=>{const st=document.createElement('style');st.textContent=`.anmdlg{position:fixed;inset:0;z-index:270;background:rgba(6,7,10,.6);display:grid;place-items:center;padding:16px}
+.anmbox{width:min(560px,100%);background:var(--chrome);border:1px solid var(--line2);border-radius:14px;padding:18px 18px 14px;box-shadow:0 20px 60px rgba(0,0,0,.5);display:grid;gap:8px}
+.anmbox h2{margin:0 0 4px;font-size:17px}.anmbox h2 small{font-size:12px;color:var(--mut);font-weight:500;margin-left:6px}.anmbox label{font-size:12px;color:var(--mut)}
+.anmbox textarea,.anmbox input[type=number],.anmbox select{width:100%;font:inherit;font-size:14px;padding:8px 10px;border-radius:9px;border:1px solid var(--line2);background:var(--p2);color:var(--ink)}
+.anmrow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.anmrow>div{display:grid;gap:4px}@media(max-width:520px){.anmrow{grid-template-columns:1fr 1fr}}
+.anmst{min-height:1.3em;margin:2px 0;font-size:13px;color:var(--acc)}.anmbox .acts{display:flex;gap:8px;justify-content:flex-end}.anmbox.busy textarea{opacity:.6}`;document.head.appendChild(st)})();
+
 
 /* ---------- shell: menus, panes, project name ---------- */
 function syncChecks(){const set=(id,on)=>{const x=document.getElementById(id);if(x)x.textContent=on?'✓':''};set('ckWork',work);set('ckSafe',safe);set('ckIso',iso);const ar=$('#bAR');if(ar&&P)ar.innerHTML=`<span class="ck"></span>Switch frame to ${P.size[0]>P.size[1]?'9:16 (Shorts)':'16:9'}`}
