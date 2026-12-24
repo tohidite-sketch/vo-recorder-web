@@ -6,6 +6,7 @@ export function h(tag, p, ...kids) {
 }
 const I = {
   mic: 'M12 15a3.500 3.500 0 003.500-3.500v-5a3.500 3.500 0 00-7 0v5A3.500 3.500 0 0012 15zM5 11.500a7 7 0 0014 0M12 18.500V22', stop: 'M7 7h10v10H7z', check: 'M5 12.500l4.500 4.500L19 7.500', bars: 'M4 20V11h4v9M10 20V4h4v16M16 20v-6h4v6', phone: 'M8 3h8v18H8zM11 18h2',
+  mouse: 'M12 3a6 6 0 016 6v6a6 6 0 01-12 0V9a6 6 0 016-6zM12 7v4',
   info: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 11v5M12 8h.01', panl: 'M4 5h16v14H4zM9 5v14', panr: 'M4 5h16v14H4zM15 5v14',
   burger: 'M4 7h16M4 12h16M4 17h16', grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
   wave: 'M3 12c3-8 6-8 9 0s6 8 9 0', tracks: 'M4 6h16M8 12h12M8 18h12M4 12h.01M4 18h.01',
