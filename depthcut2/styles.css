@@ -143,7 +143,7 @@ html[data-ui=touch] .k{width:16px;height:16px;margin:-8px}.k::before{content:"";
 html[data-ui=touch] .sec>h4{font-size:15px;margin-bottom:12px}
 .p{display:grid;grid-template-columns:82px minmax(0,1fr) 62px 20px;align-items:center;gap:8px;height:calc(var(--h) - 2px)}
 .p.nk{grid-template-columns:82px minmax(0,1fr) 62px}html[data-ui=touch] .p{grid-template-columns:92px minmax(0,1fr) 70px 30px;height:46px}html[data-ui=touch] .p.nk{grid-template-columns:92px minmax(0,1fr) 70px}
-.p label{color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.p.sc2 label{cursor:ew-resize;touch-action:none}
+.p label{color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:20px;background:none;margin:0;cursor:pointer;touch-action:pan-y;--v:50%;--z:0%}
 input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,var(--ctl2) min(var(--v),var(--z)),#d8d5cc min(var(--v),var(--z)) max(var(--v),var(--z)),var(--ctl2) max(var(--v),var(--z)))}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-5px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0009}
@@ -223,21 +223,7 @@ html[data-ui=touch] .menu button{min-height:46px;font-size:16px}html[data-ui=tou
 .pj>div{position:relative}.pj .go{display:block;width:100%;text-align:left}.pj .im{aspect-ratio:16/9;border-radius:12px;background:#17181a center/cover;box-shadow:inset 0 0 0 1px #ffffff14;transition:transform .16s}.pj .go:hover .im{transform:translateY(-3px)}.pj b{display:block;margin:9px 34px 0 2px;font-size:15px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pj small{color:var(--mut);margin-left:2px}.pj .ib{position:absolute;right:-4px;bottom:0}
 
 /* ---- tablets: the picture first, tools under the thumbs ---- */
-html[data-ui=touch] .ed{grid-template:"top top top" calc(56px + var(--st)) "tools stage insp" minmax(0,1fr) "bar bar insp" 60px "time time insp" var(--tl,34vh)/calc(60px + var(--sl)) minmax(0,1fr) calc(336px + var(--sr))}
-html[data-ui=touch] .ed.noinsp{grid-template-columns:calc(60px + var(--sl)) minmax(0,1fr) 0}html[data-ui=touch] .ed.noinsp .insp{display:none}
 html[data-ui=touch] .tools{padding-left:var(--sl);gap:4px}
-html[data-ui=touch] .side{position:fixed;z-index:30;left:calc(10px + var(--sl));top:calc(64px + var(--st));bottom:calc(10px + var(--sb));width:min(360px,calc(100vw - 20px));border-radius:22px;box-shadow:0 24px 80px #000c,inset 0 0 0 1px #ffffff12;overflow:hidden;padding:0}
-html[data-ui=touch] .ed:not(.showside) .side{display:none}
-html[data-ui=touch] .rail{position:absolute;right:10px;top:10px;bottom:10px;width:92px;border-radius:18px;z-index:4;background:#27282bf0;box-shadow:0 8px 30px #0007,inset 0 0 0 1px #ffffff12;grid-area:auto}
-html[data-ui=touch] .ed:not(.showrail) .rail{display:none}
-html[data-ui=touch] .saved,html[data-ui=touch] .mouse{display:none}
-@media(orientation:portrait),(max-width:860px){
- html[data-ui=touch] .ed{grid-template:"top" calc(56px + var(--st)) "stage" minmax(0,1fr) "tools" 56px "bar" 60px "time" 208px "insp" 37vh/minmax(0,1fr)}
- html[data-ui=touch] .ed.noinsp{grid-template:"top" calc(56px + var(--st)) "stage" minmax(0,1fr) "tools" 56px "bar" 60px "time" var(--tl,34vh)/minmax(0,1fr)}
- html[data-ui=touch] .tools{flex-direction:row;padding:0 8px;overflow-x:auto;overflow-y:hidden}html[data-ui=touch] .tools hr{width:0;height:26px;border:0;border-left:1px solid var(--ctl);margin:0 5px}
- html[data-ui=touch] .insp{padding:0 0 var(--sb)}html[data-ui=touch] .ed:not(.noinsp) .time{padding-bottom:0}html[data-ui=touch] .ed:not(.noinsp) .rsz{display:none}
- .pname{width:auto;flex:1}.top .grow{display:none}.tc{min-width:0;font-size:14px}input.zoom[type=range]{display:none}
-}
 @media(max-width:1180px){html[data-ui=mouse] .ed{grid-template-columns:196px 44px minmax(0,1fr) 80px 264px}.saved{max-width:150px}}
 @media(max-width:560px){.logo b,.hidesm{display:none}.bar .sep{margin:0 1px}.tc{padding:0 4px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -314,9 +300,6 @@ canvas.bw{position:absolute;left:0;bottom:0;width:100%;height:60%;pointer-events
 /* tablets */
 html[data-ui=touch] .car{width:24px;margin-left:-12px}html[data-ui=touch] .lb{gap:6px;padding-left:calc(12px + var(--sl))}html[data-ui=touch] .lb button.t{width:28px}
 html[data-ui=touch] .tools .ib{flex:0 1 44px;min-height:36px;height:auto}html[data-ui=touch] .tools hr{margin:2px 0}
-@media(orientation:portrait),(max-width:860px){html[data-ui=touch] .tools .ib{flex:none;height:44px}html[data-ui=touch] .tools{justify-content:space-around}
- html[data-ui=touch] .ed{grid-template-rows:calc(56px + var(--st)) minmax(0,1fr) 54px 58px minmax(248px,27vh) 33vh}html[data-ui=touch] .ed.noinsp{grid-template-rows:calc(56px + var(--st)) minmax(0,1fr) 54px 58px var(--tl,42vh)}
- .home h1{font-size:34px}}
 #toast{max-width:min(520px,80vw)}
 
 /* ---- the voice ---- */
@@ -343,3 +326,31 @@ body.ordering,body.ordering *{cursor:grabbing!important;user-select:none!importa
 @media(max-width:1180px){.menus button{padding:0 7px}}
 .spk{font-size:12px;color:var(--mut);padding:0 4px 0 6px;white-space:nowrap;align-self:center}
 .menu .ni{width:18px;flex:none}
+/* ---- pulling numbers ---- */
+.p .nf,.nf.pull{cursor:ew-resize;touch-action:pan-y}.p .nf:focus{cursor:text}body.pulling,body.pulling *{cursor:ew-resize!important;user-select:none!important}input[type=range]{touch-action:pan-y}
+/* ---- what happens in a map or a chart, on the timeline ---- */
+.rw.trk.hap{--row:24px}.hap .lb .ic svg.i{width:14px;height:14px;color:var(--key);opacity:1}.hap .lb .nm small{margin-left:7px;font-size:11.5px;color:var(--dim);font-weight:500}
+.sg.hp{background:#f2b705;color:#2a2003;z-index:3;overflow:hidden;cursor:grab;padding:0 11px;display:flex;align-items:center;font-size:11px;line-height:1;white-space:nowrap;top:4px;bottom:4px}.sg.hp span{font-weight:650}.sg.hp .hd{width:9px;z-index:4}.sg.hp .hd.l{left:0}.sg.hp .hd.r{right:0}.sg.hp .hd::after,.tl .hd::after{content:"";position:absolute;top:25%;bottom:25%;left:50%;width:2px;margin-left:-1px;border-radius:1px;background:currentColor;opacity:.55}
+.tl{position:absolute;top:5px;bottom:5px;border-radius:0 5px 5px 0;background:repeating-linear-gradient(90deg,#f2b70538 0 7px,#f2b7051c 7px 14px);z-index:3;color:#f2b705}.tl.ends{box-shadow:inset -2px 0 0 #f2b705}.tl .hd{right:0;width:13px}
+/* ---- one layout for the mouse and for fingers; "bigger" only changes sizes ---- */
+.ed{--side:248px;--insp:284px;--rail:88px;--tw:46px;--top:48px;--bar:48px;grid-template:"top top top top top" calc(var(--top) + var(--st)) "side tools stage rail insp" minmax(0,1fr) "bar bar bar bar insp" var(--bar) "time time time time insp" var(--tl,min(322px,38vh))/calc(var(--side) + var(--sl)) var(--tw) minmax(0,1fr) var(--rail) calc(var(--insp) + var(--sr))!important}
+.ed.noside{--side:0px}.ed.noside .side{display:none}.ed.noside .tools{padding-left:var(--sl)}.ed.noside{grid-template-columns:0 calc(var(--tw) + var(--sl)) minmax(0,1fr) var(--rail) calc(var(--insp) + var(--sr))!important}
+.ed.noinsp{grid-template-columns:calc(var(--side) + var(--sl)) var(--tw) minmax(0,1fr) calc(var(--rail) + var(--sr)) 0!important}.ed.noinsp .insp{display:none}.ed.noside.noinsp{grid-template-columns:0 calc(var(--tw) + var(--sl)) minmax(0,1fr) calc(var(--rail) + var(--sr)) 0!important}
+@media(max-width:1240px){.ed{--side:212px;--insp:268px;--rail:80px;--tw:44px}}
+html[data-ui=touch]{--h:36px;--row:32px;--lab:190px;--pad:13px;--fs:14px;--r:9px}
+html[data-ui=touch] .ed{--top:52px;--bar:54px;--tw:52px;--side:236px;--insp:296px;--rail:86px;grid-template-rows:calc(var(--top) + var(--st)) minmax(0,1fr) var(--bar) var(--tl,min(340px,40vh))!important}
+@media(max-width:1240px){html[data-ui=touch] .ed{--side:222px;--insp:284px;--rail:80px;--tw:50px}}
+@media(orientation:portrait) and (max-width:1100px){
+ .ed,html[data-ui=touch] .ed{grid-template:"top top top top" calc(var(--top) + var(--st)) "tools stage stage rail" minmax(0,1fr) "bar bar bar bar" var(--bar) "time time time time" var(--tl,26vh) "side side insp insp" calc(29vh + var(--sb))/calc(var(--tw) + var(--sl)) calc(42vw - var(--tw)) minmax(0,1fr) calc(var(--rail) + var(--sr))!important}
+ html .ed.noside,html .ed.noinsp,html .ed.noside.noinsp{grid-template-columns:calc(var(--tw) + var(--sl)) calc(42vw - var(--tw)) minmax(0,1fr) calc(var(--rail) + var(--sr))!important}
+ html .ed.noside,html .ed.noinsp{grid-template-areas:"top top top top" "tools stage stage rail" "bar bar bar bar" "time time time time" "insp insp insp insp"!important}html .ed.noinsp{grid-template-areas:"top top top top" "tools stage stage rail" "bar bar bar bar" "time time time time" "side side side side"!important}
+ html .ed.noside.noinsp{grid-template-rows:calc(var(--top) + var(--st)) minmax(0,1fr) var(--bar) calc(var(--tl,30vh) + var(--sb)) 0!important}.ed .tools{padding-left:var(--sl)}
+ .ed .side,.ed .insp{padding-bottom:var(--sb)}
+}
+@media(max-width:620px){.ed .rail{display:none}.ed{--rail:0px!important}.pname{display:none}}
+html[data-ui=touch] .top{gap:5px}html[data-ui=touch] .ib{width:40px;height:40px}html[data-ui=touch] svg.i{width:20px;height:20px}html[data-ui=touch] .tools{gap:3px;padding-top:8px}html[data-ui=touch] .tools .ib{flex:0 1 44px;width:44px;min-height:34px;height:auto}html[data-ui=touch] .menus button{height:38px;font-size:14px}html[data-ui=touch] .menu button{min-height:42px;font-size:15px}
+html[data-ui=touch] .play{width:52px;height:42px;border-radius:21px}html[data-ui=touch] .vb .ib{width:38px;height:38px}html[data-ui=touch] .vb .seg button{height:36px;padding:0 13px}html[data-ui=touch] .p,html[data-ui=touch] .p.nk{min-height:40px;grid-template-columns:84px minmax(0,1fr) 68px}html[data-ui=touch] .p:not(.nk){grid-template-columns:84px minmax(0,1fr) 66px 28px}html[data-ui=touch] input[type=range]{height:38px}html[data-ui=touch] input[type=range]::-webkit-slider-thumb{width:23px;height:23px;margin-top:-8.5px}
+html[data-ui=touch] .rail .chip{height:38px;margin-top:-19px}html[data-ui=touch] .lb button.t{width:30px}html[data-ui=touch] .strip{--rh:24px;--sh:46px;--th:30px}html[data-ui=touch] .ru{height:30px}html[data-ui=touch] .rw.trk{--row:30px}html[data-ui=touch] .sg{top:5px;bottom:5px}html[data-ui=touch] .rw.v,html[data-ui=touch] .rw.f{--row:36px}html[data-ui=touch] .k{width:14px;height:14px;margin:-7px}html[data-ui=touch] .hd{width:18px}html[data-ui=touch] .sg.hp{padding:0 20px}html[data-ui=touch] .tl{top:5px;bottom:5px}
+html[data-ui=touch] .ih{height:52px}html[data-ui=touch] .saved{max-width:120px}html[data-ui=touch] .kinds button{min-height:54px}html[data-ui=touch] .mouse{display:none}html[data-ui=touch] .lay{height:40px}
+@media(max-width:1300px){html[data-ui=touch] .saved{display:none}}
+.abt{display:flex;gap:16px;align-items:center;margin-bottom:6px}.abt svg{width:58px;height:58px}.abt h2{margin:0}.abt p{margin:2px 0 0}

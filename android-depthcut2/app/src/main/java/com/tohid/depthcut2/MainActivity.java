@@ -3,9 +3,11 @@ package com.tohid.depthcut2;
 import android.Manifest;
 import android.app.Activity;
 import android.content.ClipData;
+import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
@@ -245,6 +247,24 @@ public class MainActivity extends Activity {
                 if (o == null) return "";
                 String id = UUID.randomUUID().toString();
                 synchronized (outs) { outs.put(id, o); uris.put(id, u); mimes.put(id, mime); wheres.put(id, dir + " › Depth Cut"); }
+                return id;
+            } catch (Exception e) { return ""; }
+        }
+
+        /** write into the project file this app made earlier with the same name; empty when there is none */
+        @JavascriptInterface
+        public String beginOver(String name) {
+            Uri coll = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+            String dir = Environment.DIRECTORY_DOWNLOADS;
+            try (Cursor c = getContentResolver().query(coll, new String[]{MediaStore.MediaColumns._ID},
+                    MediaStore.MediaColumns.DISPLAY_NAME + "=? AND " + MediaStore.MediaColumns.RELATIVE_PATH + "=? AND " + MediaStore.MediaColumns.OWNER_PACKAGE_NAME + "=?",
+                    new String[]{name, dir + "/Depth Cut/", getPackageName()}, MediaStore.MediaColumns.DATE_MODIFIED + " DESC")) {
+                if (c == null || !c.moveToFirst()) return "";
+                Uri u = ContentUris.withAppendedId(coll, c.getLong(0));
+                OutputStream o = getContentResolver().openOutputStream(u, "wt");
+                if (o == null) return "";
+                String id = UUID.randomUUID().toString();
+                synchronized (outs) { outs.put(id, o); uris.put(id, u); mimes.put(id, "application/octet-stream"); wheres.put(id, dir + " › Depth Cut"); }
                 return id;
             } catch (Exception e) { return ""; }
         }

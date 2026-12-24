@@ -1,15 +1,24 @@
 // The controls every panel is made of: numbers, switches, colours, choices, folding sections.
 import { emit, commit, redraw } from './state.js';
 import * as M from '../core/model.js';
-import { h, drag, icon } from './dom.js';
+import { h, icon } from './dom.js';
 const L = { live: [] };
 export const live = () => L.live; export const resetLive = () => (L.live = []);
-/** a number: name you can drag, slider, box, and (when it can move) a keyframe button */
+/** press on a number box and pull sideways to change it; a plain click still lets you type */
+function pullBox(n, get, p, go, done) {
+  const per = Math.max(p.step, Math.min((p.max - p.min) / 400, p.step * 5)); n.title = 'Pull left or right to change it, or click to type'; n.addEventListener('pointerdown', (e) => {
+    if (e.button || document.activeElement === n) return; const mouse = e.pointerType === 'mouse', x0 = e.clientX, y0 = e.clientY, id = e.pointerId, v = get(); let on = false; if (mouse) e.preventDefault();
+    const mv = (q) => { if (q.pointerId !== id) return; const dx = q.clientX - x0; if (!on) { if (Math.abs(dx) < 4 || Math.abs(dx) < Math.abs(q.clientY - y0) * 1.4) return; on = true; document.body.classList.add('pulling'); try { n.setPointerCapture(id); } catch { /* gone */ } } q.preventDefault(); const w = Math.round((v + dx * per * (q.shiftKey ? 5 : q.altKey ? 0.2 : 1)) / p.step) * p.step; go(M.r3(Math.max(p.hard || p.min === 0 ? p.min : -1e6, Math.min(p.hard ? p.max : 1e6, w)))); };
+    const end = (q) => { if (q.pointerId !== id) return; removeEventListener('pointermove', mv); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); document.body.classList.remove('pulling'); if (on) { n.blur(); const no = (z) => { z.preventDefault(); z.stopPropagation(); }; n.addEventListener('click', no, { once: true, capture: true }); setTimeout(() => n.removeEventListener('click', no, true), 60); done(); } else if (mouse && q.type === 'pointerup') n.focus(); };
+    addEventListener('pointermove', mv); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+  });
+}
+/** a number: its name, slider, box, and (when it can move) a keyframe button */
 export function num(name, p, get, put, o = {}) {
   const k = p.pct ? 100 : 1, dec = p.pct ? 0 : p.step < 0.1 ? 2 : p.step < 1 ? 1 : 0, u = p.pct ? '%' : p.u || '', f = (v) => (Math.round(v * k * 10 ** dec) / 10 ** dec).toString() + (u ? (u === '°' ? '°' : ' ' + u) : ''), pos = (v) => ((v - p.min) / (p.max - p.min)) * 100, r = h('input', { type: 'range', min: String(p.min), max: String(p.max), step: String(p.step), 'aria-label': name }), n = h('input.nf', { type: 'text', inputmode: 'decimal', 'aria-label': name + ' value' }), lb = h('label', { title: name }, name), zero = Math.max(0, Math.min(100, pos(p.min < 0 && p.max > 0 && !p.pct ? 0 : p.min)));
   const show = () => { const v = get(); if (document.activeElement !== n) n.value = f(v); r.value = v; r.style.setProperty('--v', Math.max(0, Math.min(100, pos(v))) + '%'); r.style.setProperty('--z', zero + '%'); if (kb) { const s = o.key(); kb.className = 'kb ' + (s === 2 ? 'on' : s ? 'tr' : ''); } }, go = (v) => { put(v); redraw(); show(); }, kb = o.key ? h('button.kb', { type: 'button', 'aria-label': 'Keyframe ' + name, title: 'Add or remove a keyframe here', onclick: () => { o.toggle(); commit('Keyframe'); } }) : null, done = () => { if (o.apply) o.apply(); commit(o.label || name); };
   r.addEventListener('input', () => go(+r.value)); r.addEventListener('change', done); r.addEventListener('dblclick', () => { if (p.d != null) { go(p.d); done(); } }); n.addEventListener('focus', () => n.select()); n.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') n.blur(); if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); go(M.r3(get() + (e.key === 'ArrowUp' ? 1 : -1) * p.step * (e.shiftKey ? 10 : 1))); n.value = f(get()); } }); n.addEventListener('change', () => { let v = parseFloat(n.value.replace(',', '.')); if (isFinite(v)) { v /= k; if (p.hard) v = Math.max(p.min, Math.min(p.max, v)); go(v); done(); } });
-  lb.addEventListener('pointerdown', (e) => { const v = get(); drag(e, { move: (dx, dy, q) => go(M.r3(Math.round((v + dx * p.step * (q.shiftKey ? 5 : 1)) / p.step) * p.step)), up: (m) => m && done() }); }); show(); L.live.push(show); return h('div.p.sc2', { cls: kb ? '' : 'nk' }, lb, r, n, kb);
+  pullBox(n, get, p, (v) => { go(v); n.value = f(get()); }, done); show(); L.live.push(show); return h('div.p.sc2', { cls: kb ? '' : 'nk' }, lb, r, n, kb);
 }
 export const plain = (name, p, o, q, x) => num(name, p, () => o[q], (v) => (o[q] = v), x);
 export const tog = (name, v, f, sub) => { const e = h('button.tg', { type: 'button', role: 'switch', 'aria-checked': String(!!v), cls: v ? 'on' : '', onclick: () => f(!v) }, h('span', null, name, sub && h('small', null, sub)), h('i')); return e; };

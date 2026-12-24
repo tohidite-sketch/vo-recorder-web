@@ -10,7 +10,7 @@ export const sync = (it) => { setEnv({ P: A.P }); D.charSync(view(it)); };
 /** put a new item on the timeline and select it */
 export function put(it, label) { fixItem(it); it.start = M.t3(it.start); it.end = M.t3(it.end); if (it.type === 'char') sync(it); A.P.items.push(it); select([it.id]); A.fresh = { id: it.id, t: A.t }; commit(label || 'Added ' + (it.name || 'an item').toLowerCase()); emit('added'); return it; }
 const span = (d) => { const [a, b] = newSpan(); return [a, d ? Math.min(b, a + d) : b]; };
-export const shape = (k, name) => { const [a, b] = span(); return put(M.mkItem('shape', a, b, { shape: k, name, space: 'screen', size: k === 'line' ? 700 : 420 }), 'Added a shape'); };
+export const shape = (k, name) => { const [a, b] = span(); return put(M.mkItem('shape', a, b, { shape: k, name, space: 'screen', size: k === 'line' ? 700 : 420, ...(D.OPENSH.includes(k) ? { sh: D.mkSh(k, { sc: '#f2b705' }) } : {}) }), 'Added a shape'); };
 export function text(o = {}, tx = {}, look = {}) { const [a, b] = span(); return put(M.mkItem('text', a, b, { text: 'Your title', ...o, tx, look: { shadow: 0.4, ...look } }), 'Added text'); }
 /** a hand-drawn mark; pts are around the item's own centre */
 const MARKS = { line: [[-240, 6], [-120, -3], [0, 2], [120, -2], [240, 4]], hl: [[-240, 4], [0, 0], [240, -4]], arrow: [[-230, 90], [-120, 10], [20, -30], [210, -70]], circle: Array.from({ length: 33 }, (_, i) => { const t = -2.2 + (i / 32) * 6.75, r = 1 + i * 0.0022; return [Math.round(Math.cos(t) * 230 * r), Math.round(Math.sin(t) * 110 * r)]; }), free: [[-200, 0], [-100, -60], [0, 40], [100, -50], [200, 0]] };

@@ -47,7 +47,7 @@ const zoomOf = (o, w) => clamp(Math.log2((w * 360) / (o.v.s * Math.max(1, o.w / 
 function drop(k) { const I = pool.get(k); pool.delete(k); if (I) { I.gone = true; if (I.map) try { I.map.remove(); } catch { /* already gone */ } if (I.box) I.box.remove(); } }
 export const dropLive = (id) => { for (const k of [...pool.keys()]) if (!id || k.startsWith(id + '|')) drop(k); };
 function make(k, o) {
-  const I = { k, ok: 0, use: ++tick, sig: o.sig, errs: 0, at: performance.now() }; pool.set(k, I); while (pool.size > 5) { let q = null; for (const x of pool.values()) if (x !== I && (!q || x.use < q.use)) q = x; drop(q.k); }
+  const I = { k, ok: 0, use: ++tick, sig: o.sig, errs: 0, lag: 0, slow: false, at: performance.now() }; pool.set(k, I); while (pool.size > 5) { let q = null; for (const x of pool.values()) if (x !== I && (!q || x.use < q.use)) q = x; drop(q.k); }
   I.go = engine().then(() => { if (I.gone) return; const [w, h] = size(o); I.box = document.createElement('div'); I.box.style.cssText = `position:fixed;left:-9999px;top:0;width:${w}px;height:${h}px;visibility:hidden;pointer-events:none`; document.body.append(I.box); I.w = w; I.h = h; I.pr = 1;
     const map = (I.map = new ML.Map({ container: I.box, style: o.style(), interactive: false, attributionControl: false, fadeDuration: 0, pixelRatio: 1, minZoom: -2, maxZoom: 22, maxPitch: 80, trackResize: false, maxCanvasSize: [4096, 4096], cancelPendingTileRequestsWhileZooming: false, canvasContextAttributes: { preserveDrawingBuffer: true, antialias: true }, transformConstrain: (c, z) => ({ center: c, zoom: z }), center: [o.v.lon, o.v.lat], zoom: zoomOf(o, w), pitch: o.v.p, bearing: o.v.b }));
     map.on('sourcedata', (e) => { if (e.tile || e.sourceDataType === 'content') { I.stale = true; bad = 0; tell(); } }); map.on('styledata', () => { I.stale = true; tell(); }); map.on('idle', () => { if (!I.ok && !I.errs) I.ok = ++tick; tell(); });
@@ -57,14 +57,14 @@ function get(o) { const k = o.id + '|' + o.slot; let I = pool.get(k); if (I && !
 const STEPS = [0.75, 1, 1.5, 2, 3, 4];
 function place(I, o) {
   const map = I.map, [w, h] = size(o); if (I.sig !== o.sig) { I.sig = o.sig; map.setStyle(o.style(), { diff: true }); I.stale = true; } if (w !== I.w || h !== I.h) { I.w = w; I.h = h; I.box.style.width = w + 'px'; I.box.style.height = h + 'px'; map.resize(); I.stale = true; }
-  const need = (o.w * o.k) / w, cap = o.final ? 4 : o.fast ? 1 : 2, pr = Math.min(cap, STEPS.find((x) => x >= need * 0.98) || 4, 4096 / Math.max(w, h)); if (pr !== I.pr && !(o.fast && I.pr > pr && I.pr <= 1.5)) { I.pr = pr; map.setPixelRatio(pr); I.stale = true; }
+  const need = (o.w * o.k) / w, cap = o.final ? 4 : o.fast ? 1 : 2, pr = o.fast && I.slow ? 0.5 : Math.min(cap, STEPS.find((x) => x >= need * 0.98) || 4, 4096 / Math.max(w, h)); if (pr !== I.pr && !(o.sheet && I.pr) && !(o.fast && !I.slow && I.pr > pr && I.pr <= 1.5)) { I.pr = pr; map.setPixelRatio(pr); I.stale = true; }
   const z = zoomOf(o, w), s = [o.v.lon, o.v.lat, z, o.v.p, o.v.b].join(); if (s !== I.s) { I.s = s; map.jumpTo({ center: [o.v.lon, o.v.lat], zoom: z, pitch: o.v.p, bearing: o.v.b }); I.stale = true; }
 }
 /** draws the ground, centred on the item; false when it is not there yet and the simple map should stand in.
  *  o: { id, slot, sig, style(), v: { lon, lat, s, p, b }, w, h, k: output scale, final, fast, thumb } */
 export function paint(g, o) {
   const I = get(o); if (!I.map || !I.ok) return false; if (o.thumb) { if (!I.shot) return false; g.drawImage(I.shot, -o.w / 2, -o.h / 2, o.w, o.h); return true; }
-  place(I, o); if (I.stale || o.final) { I.stale = false; I.map.redraw(); } const c = I.map.getCanvas(); g.drawImage(c, -o.w / 2, -o.h / 2, o.w, o.h);
+  const t0 = performance.now(); place(I, o); if (I.stale || o.final) { I.stale = false; I.map.redraw(); } const c = I.map.getCanvas(); g.drawImage(c, -o.w / 2, -o.h / 2, o.w, o.h); if (o.fast && I.pr >= 1 && performance.now() - t0 > 30 && ++I.lag > 2) I.slow = true; // this device cannot redraw the full map while you scrub: a lighter one until you stop
   if (!o.final && !o.fast && I.shotOf !== I.s + I.sig && I.map.areTilesLoaded()) { I.shotOf = I.s + I.sig; const q = (I.shot = I.shot || document.createElement('canvas')); q.width = 480; q.height = Math.max(1, Math.round((480 * o.h) / o.w)); q.getContext('2d').drawImage(c, 0, 0, q.width, q.height); I.shots = (I.shots || 0) + 1; tell('shot'); }
   return true;
 }

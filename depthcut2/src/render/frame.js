@@ -116,7 +116,7 @@ function body(g, P, it, tt, media, o) { if (!it.flip) return body0(g, P, it, tt,
 function body0(g, P, it, tt, media, o) {
   if (it.type === 'text') return drawText(g, it, tt, o.sc);
   if (it.type === 'chart') return drawChart(g, it.ch, it.size, it.size * (it.ch.asp || 0.5625), it._live ? 99 : tt);
-  if (it.type === 'map') return drawMap(g, it.map, it.size, it.size * (it.map.asp || 0.5625), tt, { k: (o.k || 1) * (o.sc || 1), it, final: NOW && NOW.final, fast: NOW && NOW.fast, thumb: NOW && NOW.thumb });
+  if (it.type === 'map') return drawMap(g, it.map, it.size, it.size * (it.map.asp || 0.5625), tt, { k: (o.k || 1) * (o.sc || 1), it, sheet: o.sheet, final: !o.sheet && NOW && NOW.final, fast: NOW && NOW.fast, thumb: !o.sheet && NOW && NOW.thumb });
   if (it.type === 'ink') return drawInk(g, it, tt, o);
   if (it.type === 'mark') return D.drawMarkup(g, view(it), tt, !!it._live);
   if (it.type === 'callout') return D.drawCallout(g, view(it), it._live ? 99 : tt, o);
@@ -156,7 +156,7 @@ function spillLight(g, P, it, t, X) {
   else { const r = big * (L.spillR || 2.2), col = L.spillC || L.glowC || '#ffd21f', q = g.createRadialGradient(G.X, G.Y, 0, G.X, G.Y, r); q.addColorStop(0, col); q.addColorStop(0.45, col + '66'); q.addColorStop(1, col + '00'); g.globalCompositeOperation = 'screen'; g.globalAlpha = a; g.fillStyle = q; g.fillRect(G.X - r, G.Y - r, 2 * r, 2 * r); } g.restore();
 }
 /* ---- for the 3D camera view: an item flat on its own sheet, and where that sheet stands ---- */
-export function sheet(P, it, t, media, px = 512, use = null) { const st = starts(P); setEnv({ P, st }); if (it.type !== 'fx' && it.type !== 'group') { const [hw, hh] = half(P, it, media), pad = 1.08, k = Math.min(px / (hw * 2 * pad), px / (hh * 2 * pad), 2), c = use || document.createElement('canvas'); c.width = Math.max(4, Math.round(hw * 2 * pad * k)); c.height = Math.max(4, Math.round(hh * 2 * pad * k)); const g = c.getContext('2d'); g.translate(c.width / 2, c.height / 2); g.scale(k, k); try { body(g, P, it, clamp(t, it.start, it.end - 1e-3) - it.start + (it.trim || 0), media, { plain: false, k, sc: 1, final: false }); } catch (e) { console.warn(e); } return { c, w: hw * pad, h: hh * pad, hw, hh }; } return null; }
+export function sheet(P, it, t, media, px = 512, use = null) { const st = starts(P); setEnv({ P, st }); if (it.type !== 'fx' && it.type !== 'group') { const [hw, hh] = half(P, it, media), pad = 1.08, k = Math.min(px / (hw * 2 * pad), px / (hh * 2 * pad), 2), c = use || document.createElement('canvas'); c.width = Math.max(4, Math.round(hw * 2 * pad * k)); c.height = Math.max(4, Math.round(hh * 2 * pad * k)); const g = c.getContext('2d'); g.translate(c.width / 2, c.height / 2); g.scale(k, k); try { body(g, P, it, clamp(t, it.start, it.end - 1e-3) - it.start + (it.trim || 0), media, { plain: false, k, sc: 1, final: false, sheet: true }); } catch (e) { console.warn(e); } return { c, w: hw * pad, h: hh * pad, hw, hh }; } return null; }
 /** place in the world: x, y from the middle of the frame in project pixels, d its distance from the resting camera (1 = as far as the frame itself) */
 export function stand(P, it, t, media) { const G = geom(P, { ...it, space: 'screen' }, t, media), F = P.size[0] * 1.3889, v = valuesAt(it, clamp(t, it.start, it.end)), d = Math.max(0.1, 1 + it.depth + (it.plate ? 0 : v.dz / F)); return { x: (G.X - P.size[0] / 2) * d, y: (G.Y - P.size[1] / 2) * d, d, sc: G.sc * d, rot: G.rot, rx: G.rx, ry: G.ry, op: G.op, hw: G.hw, hh: G.hh }; }
 function core(g, P, it, t, X, v) {
