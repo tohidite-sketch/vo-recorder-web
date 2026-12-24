@@ -2,8 +2,11 @@
 import { A, on, emit, filesOf, keep } from './state.js';
 import { saveFile, os } from '../platform.js';
 import { pack } from '../io/bundle.js';
+import { health } from '../io/media.js';
 import { toast, dialog, h, btn, menu } from './dom.js';
 const N = window.dcNative, clean = (s) => (s || 'Untitled').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Untitled', framed = window.parent !== window;
+/** the page inside Claude: its storage can be emptied at any time */
+export const inClaude = framed;
 export const native = !!(N && N.pickSave), picker = !native && !framed && !window.DCAndroid && !!window.showSaveFilePicker, droid = !!(window.DCAndroid && window.DCAndroid.beginOver);
 /** places that never let a page write into a file again: iPad, and the page inside Claude. The app itself keeps every change there */
 export const loose = !native && !picker && !droid;
@@ -32,7 +35,7 @@ async function toFolder(as) {
   emit('saving', null); A.file = { path: p }; A.fileJ = j; keep(); emit('file'); toast(`Saved to ${p}${need.length ? `, with ${need.length} new file${need.length > 1 ? 's' : ''} copied beside it` : ''}.`); return true;
 }
 /** what the top bar says about where this project is */
-export function whereText() { if (!A.file || A.file.loose) return native ? 'Not in a folder yet' : A.saved ? 'Saved on this device' : 'Saving'; const n = A.file.path ? A.file.path.split(/[\\/]/).slice(-3).join(' › ') : A.file.name; return inFile() ? n : n + ' (changed since)'; }
+export function whereText() { if (!A.file || A.file.loose) return native ? 'Not in a folder yet' : health.dead || health.full ? 'Not saved' : A.media.late.size ? `Saving ${A.media.late.size} file${A.media.late.size > 1 ? 's' : ''}` : A.saved ? (framed ? 'Kept in Claude only' : 'Saved on this device') : 'Saving'; const n = A.file.path ? A.file.path.split(/[\\/]/).slice(-3).join(' › ') : A.file.name; return inFile() ? n : n + ' (changed since)'; }
 export function whereMenu(at) { menu(at, [...saveItems(), A.file && A.file.path && { t: 'Show it in its folder', i: 'folder', f: () => N.reveal(A.file.path) }]); }
 /** the file on disk and the copy kept in the app differ */
 export const askNewer = (file, kept) => new Promise((r) => { const T = (t) => new Date(t).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), d = dialog('', h('h2', null, 'Which one should open?'), h('p', null, `The file was saved ${T(file)}. The app kept later changes from ${T(kept)} that were not saved to the file.`), h('div.foot', null, btn('Open the file', () => { d.close(); r('file'); }, 'ghost'), btn('Open the later changes', () => { d.close(); r('kept'); }, 'key'))); d.stay = true; });

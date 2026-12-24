@@ -4,11 +4,12 @@ import * as M from '../core/model.js';
 import { h, fill, btn, ib, dialog, toast } from './dom.js';
 import { fmt } from './panels.js';
 import { parts, makeParts, sceneState, loadParts, clearParts, sceneClip, stillFrame, outHeight, helperCount, signature, canExport } from '../io/export.js';
+import { working } from './guard.js';
 import { onLight, stopLight } from '../io/proxy.js';
 import { saveFile } from '../platform.js';
 /* ---- the small bar at the bottom that says what is being made ---- */
 const chip = h('div.chipbar', { style: { display: 'none' } }); export function say(text, p, stop) { if (!chip.isConnected) document.getElementById('layer').before(chip); if (!text) { chip.style.display = 'none'; return; } chip.style.display = ''; if (chip.t !== text) { chip.t = text; fill(chip, h('span', null, text), h('div.pg', null, h('i')), stop && btn('Stop', stop, 'ghost')); } chip.querySelector('i').style.width = Math.round((p || 0) * 100) + '%'; }
-onLight((j) => { if (A.making) return; j ? say(`Making a lighter copy of ${j.name.length > 30 ? j.name.slice(0, 28) + '…' : j.name}${j.left ? ` (${j.left} more)` : ''}`, j.p, stopLight) : say(''); });
+onLight((j) => { working(j ? 'making a light copy of a video' : null); if (A.making) return; j ? say(`Making a lighter copy of ${j.name.length > 30 ? j.name.slice(0, 28) + '…' : j.name}${j.left ? ` (${j.left} more)` : ''}`, j.p, stopLight) : say(''); });
 
 let states = [], st = 0; export const stateOf = (i) => states[i] || ''; export function refreshStates(now) { clearTimeout(st); const f = () => { if (!A.P) return; const n = A.P.scenes.map((_, i) => { try { return sceneState(A.P, A.media, i); } catch { return ''; } }); if (n.join() !== states.join()) { states = n; emit('states'); } }; now ? f() : (st = setTimeout(f, 250)); }
 on('change', () => refreshStates()); on('media', () => refreshStates()); on('open', () => { states = []; drop(); loadParts(A.media).then(() => refreshStates(true)); });

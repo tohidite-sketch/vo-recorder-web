@@ -6,8 +6,16 @@ import { openModel } from '../pack/model.js';
 import { lighten } from './proxy.js';
 // Pictures, videos, sounds, animations and 3D models. Files are kept in the browser's own storage (IndexedDB), so a project reopens with its media.
 const DB = 'depthcut2'; let db = null;
-const open = () => db || (db = new Promise((res) => { try { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => { r.result.createObjectStore('files'); r.result.createObjectStore('docs'); }; r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch { res(null); } }));
-const run = async (store, mode, f) => { const d = await open(); if (!d) return null; return new Promise((res) => { try { const t = d.transaction(store, mode), q = f(t.objectStore(store)); t.oncomplete = () => res(q ? q.result : true); t.onerror = t.onabort = () => res(null); } catch { res(null); } }); };
+/** how the storage is doing. dead: it does not answer; full: no room is left */
+export const health = { dead: false, full: false, tell: () => {} };
+const mark = (k, v) => { if (health[k] !== v) { health[k] = v; health.tell(); } }, nap = (ms) => new Promise((r) => setTimeout(r, ms));
+const open = () => db || (db = new Promise((res) => { let z = 0; const no = () => { clearTimeout(z); db = null; res(null); }; try { const r = indexedDB.open(DB, 1); z = setTimeout(no, 8000); r.onupgradeneeded = () => { r.result.createObjectStore('files'); r.result.createObjectStore('docs'); }; r.onsuccess = () => { clearTimeout(z); const d = r.result; d.onclose = () => { db = null; }; d.onversionchange = () => { d.close(); db = null; }; res(d); }; r.onerror = no; } catch { no(); } }));
+const drop = async () => { const d = db; db = null; try { const x = await d; x && x.close(); } catch { /* gone already */ } };
+const once = async (st, mode, f) => { const d = await open(); if (!d) return { bad: 'lost' }; return new Promise((res) => { try { const t = d.transaction(st, mode), q = f(t.objectStore(st)), no = () => { const e = t.error || (q && q.error); res({ bad: e && /quota/i.test(e.name + e.message) ? 'full' : 'lost' }); }; t.oncomplete = () => res({ v: q ? q.result : true }); t.onabort = no; t.onerror = no; } catch (e) { res({ bad: /quota/i.test(e.name + e.message) ? 'full' : 'lost' }); } }); };
+/* an iPad can cut the connection to its storage at any time, mostly after another app was open. Then it is opened again and the same thing is done once more */
+const run = async (st, mode, f) => { for (const w of [0, 60, 400, 1500]) { if (w) { await drop(); await nap(w); } const r = await once(st, mode, f); if (!r.bad) { mark('dead', false); if (mode === 'readwrite') mark('full', false); return r.v; } if (r.bad === 'full') { mark('full', true); return null; } } mark('dead', true); return null; };
+/** is the storage there? */
+export const awake = async () => (await run('docs', 'readonly', (o) => o.count())) != null;
 export const store = { get: (s, k) => run(s, 'readonly', (o) => o.get(k)), put: (s, k, v) => run(s, 'readwrite', (o) => o.put(v, k)), del: (s, k) => run(s, 'readwrite', (o) => o.delete(k)), keys: (s) => run(s, 'readonly', (o) => o.getAllKeys()) };
 const kindOf = (n, t = '') => (/\.dcmask$/i.test(n) ? 'matte' : ANM_EXT.test(n) ? 'anim' : /\.glb$/i.test(n) ? 'model' : /^video/.test(t) || /\.(mp4|mov|m4v|webm)$/i.test(n) ? 'video' : /^audio/.test(t) || /\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(n) ? 'audio' : 'image');
 export async function copyFiles(from, to) { for (const k of (await store.keys('files')) || []) if (String(k).startsWith(from + '/')) await store.put('files', to + String(k).slice(from.length), await store.get('files', k)); }
@@ -27,7 +35,13 @@ export class Media {
   players() { return this.list().flatMap((a) => (a.kind === 'video' ? [a.full, a.light].filter(Boolean) : [])); }
   /** files are kept per project, so two projects can both have a "1.png" */
   path(n) { return (this.scope || '') + '/' + n; }
-  store(n, blob) { store.put('files', this.path(n), blob); const P = this.P; if (P) { P.files = P.files || []; if (!P.files.includes(n)) P.files.push(n); } }
+  /** files that are in use but not yet safely in the storage of this device: place → file */
+  late = new Map();
+  async put(key, blob) { this.late.set(key, blob); this.now = this.now || new Set(); if (this.now.has(key)) return false; this.now.add(key); try { return await this.put1(key, blob); } finally { this.now.delete(key); } }
+  async put1(key, blob) { health.tell(); const ok = await store.put('files', key, blob), back = ok && (await store.get('files', key)); if (back && back.size === blob.size && this.late.get(key) === blob) this.late.delete(key); health.tell(); return !!back; }
+  /** tries again with everything that is still waiting */
+  async settleFiles() { if (this.trying) return; this.trying = true; try { for (const [k, b] of [...this.late]) if (!this.now.has(k) && !(await this.put(k, b))) break; } finally { this.trying = false; } }
+  store(n, blob) { this.put(this.path(n), blob); const P = this.P; if (P) { P.files = P.files || []; if (!P.files.includes(n)) P.files.push(n); } }
   /** a name that is not taken in this project */
   free(n) { if (!this.m.has(n)) return n; const m = /^(.*?)((?:\.dcanim)?\.\w+)?$/.exec(n); let i = 2; while (this.m.has(`${m[1]}-${i}${m[2] || ''}`)) i++; return `${m[1]}-${i}${m[2] || ''}`; }
   async add(name, blob, keep = true) {
