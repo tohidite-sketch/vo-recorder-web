@@ -5,13 +5,13 @@ import * as D from '../pack/draw.js';
 import * as T3 from '../pack/model.js';
 import { view_ as view, setEnv } from '../pack/env.js';
 import { geom, pictureOf, cameraAt } from '../render/frame.js';
-import { h, ib, drag, toast, touch } from './dom.js';
+import { h, ib, drag, toast, finger } from './dom.js';
 import { sync, mkHL } from './make.js';
 import * as Nodes from './nodes.js';
 let V = null; // { px(x,y) -> screen, toP(event) -> project, S() -> scale, drawBar() } from the stage
 export const useStage = (v) => { V = v; Nodes.useNodes(v, box); };
 let line = null, rect = null, live3 = false, near = null; const r3 = M.r3, R = Math.PI / 180;
-const tolOf = () => (touch() ? 24 : 12) / V.S();
+const tolOf = () => (finger() ? 24 : 12) / V.S();
 A.tool3 = 'orbit'; A.wand = 40; A.part3 = -1;
 export const isModel = (it) => !!(it && it.type === 'image' && it.m3 && !it.plate);
 const setup = () => setEnv({ P: A.P, st: M.starts(A.P) });

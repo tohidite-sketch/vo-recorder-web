@@ -2,7 +2,7 @@
 import { A, commit, redraw, emit } from './state.js';
 import * as M from '../core/model.js';
 import { geom } from '../render/frame.js';
-import { drag, touch } from './dom.js';
+import { drag, finger } from './dom.js';
 const R = Math.PI / 180, r2 = (v) => Math.round(v * 100) / 100, add = (it, q, d) => { it.a[q] = (it.a[q] ?? M.PROPS[q].d) + d; for (const k of it.k[q] || []) k.v += d; };
 /** shapes that look wrong when they are squeezed: their corners keep the proportions, their sides still stretch them */
 const KEEP = new Set(['star', 'poly', 'burst', 'heart', 'pin', 'cross', 'check', 'bolt', 'moon', 'cloud', 'ring', 'shield']);
@@ -19,7 +19,7 @@ export function ends(it, t = A.t) { const G = geom(A.P, it, t, A.media), c = Mat
 /** the handles of an item on the screen: corners first, then the sides that are long enough to hold one */
 export function handles(it, px) {
   if (isLine(it)) return ends(it).map((p, i) => ({ end: i, at: px(p[0], p[1]) })); const Z = sizer(it), G = geom(A.P, it, A.t, A.media), c = Math.cos(G.rot * R), s = Math.sin(G.rot * R), w = G.hw * G.sc, h = G.hh * G.sc, at = (a, b) => px(G.X + a * w * c - b * h * s, G.Y + a * w * s + b * h * c), L = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => ({ a, b, at: at(a, b) })); if (!Z) return L;
-  const room = touch() ? 84 : 46, d = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]), wide = d(L[0].at, L[1].at), tall = d(L[1].at, L[2].at); if (wide > room) L.push({ a: 0, b: -1, at: at(0, -1), side: 1 }, { a: 0, b: 1, at: at(0, 1), side: 1 }); if (tall > room) L.push({ a: 1, b: 0, at: at(1, 0), side: 1 }, { a: -1, b: 0, at: at(-1, 0), side: 1 }); return L;
+  const room = finger() ? 84 : 46, d = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]), wide = d(L[0].at, L[1].at), tall = d(L[1].at, L[2].at); if (wide > room) L.push({ a: 0, b: -1, at: at(0, -1), side: 1 }, { a: 0, b: 1, at: at(0, 1), side: 1 }); if (tall > room) L.push({ a: 1, b: 0, at: at(1, 0), side: 1 }, { a: -1, b: 0, at: at(-1, 0), side: 1 }); return L;
 }
 /** start pulling a handle. k: screen pixels for one project pixel. Returns false when the plain resize should do it */
 export function pull(e, it, hd, k, live) {

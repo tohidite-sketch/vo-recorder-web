@@ -1,7 +1,7 @@
 // Clicking on the picture to choose something: the colour of a green screen, or single strokes of a drawing.
 import { A, on, emit, commit, redraw } from './state.js';
 import * as M from '../core/model.js';
-import { h, btn, toast, drag, touch } from './dom.js';
+import { h, btn, toast, drag, finger } from './dom.js';
 import { num, color } from './controls.js';
 import { box, addMode, setMode } from './hands.js';
 import { half } from '../render/frame.js';
@@ -16,7 +16,7 @@ const stage = () => { const p = document.getElementById('pic'); return p.clientW
 /* ---- single strokes of a drawing ---- */
 const sel = new Set(); let of = null; const chosen = (it) => (of === it.id ? [...sel].filter((i) => it.strokes[i]) : []);
 on('sel', () => { if (of && !A.sel.includes(of)) { sel.clear(); of = null; } });
-function strokeAt(it, x, y) { const [u, v] = box(it).from(x, y), tol = (touch() ? 16 : 8) / (stage() * box(it).G.sc); let b = -1, bd = 1e9; it.strokes.forEach((s, i) => { for (let j = 0; j < s.pts.length; j++) { const p = s.pts[j], q = s.pts[j + 1] || p, dx = q[0] - p[0], dy = q[1] - p[1], L = dx * dx + dy * dy, t = L ? Math.max(0, Math.min(1, ((u - p[0]) * dx + (v - p[1]) * dy) / L)) : 0, d = Math.hypot(u - p[0] - dx * t, v - p[1] - dy * t) - s.w / 2; if (d < tol && d <= bd) { bd = d; b = i; } } }); return b; }
+function strokeAt(it, x, y) { const [u, v] = box(it).from(x, y), tol = (finger() ? 16 : 8) / (stage() * box(it).G.sc); let b = -1, bd = 1e9; it.strokes.forEach((s, i) => { for (let j = 0; j < s.pts.length; j++) { const p = s.pts[j], q = s.pts[j + 1] || p, dx = q[0] - p[0], dy = q[1] - p[1], L = dx * dx + dy * dy, t = L ? Math.max(0, Math.min(1, ((u - p[0]) * dx + (v - p[1]) * dy) / L)) : 0, d = Math.hypot(u - p[0] - dx * t, v - p[1] - dy * t) - s.w / 2; if (d < tol && d <= bd) { bd = d; b = i; } } }); return b; }
 addMode('strokes', { text: () => 'Click the strokes to change', done: true, bar: (it) => [h('button.t3', { type: 'button', onclick: () => { of = it.id; it.strokes.forEach((_, i) => sel.add(i)); emit('sel'); redraw(); } }, 'All'), sel.size > 0 && h('button.t3', { type: 'button', onclick: () => { sel.clear(); emit('sel'); emit('tools'); redraw(); } }, 'None')],
   down(e, x, y, it) { if (of !== it.id) { sel.clear(); of = it.id; } const first = strokeAt(it, x, y), add = !(first >= 0 && sel.has(first)), touchOne = (i) => { if (i < 0) return; if (add) sel.add(i); else sel.delete(i); redraw(); }; touchOne(first); drag(e, { slop: 4, move: (dx, dy) => touchOne(strokeAt(it, x + dx / stage(), y + dy / stage())), up: () => { emit('tools'); emit('change'); } }); },
   overlay(g, it, V) { if (of !== it.id) return; const B = box(it); g.save(); g.lineCap = g.lineJoin = 'round'; for (const i of chosen(it)) { const s = it.strokes[i], k = V.S() * B.G.sc; for (const [c, w] of [['#fff', s.w * k + 7], ['#1b1c1e', s.w * k + 3.5]]) { g.strokeStyle = c; g.lineWidth = w; g.globalAlpha = 0.9; g.beginPath(); s.pts.forEach((p, n) => { const q = V.px(...B.to(p[0], p[1])); n ? g.lineTo(...q) : g.moveTo(...q); }); if (s.pts.length === 1) { const q = V.px(...B.to(...s.pts[0])); g.lineTo(q[0] + 0.1, q[1]); } g.stroke(); } g.globalAlpha = 1; g.strokeStyle = s.c; g.lineWidth = Math.max(1.5, s.w * k); g.beginPath(); s.pts.forEach((p, n) => { const q = V.px(...B.to(p[0], p[1])); n ? g.lineTo(...q) : g.moveTo(...q); }); g.stroke(); } g.restore(); } });

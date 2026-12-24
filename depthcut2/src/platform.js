@@ -1,8 +1,9 @@
 // What differs between a browser tab, an iPad home-screen app, an Android tablet and the Windows app.
-export const VERSION = '2.9.0';
+export const VERSION = '2.9.1';
 export const os = /android/i.test(navigator.userAgent) ? 'android' : /iPad|iPhone/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'ios' : 'desktop';
 let mem = null; const get = (k) => { try { return localStorage.getItem(k); } catch { return mem; } }, put = (k, v) => { mem = v; try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
 export const uiPref = () => get('dc2-ui') || 'auto';
+if (get('dc2-mouse') === '1') { put('dc2-mouse', null); put('dc2-ui', 'mouse'); }
 export function applyUI(v) { if (v) put('dc2-ui', v === 'auto' ? null : v); const p = uiPref(), t = p === 'auto' ? os !== 'desktop' || matchMedia('(pointer:coarse)').matches : p === 'touch'; document.documentElement.dataset.ui = t ? 'touch' : 'mouse'; document.documentElement.dataset.os = os; }
 /** hand a finished file to the person, whichever way this device allows */
 export async function saveFile(blob, name, o = {}) {

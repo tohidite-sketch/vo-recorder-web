@@ -20,7 +20,10 @@ export const icon = (n) => { const s = document.createElementNS('http://www.w3.o
 export const logo = () => { const d = document.createElement('div'); d.innerHTML = '<svg viewBox="88 92 336 328" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#EEA30A"/><stop offset="1" stop-color="#E47515"/></linearGradient><mask id="lm"><rect width="512" height="512" fill="#fff"/><rect x="340" y="118" width="17" height="276" fill="#000"/></mask></defs><g mask="url(#lm)"><rect x="92" y="124.5" width="328" height="263.5" rx="40" fill="url(#lg)"/></g><rect x="144.500" y="168" width="176.500" height="177" rx="30" fill="#16171A"/><path d="M210,216 L278,256 L210,296 Z" fill="#F2B705" stroke="#F2B705" stroke-width="2" stroke-linejoin="round"/></svg>'; return d.firstChild; };
 export const ib = (ic, label, on, o = {}) => h('button.ib', { type: 'button', title: o.tip || label, 'aria-label': label, onclick: on, disabled: o.disabled, cls: o.on ? 'on' : '', id: o.id }, icon(ic));
 export const btn = (label, on, cls = '', ic) => h('button.btn', { type: 'button', onclick: on, cls }, ic && icon(ic), label);
+/** the bigger look */
 export const touch = () => document.documentElement.dataset.ui === 'touch';
+/** worked with fingers, whichever look is chosen */
+export const finger = () => touch() || document.documentElement.dataset.os !== 'desktop';
 let tm = 0; export function toast(m) { const t = document.getElementById('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tm); tm = setTimeout(() => t.classList.remove('on'), 3400); }
 
 /* menus: [{t, k (shortcut), i (icon), f, bad, off}] or '-' */
