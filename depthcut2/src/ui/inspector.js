@@ -13,6 +13,7 @@ import { num, plain, tog, color, chips, seg, sec, put, pickOne, fold, gap, hint,
 import * as F from './features.js';
 import * as W from '../core/flow.js';
 import { mapSec } from './maps.js';
+import { rehome } from './order.js';
 import { chartSec } from './charts.js';
 import { changeShape } from './shape.js';
 import { layersBox } from './layers.js';
@@ -61,7 +62,7 @@ function look(it) { const o = [], L = it.look;
   if (it.type === 'shape') o.push(...F.shapeSec(it)); if (it.type === 'mark') o.push(...F.markSec(it)); if (it.type === 'callout') o.push(...F.calloutSec(it)); if (it.type === 'char') o.push(...F.charSec(it).flat()); if (it.type === 'fx') return F.fxSec(it, prop(it, 'op'));
   if (it.type === 'ink') o.push(sec('Drawing', plain('Draws in', { min: 0, max: 8, step: 0.05, d: 0.6, u: 's' }, it, 'draw'), num('Speed', { min: 0.1, max: 5, step: 0.1, u: '×' }, () => { const b = 0.6 * it.strokes.length; return it.draw > 0 ? b / it.draw : 5; }, (v) => (it.draw = M.r3((0.6 * it.strokes.length) / Math.max(0.05, v)))), strokeSec(it)));
   if (it.type === 'legacy') { o.push(sec('From Depth Cut 1', h('p.hint', { style: { margin: 0 } }, 'Depth Cut 2 does not know this kind of item. It is kept in the project, untouched.'))); return o; }
-  if (it.type === 'group') { o.push(sec('Group', plain('Stagger', { min: 0, max: 1, step: 0.01, d: 0, u: 's' }, it, 'stagger'), btn('Keyframe everything in it', () => keyKids(it), 'full', 'key'), h('div', { style: { height: '8px' } }), h('div.row', null, btn('Ungroup', () => { A.P.items.forEach((k) => { if (k.parent === it.id) k.parent = null; }); A.P.items = A.P.items.filter((k) => k !== it); select([]); commit('Ungrouped'); }, 'ghost')))); }
+  if (it.type === 'group') { o.push(sec('Group', plain('Stagger', { min: 0, max: 1, step: 0.01, d: 0, u: 's' }, it, 'stagger'), btn('Keyframe everything in it', () => keyKids(it), 'full', 'key'), h('div', { style: { height: '8px' } }), h('div.row', null, btn('Ungroup', () => { A.P.items.forEach((k) => { if (k.parent === it.id) rehome(k, null); }); A.P.items = A.P.items.filter((k) => k !== it); select([]); commit('Ungrouped'); }, 'ghost')))); }
   if (it.type === 'image') {
     const a = A.media.get(it.media), v = a && a.kind === 'video';
     if (it.m3) o.push(...F.modelSec(it).flat()); else if (a && a.kind === 'anim') o.push(...animSec(it));
