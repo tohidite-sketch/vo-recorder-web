@@ -12,6 +12,7 @@ import { animPicture, readyPages } from '../pack/pages.js';
 import { modelPicture } from '../pack/model.js';
 import { drawMap, geo, settleMaps } from './map.js';
 import { drawChart } from './chart.js';
+import { levelOf, between, starred } from '../core/timed.js';
 
 const io = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2), o3 = (x) => 1 - Math.pow(1 - x, 3), expo = (x) => (x >= 1 ? 1 : 1 - Math.pow(2, -10 * x)), back = (x) => 1 + 2.70158 * Math.pow(x - 1, 3) + 1.70158 * Math.pow(x - 1, 2);
 const R = Math.PI / 180, hash = (n) => { const x = Math.sin(n * 91.7 + 3.1) * 43758.5453; return x - Math.floor(x); };
@@ -51,7 +52,7 @@ function lens(s, c, z) { let b = c.blur + s.dof * Math.abs(z) * 3; if (c.k && s.
 export function half(P, it, media) {
   const [W, H] = P.size;
   switch (it.type) {
-    case 'image': { const m = media.dims(it.media), a = m ? m[1] / m[0] : it.asp || 0.5625; if (it.plate) { const iw = m ? m[0] : W, ih = m ? m[1] : H, k = Math.max(W / iw, H / ih) * it.size; return [(iw * k) / 2, (ih * k) / 2]; } return [it.size / 2, (it.size * a) / 2]; }
+    case 'image': if (tiled(it)) return it.plate ? [(W * it.size) / 2, (H * it.size) / 2] : [it.size / 2, (it.size * (it.tile.asp || 0.5625)) / 2]; { const m = media.dims(it.media), a = m ? m[1] / m[0] : it.asp || 0.5625; if (it.plate) { const iw = m ? m[0] : W, ih = m ? m[1] : H, k = Math.max(W / iw, H / ih) * it.size; return [(iw * k) / 2, (ih * k) / 2]; } return [it.size / 2, (it.size * a) / 2]; }
     case 'text': return textHalf(it);
     case 'shape': if (it.dr) return [it.size / 2, ((it.size * it.dr.h) / it.dr.w) / 2]; return it.shape === 'pillar' || it.shape === 'tree' ? [it.size / 2, H * 0.62] : D.shHalf(view(it));
     case 'ink': return inkHalf(it);
@@ -114,7 +115,7 @@ function cut(it, a, c) { if (!c || !it.erase || !it.erase.some((q) => q.on && q.
 const cutOut = (it) => it.look.key || (it.erase && it.erase.some((q) => q.on));
 function body(g, P, it, tt, media, o) { if (!it.flip) return body0(g, P, it, tt, media, o); g.save(); g.scale(-1, 1); try { return body0(g, P, it, tt, media, o); } finally { g.restore(); } }
 function body0(g, P, it, tt, media, o) {
-  if (it.type === 'text') return drawText(g, it, tt, o.sc);
+  if (it.type === 'text') { if (it.hiT && starred(it)) { const f = levelOf(it.hiT, it.end - it.start, tt); if (it.tx.anim === 'sweep') return drawText(g, { ...it, tx: { ...it.tx, hi: it.tx.hi.slice(0, 7) + Math.round(f * 255).toString(16).padStart(2, '0') } }, Math.max(0, tt - it.hiT.at), o.sc); /* the marker is drawn from its own start */ if (f < 0.999) return drawText(g, { ...it, tx: { ...it.tx, hi: between(it.color, it.tx.hi, Math.round(f * 24) / 24) } }, tt, o.sc); } return drawText(g, it, tt, o.sc); }
   if (it.type === 'chart') return drawChart(g, it.ch, it.size, it.size * (it.ch.asp || 0.5625), it._live ? 99 : tt);
   if (it.type === 'map') return drawMap(g, it.map, it.size, it.size * (it.map.asp || 0.5625), tt, { k: (o.k || 1) * (o.sc || 1), it, sheet: o.sheet, final: !o.sheet && NOW && NOW.final, fast: NOW && NOW.fast, thumb: !o.sheet && NOW && NOW.thumb });
   if (it.type === 'ink') return drawInk(g, it, tt, o);
@@ -125,14 +126,24 @@ function body0(g, P, it, tt, media, o) {
   if (it.type !== 'image') return;
   const [hw, hh] = half(P, it, media), w = hw * 2, h = hh * 2;
   if (it.look.card && !o.plain && !cutOut(it)) { g.save(); g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 30 * (o.k || 1); g.fillStyle = '#f4f1ea'; g.fillRect(-hw - 12, -hh - 12, w + 24, h + 24); g.restore(); }
-  if (it.rig && D.rigPaint(g, view(it), tt, o)) return;
+  if (it.rig && !tiled(it) && D.rigPaint(g, view(it), tt, o)) return;
   const M = g.getTransform(), m = pictureOf(P, it, tt, media, clamp(Math.round((w * Math.hypot(M.a, M.b)) / 8) * 8, 16, o.final ? 4096 : 1920));
+  if (m && tiled(it)) return drawTiles(g, m, it, w, h, tt, media);
   if (m) { g.drawImage(m, -hw, -hh, w, h); return; }
   const a = it.media && media.get(it.media); if (a && !a.err && (a.kind === 'anim' || a.kind === 'model' || a.kind === 'video')) return;
   g.fillStyle = 'rgba(125,130,140,.28)'; g.fillRect(-hw, -hh, w, h); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 3; g.setLineDash([16, 12]); g.strokeRect(-hw + 6, -hh + 6, w - 12, h - 12); g.setLineDash([]);
   g.fillStyle = 'rgba(255,255,255,.75)'; g.font = `600 ${clamp(w * 0.045, 14, 44)}px "Hanken Grotesk",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; if (it.plate) g.textAlign = 'left'; g.fillText(it.media ? 'Missing: ' + String(it.media).slice(0, 30) : it.slot || 'Choose a picture', it.plate ? -hw * 0.82 : 0, it.plate ? -hh * 0.76 : 0, w * 0.9);
 }
 
+/** a picture repeated side by side */
+export const tiled = (it) => !!(it.tile && it.tile.on);
+const cells = new Map();
+function drawTiles(g, m, it, w, h, tt, media) {
+  const T = it.tile, d = media.dims(it.media), ratio = d ? d[1] / d[0] : m.height / m.width, tw = w / clamp(T.n || 4, 0.5, 60), th = tw * ratio, gap = clamp(T.gap || 0, 0, 4) * tw, cw = tw + gap, ch = th + gap, G = g.getTransform(), k = clamp(Math.hypot(G.a, G.b), 0.05, 4), res = Math.min(k, 1400 / Math.max(cw, ch)), two = T.mirror || T.brick ? 2 : 1, W2 = Math.max(1, Math.round(cw * res * two)), H2 = Math.max(1, Math.round(ch * res * two));
+  let c = cells.get(it.id); if (!c) { c = document.createElement('canvas'); cells.set(it.id, c); if (cells.size > 24) cells.delete(cells.keys().next().value); } const key = [W2, H2, two, !!T.brick, !!T.mirror, gap.toFixed(2), tw.toFixed(2)].join(), a0 = media.get(it.media), still = a0 && a0.kind === 'image' && !(it.erase && it.erase.length) && !it.look.key; if (!still || c.of !== m || c.key !== key) { c.of = m; c.key = key; if (c.width !== W2 || c.height !== H2) { c.width = W2; c.height = H2; } const q = c.getContext('2d'); q.setTransform(1, 0, 0, 1, 0, 0); q.clearRect(0, 0, W2, H2); q.setTransform(W2 / (cw * two), 0, 0, H2 / (ch * two), 0, 0); q.imageSmoothingQuality = 'high'; const over = gap > 0 ? 0 : 0.6 / res;
+  for (let y = 0; y < two; y++) for (let x = -1; x <= two; x++) { const X = x * cw + gap / 2 + (T.brick && y % 2 ? cw / 2 : 0), Y = y * ch + gap / 2, fx = T.mirror && Math.abs(x) % 2 === 1, fy = T.mirror && y % 2 === 1; if (X > cw * two || X + tw < 0) continue; q.save(); q.translate(X + tw / 2, Y + th / 2); q.scale(fx ? -1 : 1, fy ? -1 : 1); q.drawImage(m, -tw / 2 - over / 2, -th / 2 - over / 2, tw + over, th + over); q.restore(); } }
+  const p = g.createPattern(c, 'repeat'), ox = (T.x || 0) * cw + (T.vx || 0) * tt, oy = (T.y || 0) * ch + (T.vy || 0) * tt, a = ((T.rot || 0) * R), mid = T.n % 2 === 0 ? [0, 0] : [-tw / 2 - gap / 2, 0]; p.setTransform(new DOMMatrix().translate(ox, oy).rotate(a / R).translate(mid[0], -ch / 2).scale((cw * two) / W2, (ch * two) / H2)); g.save(); g.imageSmoothingQuality = 'high'; g.fillStyle = p; g.fillRect(-w / 2, -h / 2, w, h); g.restore();
+}
 let nest = 0;
 const active = (it) => it.layers && it.layers.some((f) => f.on !== false);
 /** g carries the scale from project pixels to the picture; everything is drawn through it, so it works on cropped helper canvases too */
@@ -142,6 +153,8 @@ export function drawItem(g, P, it, t, X) {
   if (it.parent) { const p = P.items.find((q) => q.id === it.parent); if (p && (p.hidden || t < p.start - 1e-6 || t > p.end + 1e-6)) return; }
   if (it.main || it.pcs) { if (!clipTime(P, it, t)) return; }
   if (X.dim) { const a = X.dim(it); if (a < 1) X = { ...X, dim: null, alpha: (X.alpha ?? 1) * a }; }
+  if (it.look.glowT && !X.glowIn && (it.look.glow > 0 || it.look.spill > 0)) { const L = it.look, f = levelOf(L.glowT, it.end - it.start, t - it.start); if (f < 0.999) { const was = [L.glow, L.glowAmt, L.spill]; if (f < 0.003) L.glow = L.spill = 0; else { L.glowAmt = (was[1] ?? 1) * f; L.spill = (was[2] || 0) * f; } try { return drawItem(g, P, it, t, { ...X, glowIn: true }); } finally { [L.glow, L.glowAmt, L.spill] = was; } } }
+  if (it.layers && !X.fxIn && it.layers.some((x) => x.type === 'glow' && x.w && x.on !== false)) { const Q = it.layers.filter((x) => x.type === 'glow' && x.w && x.on !== false).map((x) => ({ x, f: x.f, on: x.on })); for (const q of Q) { const k = levelOf(q.x.w, it.end - it.start, t - it.start); if (k < 0.003) q.x.on = false; else if (k < 0.999) q.x.f = { ...q.f, i: (q.f && q.f.i != null ? q.f.i : 1.2) * k }; } try { return drawItem(g, P, it, t, { ...X, fxIn: true }); } finally { for (const q of Q) { q.x.f = q.f; if (q.on === undefined) delete q.x.on; else q.x.on = q.on; } } }
   const L = it.look, v = view(it), plain = X.plain;
   if (L.spill > 0 && !plain && !X.fxNo && !X.mb && !X.noSp) { spillLight(g, P, it, t, X); X = { ...X, noSp: true }; }
   if (!plain && !X.fxNo && !X.mb && (L.glow > 0 || L.half > 0 || active(it))) { const lk = L.blend; D.effectLayers(g, v, t, (q) => { L.blend = 'source-over'; try { drawItem(q, P, it, t, { ...X, fxNo: true }); } finally { L.blend = lk; } }); return; }

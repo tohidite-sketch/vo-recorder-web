@@ -1,9 +1,11 @@
 // What differs between a browser tab, an iPad home-screen app, an Android tablet and the Windows app.
-export const VERSION = '2.9.1';
+export const VERSION = '2.10.0';
 export const os = /android/i.test(navigator.userAgent) ? 'android' : /iPad|iPhone/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'ios' : 'desktop';
 let mem = null; const get = (k) => { try { return localStorage.getItem(k); } catch { return mem; } }, put = (k, v) => { mem = v; try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
 export const uiPref = () => get('dc2-ui') || 'auto';
 if (get('dc2-mouse') === '1') { put('dc2-mouse', null); put('dc2-ui', 'mouse'); }
+/* an iPad opened from the home screen can report a page that is short by the height of the status bar */
+const tall = () => { const land = innerWidth > innerHeight, w = land ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height), hh = land ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height), gap = hh - innerHeight, r = document.documentElement; r.style.removeProperty('--vh'); if (os === 'ios' && navigator.standalone && Math.abs(innerWidth - w) < 2 && gap > 8 && gap < 60) { const p = document.createElement('i'); p.style.cssText = 'position:fixed;height:env(safe-area-inset-top,0px)'; r.append(p); const top = p.offsetHeight; p.remove(); if (Math.abs(top - gap) < 4) r.style.setProperty('--vh', hh + 'px'); } }; addEventListener('resize', tall); setTimeout(tall, 300);
 export function applyUI(v) { if (v) put('dc2-ui', v === 'auto' ? null : v); const p = uiPref(), t = p === 'auto' ? os !== 'desktop' || matchMedia('(pointer:coarse)').matches : p === 'touch'; document.documentElement.dataset.ui = t ? 'touch' : 'mouse'; document.documentElement.dataset.os = os; }
 /** hand a finished file to the person, whichever way this device allows */
 export async function saveFile(blob, name, o = {}) {

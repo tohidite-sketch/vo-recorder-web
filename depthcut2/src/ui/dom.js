@@ -5,6 +5,7 @@ export function h(tag, p, ...kids) {
   for (const c of kids.flat(9)) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(c)); return e;
 }
 const I = {
+  hlt: 'M9 13l-3.500 3.500V19H8l3.500-3.500M9 13l8-9 4 4-9.500 7.500zM4 22h16', arr: 'M5 19L19 5M10 5h9v9', big: 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7', small: 'M20 10h-6V4M14 10l7-7M4 14h6v6M10 14l-7 7', minus: 'M5 12h14',
   mic: 'M12 15a3.500 3.500 0 003.500-3.500v-5a3.500 3.500 0 00-7 0v5A3.500 3.500 0 0012 15zM5 11.500a7 7 0 0014 0M12 18.500V22', stop: 'M7 7h10v10H7z', check: 'M5 12.500l4.500 4.500L19 7.500', bars: 'M4 20V11h4v9M10 20V4h4v16M16 20v-6h4v6', phone: 'M8 3h8v18H8zM11 18h2',
   mouse: 'M12 3a6 6 0 016 6v6a6 6 0 01-12 0V9a6 6 0 016-6zM12 7v4',
   info: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 11v5M12 8h.01', panl: 'M4 5h16v14H4zM9 5v14', panr: 'M4 5h16v14H4zM15 5v14',
@@ -35,9 +36,21 @@ export function dialog(cls, ...kids) { const d = h('div.dlg', { role: 'dialog', 
 export const closeTop = () => { if (closeMenu()) return true; const s = [...document.querySelectorAll('.shade')].pop(); if (s) { if (!s.stay) s.close(); return true; } return false; };
 export const confirmBox = (title, text, yes, f) => { const d = dialog('', h('h2', null, title), h('p', null, text), h('div.foot', null, btn('Cancel', () => d.close(), 'ghost'), btn(yes, () => { d.close(); f(); }, 'key'))); };
 /** one pointer drag, on mouse, finger or pencil */
-export function drag(e, { move, up, el = e.currentTarget, slop = 3 }) { const x0 = e.clientX, y0 = e.clientY, id = e.pointerId; let on = false; try { el.setPointerCapture(id); } catch {} const mv = (q) => { if (q.pointerId !== id) return; const dx = q.clientX - x0, dy = q.clientY - y0; if (!on && Math.hypot(dx, dy) < slop) return; on = true; move && move(dx, dy, q); }, fin = (q) => { if (q.pointerId !== id) return; el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', fin); el.removeEventListener('pointercancel', fin); up && up(on, q); }; el.addEventListener('pointermove', mv); el.addEventListener('pointerup', fin); el.addEventListener('pointercancel', fin); }
+const going = new Map(); /* what is being dragged, by pointer */
+/** follows one pointer until it is lifted. It listens on the window, because the thing under the finger may be drawn again meanwhile */
+export function drag(e, { move, up, el = e.currentTarget, slop = 3 }) {
+  const x0 = e.clientX, y0 = e.clientY, id = e.pointerId; let on = false; if (going.has(id)) going.get(id).end(e); try { el.setPointerCapture(id); } catch {}
+  const mv = (q) => { if (q.pointerId !== id) return; const dx = q.clientX - x0, dy = q.clientY - y0; if (!on && Math.hypot(dx, dy) < slop) return; on = true; move && move(dx, dy, q); }, end = (q) => { if (!going.has(id)) return; going.delete(id); removeEventListener('pointermove', mv, true); removeEventListener('pointerup', fin, true); removeEventListener('pointercancel', fin, true); up && up(on, q); }, fin = (q) => { if (q.pointerId === id) end(q); };
+  going.set(id, { end, type: e.pointerType, e }); addEventListener('pointermove', mv, true); addEventListener('pointerup', fin, true); addEventListener('pointercancel', fin, true);
+}
+/* a first finger on the screen means that no other finger is down, so a drag still open has missed its end */
+addEventListener('pointerdown', (e) => { if (e.pointerType === 'pen') penAt = performance.now(); if (e.isPrimary && e.pointerType !== 'mouse') for (const q of [...going.values()]) if (q.type === e.pointerType) q.end(q.e); }, true);
+document.addEventListener('visibilitychange', () => { if (document.hidden) for (const q of [...going.values()]) q.end(q.e); });
+let penAt = -1e9; const pencil = (e) => { for (const t of e.changedTouches) if (t.touchType === 'stylus') penAt = performance.now(); }; addEventListener('pointermove', (e) => { if (e.pointerType === 'pen') penAt = performance.now(); }, true); for (const n of ['touchstart', 'touchmove', 'touchend']) addEventListener(n, pencil, { passive: true, capture: true });
+/** the pencil touched the screen within this many milliseconds, so a touch now is most likely the resting hand */
+export const penNear = (ms = 900) => performance.now() - penAt < ms;
 /** right-click with a mouse, press and hold with a finger */
-export function hold(el, f) { el.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); f({ x: e.clientX, y: e.clientY }); }); let t = 0, x = 0, y = 0; el.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') return; x = e.clientX; y = e.clientY; clearTimeout(t); t = setTimeout(() => { f({ x, y }); navigator.vibrate && navigator.vibrate(12); }, 480); }); el.addEventListener('pointermove', (e) => { if (Math.hypot(e.clientX - x, e.clientY - y) > 9) clearTimeout(t); }); for (const n of ['pointerup', 'pointercancel']) el.addEventListener(n, () => clearTimeout(t)); return el; }
+export function hold(el, f) { el.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); f({ x: e.clientX, y: e.clientY }); }); el.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' || (e.pointerType === 'touch' && penNear())) return; const { clientX: x, clientY: y, pointerId: id } = e, off = () => { clearTimeout(t); removeEventListener('pointermove', mv, true); for (const n of ['pointerup', 'pointercancel', 'pointerdown']) removeEventListener(n, off, true); }, mv = (q) => { if (q.pointerId === id && Math.hypot(q.clientX - x, q.clientY - y) > 9) off(); }, t = setTimeout(() => { off(); f({ x, y }); navigator.vibrate && navigator.vibrate(12); }, 480); addEventListener('pointermove', mv, true); for (const n of ['pointerup', 'pointercancel', 'pointerdown']) addEventListener(n, off, true); }); return el; }
 export const COLORS = ['#46a89f', '#4f8fc4', '#9a7cc0', '#e3705a', '#f0a93b']; // far → near
 export function depthColor(n) { const p = (1 - n) * 4, i = Math.min(3, Math.floor(p)), f = p - i, a = parseInt(COLORS[i].slice(1), 16), b = parseInt(COLORS[i + 1].slice(1), 16), c = (s) => Math.round(((a >> s) & 255) * (1 - f) + ((b >> s) & 255) * f); return `rgb(${c(16)},${c(8)},${c(0)})`; }
 

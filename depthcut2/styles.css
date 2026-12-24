@@ -5,7 +5,7 @@
 html[data-ui=touch]{--h:44px;--row:44px;--lab:168px;--pad:16px;--fs:15px;--r:11px}
 html[data-os=android][data-ui=touch]{--r:20px}
 *{box-sizing:border-box;min-width:0}
-html,body,#app{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+html,body,#app{height:var(--vh,100%);margin:0;overflow:hidden;overscroll-behavior:none}
 body{background:var(--stage);color:var(--ink);font:450 var(--fs)/1.4 "Hanken Grotesk",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
 button,input,select,textarea{font:inherit;color:inherit;letter-spacing:inherit}
 button{border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
@@ -90,7 +90,7 @@ html[data-ui=touch] .play{width:56px;height:46px;border-radius:23px}.play svg.i{
 input.zoom[type=range]{width:120px;flex:none}
 
 /* ---- timeline ---- */
-.time{grid-area:time;position:relative;display:flex;flex-direction:column;padding-bottom:var(--sb)}
+.time{grid-area:time;position:relative;display:flex;flex-direction:column}
 .rsz{position:absolute;top:-6px;left:0;right:0;height:11px;cursor:ns-resize;z-index:9;touch-action:none}
 html[data-ui=touch] .rsz{top:-10px;height:20px}
 .strip{--rh:18px;--sh:42px;--th:20px;--wh:0px;height:calc(var(--rh) + var(--sh) + var(--th) + var(--wh) + 5px);flex:none;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;background:var(--panel);position:relative;touch-action:pan-x}
@@ -112,7 +112,7 @@ html[data-ui=touch] .tln .dot{width:40px;height:32px}html[data-ui=touch] .tln .d
 .sc.xs em{display:none}.sc.xs span{left:4px;right:2px}
 .sc.on{box-shadow:0 0 0 2px var(--ink);z-index:2}.sc.cho{box-shadow:0 0 0 2px var(--key)}
 .addsc{flex:0 0 36px;margin-left:4px;border-radius:5px;display:grid;place-items:center;background:var(--raise);color:var(--mut)}
-.tv{flex:1;overflow:auto;position:relative;overscroll-behavior:contain;background:#222326;scrollbar-width:thin;scrollbar-color:var(--ctl2) transparent;touch-action:pan-x pan-y}
+.tv{padding-bottom:var(--sb);flex:1;overflow:auto;position:relative;overscroll-behavior:contain;background:#222326;scrollbar-width:thin;scrollbar-color:var(--ctl2) transparent;touch-action:pan-x pan-y}
 .ti{position:relative;min-height:100%}
 .ru{position:sticky;top:0;height:26px;background:var(--panel);z-index:6;display:flex;cursor:ew-resize;touch-action:none}
 html[data-ui=touch] .ru{height:34px}
@@ -364,3 +364,17 @@ html:not([data-os=desktop])[data-ui=mouse] .grip{width:22px;margin:0 -3px 0 -5px
 html:not([data-os=desktop]) :is(.side,.insp) *::-webkit-scrollbar{width:0;height:0}
 /* ---- the bar of the 3D view fits a small stage by wrapping ---- */
 .spb{left:0;right:0;transform:none;margin:0 auto;width:fit-content;max-width:calc(100% - 20px);flex-wrap:wrap;justify-content:center;row-gap:2px}
+/* ---- things with a start and an end: glow, highlights, highlighted words ---- */
+.sg.hp.fx{background:linear-gradient(90deg,#0009,#0000 var(--fi,0px),#0000 calc(100% - var(--fo,0px)),#0009),#59c6e8;color:#0a2530}.rw.trk.on .sg.hp.fx{background:linear-gradient(90deg,#0009,#0000 var(--fi,0px),#0000 calc(100% - var(--fo,0px)),#0009),#8adcf6!important}
+.fd{position:absolute;top:1px;width:9px;height:9px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px #0a2530;z-index:5;cursor:ew-resize;touch-action:none}.fd::before{content:"";position:absolute;inset:-6px}.fd.in{left:clamp(11px,calc(var(--fi,0px) - 4px),calc(100% - 24px))}.fd.out{right:clamp(11px,calc(var(--fo,0px) - 4px),calc(100% - 24px))}html:not([data-os=desktop]) .fd{width:12px;height:12px}
+.sg.hp.fx span{padding-left:14px}
+/* ---- the bar of the pen ---- */
+.stage canvas.sp0{pointer-events:none}
+.penb{left:0;right:0;transform:none;margin:0 auto;width:fit-content;max-width:calc(100% - 16px);overflow:visible;flex-wrap:wrap;justify-content:center;gap:6px 12px;padding:6px 8px}
+.pgr{display:flex;align-items:center;gap:3px;flex:none}.inks{gap:5px}.inks.dim{opacity:.4}.penb .sw{margin:0 1px}.pal{position:relative;overflow:hidden;background:conic-gradient(#e8483b,#f2b705,#7bc47f,#46c0b4,#3f7fe0,#b45fd0,#e8483b);cursor:pointer}.pal.on{overflow:visible}.pal input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.szd{width:28px;height:28px;display:grid;place-items:center;flex:none}.szd i{border-radius:50%;box-shadow:0 0 0 1.5px #ffffff80}.penb input[type=range]{width:120px;flex:none}
+.t3.key{background:var(--key);color:var(--key-ink)}
+/* ---- large workspace ---- */
+html .ed.ed.ed.big{padding-top:var(--st);grid-template:"tools stage" minmax(0,1fr) "bar bar" calc(var(--bar) + var(--sb))/calc(var(--tw) + var(--sl)) minmax(0,1fr)!important}.ed.big>:is(.top,.side,.rail,.insp,.time){display:none}.ed.big .bar{padding-bottom:var(--sb)}.ed.big .tools{padding-left:var(--sl)}
+.run{flex:1;min-width:60px;margin:0 6px}.bigb{display:flex;align-items:center;gap:6px;padding:0 9px}.bigb svg{flex:none}
+.sg.hp[data-t]{overflow:visible;z-index:6}.sg.hp[data-t]::after{content:attr(data-t);position:absolute;left:0;bottom:calc(100% + 3px);background:#16171a;color:#fff;font:600 12px/20px "Hanken Grotesk",sans-serif;padding:0 7px;border-radius:5px;white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums}

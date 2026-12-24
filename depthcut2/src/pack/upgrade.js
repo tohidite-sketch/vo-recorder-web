@@ -4,7 +4,7 @@ import { newModel, V0, P0 } from './model.js';
 import { cutOut, syncMain, LOOK, TX } from '../core/model.js';
 import { view_, setEnv } from './env.js';
 const SH2 = { polygon: 'poly' }, OUT2 = { black: 'fadeblack', flash: 'fadewhite' };
-const HL = { region: null, edge: 'glow', edgeC: '#ffd21f', edgeW: 8, ov: 'shine', ovC: '#ffffff', spot: 'none', at: 0, dur: 0, speed: 1, din: 0 };
+const HL = { region: null, edge: 'glow', edgeC: '#ffd21f', edgeW: 8, ov: 'shine', ovC: '#ffffff', spot: 'none', at: 0, dur: 0, speed: 1, din: 0, dout: 0 };
 export const mkHL = (o = {}) => ({ id: D.uid('h'), ...HL, ...o });
 export function fixItem(it) {
   it.look = Object.assign(LOOK(), it.look);
