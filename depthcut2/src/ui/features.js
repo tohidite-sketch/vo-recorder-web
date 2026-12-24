@@ -65,7 +65,7 @@ export function fxSec(it, opacity) {
 /* ---- the Effects tab: highlights, effect layers, edges, texture, cut-outs ---- */
 export function effectsTab(it) {
   if (it.type === 'fx' || it.type === 'group' || it.type === 'callout') return [sec(null, h('p.hint', { style: { margin: 0 } }, 'This kind of item has all its settings on the Look tab.'))];
-  return [highlights(it), layers(it), edges(it), texture(it), it.type === 'image' && it.media && cutouts(it)];
+  return [highlights(it), layers(it), edges(it), !it.who && texture(it), it.type === 'image' && it.media && cutouts(it)];
 }
 const REG = { rect: 'Box', ellipse: 'Oval', lasso: 'Draw around it', wand: 'Pick a colour area' };
 function highlights(it) {

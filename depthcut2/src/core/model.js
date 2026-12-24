@@ -108,14 +108,21 @@ export function shiftItem(it, dt) { it.start = t3(it.start + dt); it.end = t3(it
 export const pieceLen = (p) => p.d / (p.r || 1);
 export function pieceAt(pcs, u) { for (const p of pcs || []) { if (u < p.t - 1e-6) return null; if (u < p.t + pieceLen(p) - 1e-6) return { s: p.s + (u - p.t) * (p.r || 1), r: p.r || 1, v: p.v ?? 1, p }; } return null; }
 /** which second of its file a video item shows at time t; null in a gap */
-export function clipTime(P, it, t) { if (it.main) return P.main ? pieceAt(P.main.pcs, t) : null; if (it.pcs) return pieceAt(it.pcs, t - it.start + (it.trim || 0)); return { s: t - it.start + (it.trim || 0), r: 1, v: 1 }; }
+export function clipTime(P, it, t) { if (it.who) { const q = personOf(P, it, t); return q && clipTime(P, { ...q, who: null }, t); } if (it.main) return P.main ? pieceAt(P.main.pcs, t) : null; if (it.pcs) return pieceAt(it.pcs, t - it.start + (it.trim || 0)); return { s: t - it.start + (it.trim || 0), r: 1, v: 1 }; }
 export const cleanPieces = (a) => (Array.isArray(a) ? a : []).map((p) => ({ t: r3(Math.max(0, +p.t || 0)), s: r3(Math.max(0, +p.s || 0)), d: r3(Math.max(0, +p.d || 0)), r: clamp(+p.r || 1, 0.1, 8), v: clamp(p.v == null ? 1 : +p.v, 0, 2) })).filter((p) => p.d > 0.01).sort((a, b) => a.t - b.t);
 export function splitPiece(pcs, u) { const m = pieceAt(pcs, u); if (!m) return false; const p = m.p, a = (u - p.t) * (p.r || 1); if (a < 0.03 || p.d - a < 0.03) return false; const n = { ...p, t: r3(u), s: r3(p.s + a), d: r3(p.d - a) }; p.d = r3(a); pcs.splice(pcs.indexOf(p) + 1, 0, n); return true; }
 /** take a piece out; close = pull everything after it back */
 export function dropPiece(pcs, p, close) { const i = pcs.indexOf(p), next = pcs[i + 1], gap = next ? next.t - p.t : 0; pcs.splice(i, 1); if (close) for (const q of pcs.slice(i)) q.t = r3(q.t - gap); }
 export function speedPiece(pcs, p, r, ripple_) { const was = pieceLen(p); p.r = clamp(r, 0.1, 8); const d = pieceLen(p) - was, i = pcs.indexOf(p); if (ripple_ || d > 0) { let push = d; if (!ripple_) { const n = pcs[i + 1]; push = n ? Math.max(0, p.t + pieceLen(p) - n.t) : 0; } for (const q of pcs.slice(i + 1)) q.t = r3(q.t + push); } }
 /** the main video plays through every scene: keep one item for it in each, the length of the scene */
-export function syncMain(P) {
+/** the video a cut-out person was taken from. it.who = { of: 'main' or the id of a video item, scene, edge } */
+export const videoOf = (P, it) => (it.who.of === 'main' ? P.main && (P.items.find((i) => i.main && i.scene === it.who.scene) || { ...it, who: null, main: true, media: P.main.media, size: P.size[0], a: { ...it.a, x: 0.5, y: 0.5, sc: 1, rot: 0 }, k: {} }) : byId(P, it.who.of)) || null;
+/** the person as an item to draw: it stands exactly where its video stands, but keeps its own look, opacity, blur and light */
+export function personOf(P, it) { const v = videoOf(P, it); if (!v) return null; const own = { op: 1, blur: 1, bri: 1 }, k = {}; for (const q in v.k) if (!own[q]) k[q] = v.k[q]; for (const q in it.k) if (own[q]) k[q] = it.k[q]; const d = it.start - v.start; return { ...v, id: it.id, name: it.name, who: it.who, hidden: it.hidden, layers: it.layers, tile: null, rig: undefined, hl: it.hl && it.hl.map((h) => ({ ...h, at: (h.at || 0) + d })), a: { ...v.a, op: it.a.op, blur: it.a.blur, bri: it.a.bri }, k, look: { ...it.look, glowT: null, mblur: v.look.mblur, wig: v.look.wig, key: v.look.key, card: false } }; }
+/** a cut-out person lives as long as its video in that scene */
+export function syncWho(P) { if (!P.items.some((i) => i.who)) return; const a = starts(P); P.items = P.items.filter((i) => { if (!i.who) return true; if (i.who.of !== 'main') { const v = byId(P, i.who.of); if (!v) return false; i.start = v.start; i.end = v.end; i.space = v.space; i.depth = v.depth; return true; } const j = P.scenes.findIndex((s) => s.id === i.who.scene); if (!P.main || j < 0) return false; const d = a[j] - i.start; if (Math.abs(d) > NEAR) shiftItem(i, d); i.start = t3(a[j]); i.end = t3(a[j] + P.scenes[j].dur); const v = videoOf(P, i); i.space = v.space; i.depth = v.depth; return true; }); }
+export function syncMain(P) { syncMain0(P); syncWho(P); }
+function syncMain0(P) {
   const M = P.main; if (!M) { if (P.items.some((i) => i.main)) P.items = P.items.filter((i) => !i.main); return; }
   M.off = M.off || {}; const a = starts(P), seen = new Set(), ids = new Set(P.scenes.map((s) => s.id));
   P.items = P.items.filter((i) => { if (!i.main) return true; if (!ids.has(i.scene) || seen.has(i.scene)) return false; seen.add(i.scene); return true; });
@@ -137,6 +144,7 @@ export function splitScene(P, t) {
   const n = structuredClone(s); n.id = uid('s'); n.dur = s.dur - u; s.dur = u; n.name = s.name; shiftCam(n, -u, true); s.out = cutOut();
   P.scenes.splice(i + 1, 0, n);
   for (const it of [...P.items]) if (it.plate && it.start < a[i] + u - NEAR && it.end > a[i] + u + NEAR) { const c = structuredClone(it); c.id = uid('i'); c.start = t3(a[i] + u); it.end = t3(a[i] + u); P.items.splice(P.items.indexOf(it) + 1, 0, c); }
+  for (const it of [...P.items]) if (it.who && it.who.scene === s.id) { const c = structuredClone(it); c.id = uid('i'); c.who.scene = n.id; P.items.splice(P.items.indexOf(it) + 1, 0, c); }
   return i + 1;
 }
 export function joinScenes(P, i, j) {
@@ -144,6 +152,7 @@ export function joinScenes(P, i, j) {
     const A = P.scenes[i], B = P.scenes[i + 1]; if (!B) break;
     const d = A.dur, B2 = structuredClone(B); shiftCam(B2, d);
     if (B2.cam.on && A.cam.on) for (const q of CAMK) { const kb = B2.cam.k[q], va = valueAt(A.cam.k[q], d, A.cam.a[q]), vb = B2.cam.a[q]; if (kb || va !== vb) { A.cam.k[q] = (A.cam.k[q] || [{ t: 0, v: va }]).filter((k) => k.t < d); A.cam.k[q].push({ t: d - 1e-3, v: va }, { t: d, v: kb ? kb[0].v : vb, e: 'hold' }, ...(kb || []).filter((k) => k.t > d)); } }
+    { const had = P.items.some((x) => x.who && x.who.scene === A.id); for (const x of P.items) if (!had && x.who && x.who.scene === B.id) x.who.scene = A.id; }
     A.moves.push(...B2.moves); A.out = B.out; A.dur = r3(A.dur + B.dur); P.scenes.splice(i + 1, 1);
   }
 }
@@ -163,7 +172,7 @@ export function resizeScene(P, i, dur) {
 export function duplicateScene(P, i) {
   const a = starts(P)[i], s = P.scenes[i], n = structuredClone(s), end = a + s.dur, map = {}; n.id = uid('s'); n.name = s.name + ' copy';
   const cp = P.items.filter((x) => !x.caps && x.start >= a - NEAR && x.start < end - NEAR).map((x) => structuredClone(x)), sn = (P.sounds || []).filter((x) => x.kind === 'fx' && x.at >= a - NEAR && x.at < end - NEAR).map((x) => ({ ...x, id: uid('n'), at: r3(x.at + s.dur) })); ripple(P, end, s.dur); if (sn.length) P.sounds.push(...sn); P.scenes.splice(i + 1, 0, n);
-  cp.forEach((c) => { map[c.id] = uid('i'); }); cp.forEach((c) => { c.id = map[c.id]; c.parent = map[c.parent] || c.parent; shiftItem(c, s.dur); P.items.push(c); });
+  cp.forEach((c) => { map[c.id] = uid('i'); }); cp.forEach((c) => { c.id = map[c.id]; if (c.who) { if (c.who.scene) c.who.scene = n.id; c.who.of = map[c.who.of] || c.who.of; } c.parent = map[c.parent] || c.parent; shiftItem(c, s.dur); P.items.push(c); });
 }
 /** depth 0..1 for the colour scale: 0 near, 1 far */
 export const depthN = (z) => clamp((Math.atan(z * 1.1) / Math.PI + 0.5 - 0.22) / 0.7, 0, 1);

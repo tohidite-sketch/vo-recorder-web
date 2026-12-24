@@ -1,7 +1,7 @@
 // Lighter copies of big videos: 720p, used only while editing. The finished video is always made from the original.
 import MP4Box from '../../vendor/mp4box.mjs';
 import { Muxer, ArrayBufferTarget } from '../../vendor/mp4-muxer.mjs';
-import { store } from './media.js';
+import { store, shows } from './media.js';
 /** where every picture and sound sample of an mp4 sits in its file */
 async function demux(blob) {
   const f = MP4Box.createFile(false); let info = null, err = null, pos = 0, guard = 0; f.onReady = (i) => (info = i); f.onError = (e) => (err = e);
@@ -22,7 +22,7 @@ async function make(blob, job, tell) {
 }
 let on = true; try { on = localStorage.getItem('dc2-light') !== '0'; } catch {} export const lightOn = () => on; export const setLight = (v) => { on = v; try { localStorage.setItem('dc2-light', v ? '1' : '0'); } catch {} };
 const Q = []; let busy = null, tell = () => {}; export const onLight = (f) => (tell = f); export const stopLight = () => { Q.length = 0; if (busy) busy.stop = true; };
-const attach = async (a, blob) => { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = URL.createObjectURL(blob); await new Promise((r, j) => { v.onloadeddata = r; v.onerror = () => j(new Error('unreadable copy')); }); v.onseeked = a.full.onseeked; if (!a.full.paused) a.full.pause(); a.light = v; };
+const attach = async (a, blob) => { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = URL.createObjectURL(blob); await new Promise((r, j) => { v.onloadeddata = r; v.onerror = () => j(new Error('unreadable copy')); }); v.onseeked = a.full.onseeked; shows(v); if (!a.full.paused) a.full.pause(); a.light = v; };
 /** a big video was added: use the copy made before, or make one quietly in the background */
 export function lighten(media, a) { if (!on || typeof VideoDecoder === 'undefined' || typeof VideoEncoder === 'undefined' || !a.full || Math.min(a.w, a.h) <= 760 || a.light) return; Q.push([media, a]); run(); }
 async function run() { if (busy) return; while (Q.length) { const [media, a] = Q.shift(), key = media.path('~light/' + a.name); busy = { stop: false }; try { const old = await store.get('files', key); if (old && old.size === a.blob.size) { await attach(a, old.blob); media.changed(a.name); continue; } const job = busy; tell({ name: a.name, p: 0, left: Q.length }); const b = await make(a.blob, job, (p) => tell({ name: a.name, p, left: Q.length })); await store.put('files', key, { size: a.blob.size, blob: b }); if (media.get(a.name) === a) { await attach(a, b); media.changed(a.name); } } catch (e) { console.info('No light copy of', a.name + ':', e.message); } finally { busy = null; } } tell(null); }

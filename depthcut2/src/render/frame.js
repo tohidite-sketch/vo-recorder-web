@@ -3,7 +3,7 @@ import { nativeFilter } from './filters.js';
 import { clamp, ease } from '../core/ease.js';
 import { valueAt, glideAt } from '../core/keys.js';
 import { flowAt, flows } from '../core/flow.js';
-import { valuesAt, starts, sceneAt, homeOf, clipTime, CAM, CAMK, capAt } from '../core/model.js';
+import { valuesAt, starts, sceneAt, homeOf, clipTime, personOf, CAM, CAMK, capAt } from '../core/model.js';
 import { drawText, textHalf } from './text.js';
 import { drawInk, inkHalf } from './ink.js';
 import * as D from '../pack/draw.js';
@@ -65,6 +65,7 @@ export function half(P, it, media) {
   }
 }
 export function geom(P, it, t, media, st = starts(P)) {
+  if (it.who && !it.media) it = personOf(P, it) || it;
   if (it.caps) it = capAt(it, t) || { ...it, caps: null };
   const [W, H] = P.size, tt = clamp(t, it.start, it.end), v = valuesAt(it, tt); let X = v.x * W, Y = v.y * H, { sc, rot, op, blur, bri, rx, ry, dz } = v;
   const i = homeOf(P, it), s = P.scenes[i], u = t - st[i]; if (it.plate && it.drift) { X += it.drift[0] * u; Y += it.drift[1] * u; }
@@ -112,7 +113,7 @@ export function pictureOf(P, it, tt, media, px = 1280) {
   return cut(it, a, media.draw(it, tt, px));
 }
 function cut(it, a, c) { if (!c || !it.erase || !it.erase.some((q) => q.on && q.poly && q.poly.length > 2)) return c; return a.kind === 'image' ? D.eraseApply(view(it), c) : D.eraseLive(view(it), c); }
-const cutOut = (it) => it.look.key || (it.erase && it.erase.some((q) => q.on));
+const cutOut = (it) => it.who || it.look.key || (it.erase && it.erase.some((q) => q.on));
 function body(g, P, it, tt, media, o) { if (!it.flip) return body0(g, P, it, tt, media, o); g.save(); g.scale(-1, 1); try { return body0(g, P, it, tt, media, o); } finally { g.restore(); } }
 function body0(g, P, it, tt, media, o) {
   if (it.type === 'text') { if (it.hiT && starred(it)) { const f = levelOf(it.hiT, it.end - it.start, tt); if (it.tx.anim === 'sweep') return drawText(g, { ...it, tx: { ...it.tx, hi: it.tx.hi.slice(0, 7) + Math.round(f * 255).toString(16).padStart(2, '0') } }, Math.max(0, tt - it.hiT.at), o.sc); /* the marker is drawn from its own start */ if (f < 0.999) return drawText(g, { ...it, tx: { ...it.tx, hi: between(it.color, it.tx.hi, Math.round(f * 24) / 24) } }, tt, o.sc); } return drawText(g, it, tt, o.sc); }
@@ -151,10 +152,11 @@ export function drawItem(g, P, it, t, X) {
   if (it.caps) { it = capAt(it, t); if (!it) return; }
   if (it.hidden || it.type === 'group' || it.type === 'fx' || it.type === 'legacy' || t < it.start - 1e-6 || t >= it.end - 1e-6 && !X.keep) return;
   if (it.parent) { const p = P.items.find((q) => q.id === it.parent); if (p && (p.hidden || t < p.start - 1e-6 || t > p.end + 1e-6)) return; }
-  if (it.main || it.pcs) { if (!clipTime(P, it, t)) return; }
+  if (it.main || it.pcs || it.who) { if (!clipTime(P, it, t)) return; }
   if (X.dim) { const a = X.dim(it); if (a < 1) X = { ...X, dim: null, alpha: (X.alpha ?? 1) * a }; }
   if (it.look.glowT && !X.glowIn && (it.look.glow > 0 || it.look.spill > 0)) { const L = it.look, f = levelOf(L.glowT, it.end - it.start, t - it.start); if (f < 0.999) { const was = [L.glow, L.glowAmt, L.spill]; if (f < 0.003) L.glow = L.spill = 0; else { L.glowAmt = (was[1] ?? 1) * f; L.spill = (was[2] || 0) * f; } try { return drawItem(g, P, it, t, { ...X, glowIn: true }); } finally { [L.glow, L.glowAmt, L.spill] = was; } } }
   if (it.layers && !X.fxIn && it.layers.some((x) => x.type === 'glow' && x.w && x.on !== false)) { const Q = it.layers.filter((x) => x.type === 'glow' && x.w && x.on !== false).map((x) => ({ x, f: x.f, on: x.on })); for (const q of Q) { const k = levelOf(q.x.w, it.end - it.start, t - it.start); if (k < 0.003) q.x.on = false; else if (k < 0.999) q.x.f = { ...q.f, i: (q.f && q.f.i != null ? q.f.i : 1.2) * k }; } try { return drawItem(g, P, it, t, { ...X, fxIn: true }); } finally { for (const q of Q) { q.x.f = q.f; if (q.on === undefined) delete q.x.on; else q.x.on = q.on; } } }
+  if (it.who && !it.media) { it = personOf(P, it); if (!it) return; }
   const L = it.look, v = view(it), plain = X.plain;
   if (L.spill > 0 && !plain && !X.fxNo && !X.mb && !X.noSp) { spillLight(g, P, it, t, X); X = { ...X, noSp: true }; }
   if (!plain && !X.fxNo && !X.mb && (L.glow > 0 || L.half > 0 || active(it))) { const lk = L.blend; D.effectLayers(g, v, t, (q) => { L.blend = 'source-over'; try { drawItem(q, P, it, t, { ...X, fxNo: true }); } finally { L.blend = lk; } }); return; }
@@ -169,9 +171,9 @@ function spillLight(g, P, it, t, X) {
   else { const r = big * (L.spillR || 2.2), col = L.spillC || L.glowC || '#ffd21f', q = g.createRadialGradient(G.X, G.Y, 0, G.X, G.Y, r); q.addColorStop(0, col); q.addColorStop(0.45, col + '66'); q.addColorStop(1, col + '00'); g.globalCompositeOperation = 'screen'; g.globalAlpha = a; g.fillStyle = q; g.fillRect(G.X - r, G.Y - r, 2 * r, 2 * r); } g.restore();
 }
 /* ---- for the 3D camera view: an item flat on its own sheet, and where that sheet stands ---- */
-export function sheet(P, it, t, media, px = 512, use = null) { const st = starts(P); setEnv({ P, st }); if (it.type !== 'fx' && it.type !== 'group') { const [hw, hh] = half(P, it, media), pad = 1.08, k = Math.min(px / (hw * 2 * pad), px / (hh * 2 * pad), 2), c = use || document.createElement('canvas'); c.width = Math.max(4, Math.round(hw * 2 * pad * k)); c.height = Math.max(4, Math.round(hh * 2 * pad * k)); const g = c.getContext('2d'); g.translate(c.width / 2, c.height / 2); g.scale(k, k); try { body(g, P, it, clamp(t, it.start, it.end - 1e-3) - it.start + (it.trim || 0), media, { plain: false, k, sc: 1, final: false, sheet: true }); } catch (e) { console.warn(e); } return { c, w: hw * pad, h: hh * pad, hw, hh }; } return null; }
+export function sheet(P, it, t, media, px = 512, use = null) { const st = starts(P); setEnv({ P, st }); if (it.who && !it.media) { it = personOf(P, it); if (!it) return null; } if (it.type !== 'fx' && it.type !== 'group') { const [hw, hh] = half(P, it, media), pad = 1.08, k = Math.min(px / (hw * 2 * pad), px / (hh * 2 * pad), 2), c = use || document.createElement('canvas'); c.width = Math.max(4, Math.round(hw * 2 * pad * k)); c.height = Math.max(4, Math.round(hh * 2 * pad * k)); const g = c.getContext('2d'); g.translate(c.width / 2, c.height / 2); g.scale(k, k); try { body(g, P, it, clamp(t, it.start, it.end - 1e-3) - it.start + (it.trim || 0), media, { plain: false, k, sc: 1, final: false, sheet: true }); } catch (e) { console.warn(e); } return { c, w: hw * pad, h: hh * pad, hw, hh }; } return null; }
 /** place in the world: x, y from the middle of the frame in project pixels, d its distance from the resting camera (1 = as far as the frame itself) */
-export function stand(P, it, t, media) { const G = geom(P, { ...it, space: 'screen' }, t, media), F = P.size[0] * 1.3889, v = valuesAt(it, clamp(t, it.start, it.end)), d = Math.max(0.1, 1 + it.depth + (it.plate ? 0 : v.dz / F)); return { x: (G.X - P.size[0] / 2) * d, y: (G.Y - P.size[1] / 2) * d, d, sc: G.sc * d, rot: G.rot, rx: G.rx, ry: G.ry, op: G.op, hw: G.hw, hh: G.hh }; }
+export function stand(P, it, t, media) { if (it.who && !it.media) it = personOf(P, it) || it; const G = geom(P, { ...it, space: 'screen' }, t, media), F = P.size[0] * 1.3889, v = valuesAt(it, clamp(t, it.start, it.end)), d = Math.max(0.1, 1 + it.depth + (it.plate ? 0 : v.dz / F)); return { x: (G.X - P.size[0] / 2) * d, y: (G.Y - P.size[1] / 2) * d, d, sc: G.sc * d, rot: G.rot, rx: G.rx, ry: G.ry, op: G.op, hw: G.hw, hh: G.hh }; }
 function core(g, P, it, t, X, v) {
   const { media, st } = X, G = geom(P, it, t, media, st), I = inout(it, t, X.nx), L = it.look, plain = X.plain, tt = t - it.start + (it.trim || 0), a = clamp(G.op * I.a, 0, 1) * (X.alpha ?? 1), S = G.sc * I.k, M = g.getTransform(), k = Math.hypot(M.a, M.b) || X.k, cw = g.canvas.width, ch = g.canvas.height;
   if (a < 0.003 || S < 1e-3) return;
@@ -249,4 +251,4 @@ export function render(g, P, t, opt) { const st = starts(P), s = P.scenes[sceneA
 export function renderAround(g, P, t, opt, ox, oy, k) { const st = starts(P), i = sceneAt(P, t), X = { media: opt.media, final: false, draft: true, dim: opt.dim || null, k, st }; NOW = X; opt.media.P = P; setEnv({ P, st, X, k, w: g.canvas.width, h: g.canvas.height, t, final: false, draft: true, playing: false, fb: g.canvas }); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, g.canvas.width, g.canvas.height); g.imageSmoothingQuality = 'medium'; for (const it of [...order(P, i), ...P.items.filter((x) => !x.plate && x.type !== 'fx')]) { if (t < it.start - 1e-6 || t >= it.end) continue; g.setTransform(k, 0, 0, k, ox, oy); drawItem(g, P, it, t, X); } g.setTransform(1, 0, 0, 1, 0, 0); }
 
 /** which item is under a point (project pixels)? front first; again=skip past the given id */
-export function hit(P, t, x, y, media, after) { const st = starts(P), i = sceneAt(P, t), L = [...order(P, i), ...P.items.filter((q) => !q.plate && q.type !== 'fx' && q.type !== 'group')].filter((q) => !q.hidden && !q.locked && t >= q.start && t < q.end && (!q.caps || capAt(q, t))).reverse(), H = L.filter((q) => { const G = geom(P, q, t, media, st), r = -G.rot * R, dx = x - G.X, dy = y - G.Y, X = dx * Math.cos(r) - dy * Math.sin(r), Y = dx * Math.sin(r) + dy * Math.cos(r); return G.op > 0.02 && Math.abs(X) <= G.hw * G.sc + 6 && Math.abs(Y) <= G.hh * G.sc + 6; }); if (!H.length) return null; const n = after ? H.findIndex((q) => q.id === after) : -1; return H[(n + 1) % H.length]; }
+export function hit(P, t, x, y, media, after) { const st = starts(P), i = sceneAt(P, t), L = [...order(P, i), ...P.items.filter((q) => !q.plate && q.type !== 'fx' && q.type !== 'group')].filter((q) => !q.hidden && !q.locked && !q.who && t >= q.start && t < q.end && (!q.caps || capAt(q, t))).reverse(), H = L.filter((q) => { const G = geom(P, q, t, media, st), r = -G.rot * R, dx = x - G.X, dy = y - G.Y, X = dx * Math.cos(r) - dy * Math.sin(r), Y = dx * Math.sin(r) + dy * Math.cos(r); return G.op > 0.02 && Math.abs(X) <= G.hw * G.sc + 6 && Math.abs(Y) <= G.hh * G.sc + 6; }); if (!H.length) return null; const n = after ? H.findIndex((q) => q.id === after) : -1; return H[(n + 1) % H.length]; }

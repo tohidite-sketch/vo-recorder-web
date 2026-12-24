@@ -1,4 +1,5 @@
 // The neural networks, run on this device: how far away everything in a picture is, and what is said in a recording.
+import { pack } from './matte.js';
 let ort = null, cur = null, name = ''; const base = new URL('../../', import.meta.url);
 async function runtime() { if (ort) return ort; ort = await import(new URL('lib/ort/ort.wasm.min.mjs', base).href); ort = ort.default && ort.default.InferenceSession ? ort.default : ort; ort.env.wasm.wasmPaths = new URL('lib/ort/', base).href; ort.env.wasm.numThreads = typeof SharedArrayBuffer !== 'undefined' ? Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 2) - 1)) : 1; return ort; }
 export async function open(k, bytes) { if (name === k && cur) return true; if (cur) { try { await cur.release(); } catch { /* gone already */ } cur = null; name = ''; } const o = await runtime(); cur = await o.InferenceSession.create(bytes, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' }); name = k; return true; }
@@ -16,4 +17,24 @@ export async function words(a, tok) {
   for (let b = 0; b < 80; b++) { let m = 0, v = 0; for (let t = 0; t < T; t++) m += X[b * T + t]; m /= T; for (let t = 0; t < T; t++) v += (X[b * T + t] - m) ** 2; const k = 1 / (Math.sqrt(v / Math.max(1, T - 1)) + 1e-5); for (let t = 0; t < T; t++) X[b * T + t] = (X[b * T + t] - m) * k; }
   const r = await cur.run({ audio_signal: new o.Tensor('float32', X, [1, 80, T]), length: new o.Tensor('int64', BigInt64Array.from([BigInt(T)]), [1]) }), t = r[cur.outputNames[0]], N = t.dims[2], F = t.dims[1], d = t.data, out = []; let p = -1; for (let f = 0; f < F; f++) { let b = 0, bv = -1e9; for (let i = 0; i < N; i++) if (d[f * N + i] > bv) { bv = d[f * N + i]; b = i; } if (b !== p && b < 1024) out.push([tok[b], f * 0.08]); p = b; } return out;
 }
-export const JOBS = { open, close, depth, letters, words };
+/* ---- the person in a video ---- */
+let who = null; /* { o: the runtime, run: the network, on: 'gpu' or 'cpu', last: the pictures before this one } */
+async function net(o, bytes, on) { return o.InferenceSession.create(bytes, { executionProviders: [on], graphOptimizationLevel: 'all' }); }
+async function graphics() { if (typeof navigator === 'undefined' || !navigator.gpu) return null; try { const ad = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }); if (!ad || (ad.info && ad.info.isFallbackAdapter && !globalThis.dcSlowGpu)) return null; let o = await import(new URL('lib/ort/ort.webgpu.min.mjs', base).href); o = o.default && o.default.InferenceSession ? o.default : o; o.env.wasm.wasmPaths = new URL('lib/ort/', base).href; o.env.wasm.numThreads = 1; return o; } catch { return null; } }
+/** gets ready on the graphics chip where that works, otherwise on the processor */
+export async function openPerson(bytes, slow) { await close(); await closePerson(); const g = slow ? null : await graphics(); if (g) try { who = { o: g, run: await net(g, bytes, 'webgpu'), on: 'gpu', bytes, last: [] }; return 'gpu'; } catch { who = null; } const o = await runtime(); who = { o, run: await net(o, bytes, 'wasm'), on: 'cpu', last: [] }; return 'cpu'; }
+export async function closePerson() { if (who) try { await who.run.release(); } catch { /* gone already */ } who = null; return true; }
+const look = async (q, x, w, h) => { const r = await q.run.run({ [q.run.inputNames[0]]: new q.o.Tensor('float32', x, [1, 3, h, w]) }), t = r[q.run.outputNames[0]], d = t.getData ? await t.getData() : t.data, o = Float32Array.from(d); if (t.dispose) t.dispose(); return o; };
+/** small specks that are not the person: every separate piece below a hundredth of the largest goes */
+function tidy(d, w, h) { const n = w * h, id = new Int32Array(n), S = [0], st = new Int32Array(n); for (let i = 0; i < n; i++) { if (id[i] || d[i] < 0.08) continue; let p = 0, sum = 0; const k = S.length; st[p++] = i; id[i] = k; while (p) { const j = st[--p], x = j % w; sum += d[j]; for (const q of [x ? j - 1 : -1, x < w - 1 ? j + 1 : -1, j - w, j + w]) if (q >= 0 && q < n && !id[q] && d[q] >= 0.08) { id[q] = k; st[p++] = q; } } S.push(sum); } const top = Math.max(...S), o = new Uint8Array(n); for (let i = 0; i < n; i++) if (id[i] && S[id[i]] >= top * 0.01) { const v = d[i]; o[i] = v > 0.975 ? 255 : v < 0.025 ? 0 : Math.round(v * 255); } return { o, sum: top / n }; }
+/* a picture that differs from both its neighbours, which agree, was a slip; the rest is only calmed a little */
+function calm(a, b, c) { const o = new Float32Array(b.length); for (let i = 0; i < o.length; i++) { const m = (a[i] + c[i]) / 2, d = Math.abs(a[i] - c[i]); o[i] = d < 0.12 ? (Math.abs(b[i] - m) > 0.12 ? m : b[i] * 0.7 + m * 0.3) : b[i]; } return o; }
+const give = (d, w, h) => { const { o, sum } = tidy(d, w, h); return { m: pack(o), sum }; };
+/** rgb: the next picture, w × h × 4. Gives the mask of the picture before it, because each one is compared with both its neighbours. cut: this one does not follow the last */
+export async function person(rgb, w, h, cut) {
+  const n = w * h, x = new Float32Array(n * 3); for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) x[c * n + i] = rgb[i * 4 + c] / 127.5 - 1; let d = null;
+  if (who.on === 'gpu') { try { d = await look(who, x, w, h); } catch { d = null; } if (!who.sure) { const o = await runtime(), c = { o, run: await net(o, who.bytes, 'wasm') }, e = await look(c, x, w, h); let s = 0; if (d) for (let i = 0; i < n; i++) s += Math.abs(d[i] - e[i]); if (!d || !(s / n < 0.03)) { try { await who.run.release(); } catch { /* gone already */ } who = { ...c, on: 'cpu', last: who.last }; d = e; } else { who.sure = true; who.bytes = null; await c.run.release(); } } if (!d) throw new Error('The graphics chip stopped.'); } else d = await look(who, x, w, h);
+  const L = who.last, out = []; if (cut && L.length) { out.push(give(L.at(-1), w, h)); L.length = 0; } L.push(d); if (L.length === 2) out.push(give(L[0], w, h)); else if (L.length === 3) { L[1] = calm(L[0], L[1], L[2]); out.push(give(L[1], w, h)); L.shift(); } return { out, on: who.on };
+}
+export async function lastPerson(w, h) { const L = who ? who.last : [], r = L.length ? [give(L.at(-1), w, h)] : []; await closePerson(); return r; }
+export const JOBS = { open, close, depth, letters, words, openPerson, person, lastPerson, closePerson };

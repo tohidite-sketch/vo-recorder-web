@@ -5,6 +5,7 @@ export function h(tag, p, ...kids) {
   for (const c of kids.flat(9)) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(c)); return e;
 }
 const I = {
+  press: 'M3 17c3 0 4-1 6-3s4-5 8-5M3 17h.01M12 19c3-1 5-4 9-4M17 9l4-5',
   hlt: 'M9 13l-3.500 3.500V19H8l3.500-3.500M9 13l8-9 4 4-9.500 7.500zM4 22h16', arr: 'M5 19L19 5M10 5h9v9', big: 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7', small: 'M20 10h-6V4M14 10l7-7M4 14h6v6M10 14l-7 7', minus: 'M5 12h14',
   mic: 'M12 15a3.500 3.500 0 003.500-3.500v-5a3.500 3.500 0 00-7 0v5A3.500 3.500 0 0012 15zM5 11.500a7 7 0 0014 0M12 18.500V22', stop: 'M7 7h10v10H7z', check: 'M5 12.500l4.500 4.500L19 7.500', bars: 'M4 20V11h4v9M10 20V4h4v16M16 20v-6h4v6', phone: 'M8 3h8v18H8zM11 18h2',
   mouse: 'M12 3a6 6 0 016 6v6a6 6 0 01-12 0V9a6 6 0 016-6zM12 7v4',
