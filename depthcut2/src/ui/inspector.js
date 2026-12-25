@@ -8,7 +8,7 @@ import { TXANIM, TXCASE, weightsOf } from '../render/text.js';
 import { FXEL, FXINFO, ensureFont, BLENDS, RIGT } from '../pack/draw.js';
 import { camValues } from '../render/frame.js';
 import { animSec } from './claude.js';
-import { fill, h, ib, btn, icon, drag, toast, dialog, menu, touch } from './dom.js';
+import { fill, h, ib, btn, icon, drag, toast, dialog, menu, touch, enter } from './dom.js';
 import { set, setCam } from './stage.js';
 import { num, plain, tog, color, chips, seg, sec, put, pickOne, fold, gap, hint, text, colorOff, rows, live, resetLive } from './controls.js';
 import * as F from './features.js';
@@ -99,7 +99,7 @@ export function drawInsp() {
   const snd = !n && sound(); if (snd) { head = soundHead(snd); body = soundBody(snd); } else if (n > 1) { head = h('div.ih', null, h('b.iht', null, `${n} items`)); body = many(); }
   else if (it) { const f = h('input', { type: 'text', value: nameOf(it), 'aria-label': 'Name', onchange: (e) => { it.name = e.target.value; commit('Renamed'); }, onkeydown: (e) => { e.stopPropagation(); e.key === 'Enter' && e.target.blur(); } }); head = h('div.ih', null, h('span', { style: { color: colorOf(it) } }, icon(iconOf(it))), f, ib('dots', 'More', (e) => emit('menu', e.currentTarget))); const T = { look: 'Look', fx: 'Effects', move: 'Move', time: 'Timing' }; tabs = T; const t = tabMem.item; body = t === 'look' ? look(it) : t === 'fx' ? F.effectsTab(it) : t === 'move' ? move(it) : timing(it); }
   else { const i = sceneI(), s = A.P.scenes[i], T = { scene: 'Scene', trans: 'Transition', camera: 'Camera', project: 'Project' }; tabs = T; const t = A.tool === 'cam' && tabMem.scene === 'scene' && !A.camSeen ? ((A.camSeen = true), (tabMem.scene = 'camera')) : tabMem.scene; head = h('div.ih', null, icon(t === 'camera' ? 'cam' : t === 'trans' ? 'join' : t === 'project' ? 'tune' : 'layers'), t === 'project' ? h('b.iht', null, 'Project') : h('input', { type: 'text', value: s.name, 'aria-label': 'Scene name', onchange: (e) => { s.name = e.target.value; commit('Renamed the scene'); }, onkeydown: (e) => { e.stopPropagation(); e.key === 'Enter' && e.target.blur(); } })); A.trOn = t === 'trans'; body = t === 'camera' ? cameraTab(s, i) : t === 'trans' ? transTab(s, i) : t === 'project' ? projectTab() : sceneTab(s, i); }
-  const kind = it ? 'item' : 'scene'; el.firstChild.replaceWith(h('div', null, head, tabs && h('div.tabs', null, Object.entries(tabs).map(([k, nm]) => h('button', { type: 'button', cls: tabMem[kind] === k ? 'on' : '', onclick: () => { tabMem[kind] = k; scr.scrollTop = 0; drawInsp(); emit('tabbed'); } }, nm))))); fill(scr, ...body.flat().filter(Boolean)); scr.scrollTop = y;
+  const kind = it ? 'item' : 'scene'; el.firstChild.replaceWith(h('div', null, head, tabs && h('div.tabs', null, Object.entries(tabs).map(([k, nm]) => h('button', { type: 'button', cls: tabMem[kind] === k ? 'on' : '', onclick: () => { const same = tabMem[kind] === k; tabMem[kind] = k; scr.scrollTop = 0; drawInsp(); emit('tabbed'); if (!same) enter(scr, 'turn'); } }, nm))))); fill(scr, ...body.flat().filter(Boolean)); scr.scrollTop = y;
 }
 export const showTab = (kind, t) => { tabMem[kind] = t; scr.scrollTop = 0; drawInsp(); emit('tabbed'); };
 on('tab', (t) => showTab(t === 'trans' ? 'scene' : A.sel.length ? 'item' : 'scene', t === 'move' && !A.sel.length ? 'camera' : t));
