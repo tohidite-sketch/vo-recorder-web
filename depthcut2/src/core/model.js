@@ -122,7 +122,13 @@ export const videoOf = (P, it) => (it.who.of === 'main' ? P.main && (P.items.fin
 export function personOf(P, it) { const v = videoOf(P, it); if (!v) return null; const own = { op: 1, blur: 1, bri: 1 }, k = {}; for (const q in v.k) if (!own[q]) k[q] = v.k[q]; for (const q in it.k) if (own[q]) k[q] = it.k[q]; const d = it.start - v.start; return { ...v, id: it.id, name: it.name, who: it.who, hidden: it.hidden, layers: it.layers, tile: null, rig: undefined, hl: it.hl && it.hl.map((h) => ({ ...h, at: (h.at || 0) + d })), a: { ...v.a, op: it.a.op, blur: it.a.blur, bri: it.a.bri }, k, look: { ...it.look, glowT: null, mblur: v.look.mblur, wig: v.look.wig, key: v.look.key, card: false } }; }
 /** a cut-out person lives as long as its video in that scene */
 export function syncWho(P) { if (!P.items.some((i) => i.who)) return; const a = starts(P); P.items = P.items.filter((i) => { if (!i.who) return true; if (i.who.of !== 'main') { const v = byId(P, i.who.of); if (!v) return false; i.start = v.start; i.end = v.end; i.space = v.space; i.depth = v.depth; return true; } const j = P.scenes.findIndex((s) => s.id === i.who.scene); if (!P.main || j < 0) return false; const d = a[j] - i.start; if (Math.abs(d) > NEAR) shiftItem(i, d); i.start = t3(a[j]); i.end = t3(a[j] + P.scenes[j].dur); const v = videoOf(P, i); i.space = v.space; i.depth = v.depth; return true; }); }
-export function syncMain(P) { syncMain0(P); syncWho(P); layWho(P); }
+export function syncMain(P) { syncMain0(P); syncWho(P); layWho(P); syncOn(P); }
+/** what is written on a 3D object goes when the object goes */
+function syncOn(P) { if (P.items.some((i) => i.on && !byId(P, i.on.id))) P.items = P.items.filter((i) => !i.on || byId(P, i.on.id)); }
+/** the things written on an object */
+export const onIt = (P, id) => P.items.filter((x) => x.on && x.on.id === id);
+/** moves an item in time, and what is written on it */
+export function shiftAll(P, it, dt) { shiftItem(it, dt); if (it.m3) for (const k of onIt(P, it.id)) shiftItem(k, dt); }
 /** a cut-out person stands right in front of its video. Only what is marked for it (bh) stands between the two; everything else is in front of the person */
 export function layWho(P) {
   const W = P.items.filter((i) => i.who); if (!W.length) return; const meets = (i, w) => i.start < w.end - 0.02 && i.end > w.start + 0.02, free = (i) => !i.who && !i.main && !i.plate && !i.caps && i.type !== 'fx', back = (i) => !!(i.bh || (i.parent && (byId(P, i.parent) || {}).bh));
@@ -144,7 +150,7 @@ export function syncSound(P) { const T = total(P); for (const s of P.sounds || [
 /* ---- scene edits ---- */
 /** shift everything that begins at or after time T */
 export function ripple(P, T, dt) { for (const s of P.sounds || []) if (s.kind === 'fx' && s.at >= T - NEAR) s.at = r3(s.at + dt); for (const it of P.items) { if (!it.caps && it.start >= T - NEAR) shiftItem(it, dt); } for (const m of P.markers) if (m.t >= T - NEAR) m.t = r3(m.t + dt); for (const c of P.comments) if (c.t >= T - NEAR) c.t = r3(c.t + dt); }
-function shiftCam(s, dt, drop) { for (const q in s.cam.k) s.cam.k[q].forEach((k) => (k.t += dt)); s.moves.forEach((m) => (m.at += dt)); if (drop) s.moves = s.moves.filter((m) => m.at + m.dur > 0 || /^(goto|around|fly)$/.test(m.k)); /* after these the camera stays where it went */ }
+function shiftCam(s, dt, drop) { for (const q in s.cam.k) s.cam.k[q].forEach((k) => (k.t += dt)); s.moves.forEach((m) => (m.at += dt)); if (drop) s.moves = s.moves.filter((m) => m.at + m.dur > 0 || /^(goto|around|fly|path)$/.test(m.k)); /* after these the camera stays where it went */ }
 export function splitScene(P, t) {
   const a = starts(P), i = sceneAt(P, t), s = P.scenes[i], u = frame(P, t - a[i]), min = 1 / P.fps;
   if (u < min || s.dur - u < min) return -1;
@@ -179,7 +185,7 @@ export function resizeScene(P, i, dur) {
 export function duplicateScene(P, i) {
   const a = starts(P)[i], s = P.scenes[i], n = structuredClone(s), end = a + s.dur, map = {}; n.id = uid('s'); n.name = s.name + ' copy'; const aim = n.moves;
   const cp = P.items.filter((x) => !x.caps && x.start >= a - NEAR && x.start < end - NEAR).map((x) => structuredClone(x)), sn = (P.sounds || []).filter((x) => x.kind === 'fx' && x.at >= a - NEAR && x.at < end - NEAR).map((x) => ({ ...x, id: uid('n'), at: r3(x.at + s.dur) })); ripple(P, end, s.dur); if (sn.length) P.sounds.push(...sn); P.scenes.splice(i + 1, 0, n);
-  cp.forEach((c) => { map[c.id] = uid('i'); }); aim.forEach((m) => { if (m.el) m.el = map[m.el] || m.el; }); cp.forEach((c) => { c.id = map[c.id]; if (c.who) { if (c.who.scene) c.who.scene = n.id; c.who.of = map[c.who.of] || c.who.of; } c.parent = map[c.parent] || c.parent; if (c.stick) c.stick = { ...c.stick, id: map[c.stick.id] || c.stick.id }; shiftItem(c, s.dur); P.items.push(c); });
+  cp.forEach((c) => { map[c.id] = uid('i'); }); aim.forEach((m) => { if (m.el) m.el = map[m.el] || m.el; }); cp.forEach((c) => { c.id = map[c.id]; if (c.who) { if (c.who.scene) c.who.scene = n.id; c.who.of = map[c.who.of] || c.who.of; } c.parent = map[c.parent] || c.parent; if (c.stick) c.stick = { ...c.stick, id: map[c.stick.id] || c.stick.id }; if (c.on) c.on = { ...c.on, id: map[c.on.id] || c.on.id }; shiftItem(c, s.dur); P.items.push(c); });
 }
 /** depth 0..1 for the colour scale: 0 near, 1 far */
 export const depthN = (z) => clamp((Math.atan(z * 1.1) / Math.PI + 0.5 - 0.22) / 0.7, 0, 1);
@@ -187,7 +193,7 @@ export const depthN = (z) => clamp((Math.atan(z * 1.1) / Math.PI + 0.5 - 0.22) /
 /** cuts: [[from, to], …] in project time, in order. Returns where every old moment lands; scene starts stay on whole frames */
 export function timeMap(P, cuts, gone_) {
   const gone = (t) => cuts.reduce((s, [a, b]) => s + Math.max(0, Math.min(t, b) - a), 0), f = (t) => t - gone(t), a = starts(P), E = [...a, a.total], N = [0], one = 1 / P.fps; for (let i = 1; i < E.length; i++) N.push(gone_ && gone_.has(P.scenes[i - 1].id) ? N[i - 1] : Math.max(N[i - 1] + one, frame(P, f(E[i]))));
-  return { N, E, at: (t) => { if (t >= a.total) return N.at(-1) + (t - a.total); let i = P.scenes.length - 1; while (i > 0 && t < E[i] - NEAR) i--; return Math.min(N[i + 1], Math.max(N[i], N[i] + f(t) - f(E[i]))); } };
+  return { N, E, at: (t) => { if (t >= a.total) return N.at(-1) + f(t) - f(a.total); let i = P.scenes.length - 1; while (i > 0 && t < E[i] - NEAR) i--; return Math.min(N[i + 1], Math.max(N[i], N[i] + f(t) - f(E[i]))); } };
 }
 /** out: scenes (ids) that are wholly cut away and disappear */
 export function cutTime(P, cuts, out) {
@@ -195,6 +201,6 @@ export function cutTime(P, cuts, out) {
   P.scenes.forEach((s, i) => { for (const q in s.cam.k) { s.cam.k[q].forEach((k) => (k.t = r3(g(a[i] + k.t) - m.N[i]))); s.cam.k[q] = s.cam.k[q].filter((k, n, L) => !n || k.t > L[n - 1].t + 1e-3); } s.moves.forEach((v) => { const e = g(a[i] + v.at + v.dur); v.at = r3(g(a[i] + v.at) - m.N[i]); v.dur = r3(Math.max(0.15, e - m.N[i] - v.at)); }); });
   for (const it of P.items) { if (it.caps) { for (const l of it.caps.list) { l.a = r3(g(l.a)); l.b = r3(g(l.b)); l.w.forEach((w) => { w[1] = r3(g(w[1])); w[2] = r3(g(w[2])); }); } it.caps.list = it.caps.list.filter((l) => l.b > l.a + 0.02); continue; } const s0 = it.start, S = g(it.start), E = Math.max(S + one, g(it.end)); inside(it, s0, S, g); for (const q in it.k) { it.k[q].forEach((k) => (k.t = r3(g(k.t)))); it.k[q] = it.k[q].filter((k, n, L) => !n || k.t > L[n - 1].t + 1e-3); } if (it.shp) for (const h of it.shp) if (h.t != null) h.t = r3(g(h.t)); it.start = t3(S); it.end = t3(E); }
   for (const s of P.sounds || []) if (s.kind === 'fx') s.at = r3(g(s.at)); for (const x of [...P.markers, ...P.comments]) x.t = r3(g(x.t));
-  if (P.main) for (const [x, y] of [...cuts].reverse()) { splitPiece(P.main.pcs, x); splitPiece(P.main.pcs, y); P.main.pcs = P.main.pcs.filter((p) => !(p.t >= x - 0.04 && p.t + pieceLen(p) <= y + 0.04)); for (const p of P.main.pcs) if (p.t >= y - 0.04) p.t = r3(p.t - (y - x)); }
+  if (P.main) for (const [x, y] of [...cuts].reverse()) for (const L of [P.main.pcs, P.main.snd].filter(Boolean)) { splitPiece(L, x); splitPiece(L, y); L.splice(0, L.length, ...L.filter((p) => !(p.t >= x - 0.04 && p.t + pieceLen(p) <= y + 0.04))); for (const p of L) if (p.t >= y - 0.04) p.t = r3(p.t - (y - x)); }
   P.scenes.forEach((s, i) => { s.dur = m.N[i + 1] - m.N[i]; }); if (out && out.size) P.scenes = P.scenes.filter((s) => !out.has(s.id)); syncMain(P); syncCaps(P); syncSound(P); snapEdges(P); return T0 - total(P);
 }

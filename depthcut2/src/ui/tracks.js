@@ -9,7 +9,7 @@ import { h, icon, drag, hold, menu, toast, touch } from './dom.js';
 import { happens, happenRows, timeGlow, addHighlight } from './happens.js';
 A.open = A.open || new Set(); export const isOpen = (id) => A.open.has(id);
 export const toggleOpen = (id) => { A.open.has(id) ? A.open.delete(id) : A.open.add(id); fresh = A.open.has(id) ? id : null; emit('rows'); fresh = null; }; let fresh = null;
-export const hasTracks = (it) => !!(happens(it) || usedGroups(it).length || (it.in && it.in.k !== 'none') || (it.out && it.out.k !== 'none'));
+export const hasTracks = (it) => !!((it.m3 && M.onIt(A.P, it.id).length) || happens(it) || usedGroups(it).length || (it.in && it.in.k !== 'none') || (it.out && it.out.k !== 'none'));
 /** the small arrow in front of a name */
 export const caret = (id, on, what) => h('button.car', { type: 'button', cls: isOpen(id) ? 'on' : on ? '' : 'none', title: isOpen(id) ? 'Fold its animations away' : 'Show each animation on its own row', 'aria-label': (isOpen(id) ? 'Fold ' : 'Unfold ') + (what || 'animations'), 'aria-expanded': String(isOpen(id)), onclick: (e) => { e.stopPropagation(); toggleOpen(id); } }, icon('next'));
 const cam = (o) => !o.type, defs = (o) => (cam(o) ? M.CAM : M.PROPS), valNow = (o, q, t) => (cam(o) ? camValues({ cam: o }, t)[q] : o.map && VQ.includes(q) ? viewVals(o, t)[q] : M.valuesAt(o, t)[q]);

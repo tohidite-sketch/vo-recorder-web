@@ -4,7 +4,7 @@ import * as M from '../core/model.js';
 import { geom } from '../render/frame.js';
 import { h, toast } from './dom.js';
 import { nameOf, rowsOf } from './panels.js';
-const kind = (it) => (it.caps ? '' : it.type === 'fx' ? 'fx' : it.plate ? 'plate' : 'front'), kidsOf = (g) => A.P.items.filter((k) => k.parent === g.id);
+const kind = (it) => (it.caps || it.on ? '' : it.type === 'fx' ? 'fx' : it.plate ? 'plate' : 'front'), kidsOf = (g) => A.P.items.filter((k) => k.parent === g.id);
 export const canMove = (it) => !!kind(it) && !it.locked;
 /** put an item in a group, or take it out, without it moving on the screen */
 export function rehome(it, pid) {

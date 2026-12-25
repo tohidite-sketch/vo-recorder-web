@@ -17,8 +17,10 @@ export function speech(b) {
 }
 /** everything spoken in the project, on its own clock: the voiceover, or the main video when there is none */
 export async function spoken(P, media) {
-  try { if (P.voice && media.get(P.voice.media)) { const o = P.voice.at || 0; return speech(await media.decode(P.voice.media)).map(([a, b]) => [a + o, b + o]); } if (P.main && media.get(P.main.media)) { const L = speech(await media.decode(P.main.media)), out = []; for (const p of P.main.pcs) if ((p.v ?? 1) > 0) for (const [a, b] of L) { const x = Math.max(a, p.s), y = Math.min(b, p.s + p.d); if (y > x) out.push([p.t + (x - p.s) / (p.r || 1), p.t + (y - p.s) / (p.r || 1)]); } return out; } } catch { /* no sound in it */ } return [];
+  try { if (P.voice && media.get(P.voice.media)) { const o = P.voice.at || 0; return speech(await media.decode(P.voice.media)).map(([a, b]) => [a + o, b + o]); } if (P.main && media.get(P.main.media)) { const L = speech(await media.decode(P.main.media)), out = []; for (const p of P.main.snd || P.main.pcs) if ((p.v ?? 1) > 0) for (const [a, b] of L) { const x = Math.max(a, p.s), y = Math.min(b, p.s + p.d); if (y > x) out.push([p.t + (x - p.s) / (p.r || 1), p.t + (y - p.s) / (p.r || 1)]); } return out; } } catch { /* no sound in it */ } return [];
 }
+/** how far a piece of the separated sound is faded, u seconds after its start */
+export const fadeOf = (p, u) => { const L = pieceLen(p); let v = 1; if (p.fi > 0) v *= Math.min(1, Math.max(0, u / p.fi)); if (p.fo > 0) v *= Math.min(1, Math.max(0, (L - u) / p.fo)); return v; };
 /** the level of one sound at time t, 0 and up */
 export function levelAt(P, s, t, talk) {
   const u = t - s.at; if (u < 0 || u > s.d) return 0; let v = s.vol ?? 1; if (s.fi > 0) v *= Math.min(1, u / s.fi); if (s.fo > 0) v *= Math.min(1, (s.d - u) / s.fo);
@@ -41,12 +43,12 @@ export async function planSounds(ac, out, P, media, from, to, at) {
 /** the whole sound of the video between two moments: voiceover, videos, music and effects */
 export async function mix(P, media, from, to) {
   const need = [], voice = P.voice && media.get(P.voice.media); if (voice) need.push({ n: P.voice.media, at: P.voice.at || 0, off: 0, vol: P.voice.vol ?? 1, end: 1e9, r: 1 });
-  const pieces = (n, pcs, base, vol, a, b) => { for (const p of pcs) { const s = base + p.t, e = s + pieceLen(p), x = Math.max(s, a), y = Math.min(e, b); if (y - x > 0.01 && p.v > 0) need.push({ n, at: x, off: p.s + (x - s) * p.r, vol: vol * p.v, end: y, r: p.r }); } };
-  if (P.main && media.get(P.main.media)) pieces(P.main.media, P.main.pcs, 0, P.main.vol ?? 1, 0, 1e9);
+  const pieces = (n, pcs, base, vol, a, b) => { for (const p of pcs) { const s = base + p.t, e = s + pieceLen(p), x = Math.max(s, a), y = Math.min(e, b); if (y - x > 0.01 && p.v > 0) need.push({ n, at: x, off: p.s + (x - s) * p.r, vol: vol * p.v, end: y, r: p.r, ...(p.fi || p.fo ? { env: (t) => fadeOf(p, t - s) } : {}) }); } };
+  if (P.main && media.get(P.main.media)) pieces(P.main.media, P.main.snd || P.main.pcs, 0, P.main.vol ?? 1, 0, 1e9);
   for (const i of P.items) { const a = media.get(i.media); if (!a || a.kind !== 'video' || i.hidden || i.mute || i.main) continue; if (i.pcs) pieces(i.media, i.pcs, i.start - (i.trim || 0), i.vol ?? 1, i.start, i.end); else need.push({ n: i.media, at: i.start, off: i.trim || 0, vol: i.vol ?? 1, end: i.end, r: 1 }); }
   const own = (P.sounds || []).some((s) => !s.off && s.at < to && s.at + s.d > from && media.get(s.media)); if ((!need.length && !own) || typeof OfflineAudioContext === 'undefined') return null; const oc = new OfflineAudioContext(2, Math.max(1, Math.ceil((to - from) * 48000)), 48000); let n = 0, out = oc.destination;
   if (own) { const lim = oc.createDynamicsCompressor(); lim.threshold.value = -2; lim.knee.value = 2; lim.ratio.value = 16; lim.attack.value = 0.002; lim.release.value = 0.12; lim.connect(oc.destination); out = lim; }
-  for (const x of need) { try { let b = await media.decode(x.n); const st = Math.max(x.at, from), len = Math.min(x.end, to, x.at + (b.duration - x.off) / x.r) - st; if (len <= 0) continue; let off = x.off + (st - x.at) * x.r; if (Math.abs(x.r - 1) > 1e-3) { b = stretched(oc, b, off, len * x.r, x.r); off = 0; } const s = oc.createBufferSource(), g = oc.createGain(); s.buffer = b; g.gain.value = x.vol; s.connect(g).connect(out); s.start(st - from, off, len); n++; } catch { /* a video without sound */ } }
+  for (const x of need) { try { let b = await media.decode(x.n); const st = Math.max(x.at, from), len = Math.min(x.end, to, x.at + (b.duration - x.off) / x.r) - st; if (len <= 0) continue; let off = x.off + (st - x.at) * x.r; if (Math.abs(x.r - 1) > 1e-3) { b = stretched(oc, b, off, len * x.r, x.r); off = 0; } const s = oc.createBufferSource(), g = oc.createGain(); s.buffer = b; g.gain.value = x.vol; if (x.env) { const N = Math.max(2, Math.min(20000, Math.ceil(len / 0.02) + 1)), c = new Float32Array(N); for (let i = 0; i < N; i++) c[i] = x.vol * x.env(st + (len * i) / (N - 1)); g.gain.setValueCurveAtTime(c, st - from, len); } s.connect(g).connect(out); s.start(st - from, off, len); n++; } catch { /* a video without sound */ } }
   n += (await planSounds(oc, out, P, media, from, to, 0)).length; return n ? oc.startRendering() : null;
 }
 
