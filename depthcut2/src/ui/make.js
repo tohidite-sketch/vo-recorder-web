@@ -1,5 +1,6 @@
 // New things for the timeline: everything the Add tab can place at the playhead.
 import { A, commit, newSpan, select, emit } from './state.js';
+import { toast } from './dom.js';
 import * as M from '../core/model.js';
 import * as D from '../pack/draw.js';
 import { view_ as view, setEnv } from '../pack/env.js';
@@ -20,7 +21,9 @@ export function atmosphere(kind, o = {}, name) { const i = M.sceneAt(A.P, A.t), 
 export const preset = (id) => { const [, n, kind, o] = D.FXP.find((x) => x[0] === id); return atmosphere(kind, structuredClone(o), n); };
 export const footage = (k) => atmosphere('clip', { clip: k, blend: D.CLIPS[k][1], amt: k.startsWith('leak') ? 0.9 : 0.75, cspd: 1, coff: Math.round(Math.random() * 40) / 10 }, D.CLIPS[k][0]);
 export function character(o = {}) { const [a, b] = span(); return put(M.mkItem('char', a, b, { name: 'Character', size: Math.round(A.P.size[1] * 0.72), a: { x: 0.5, y: 0.54 }, cb: { parts: [] }, rig: { kind: 'parts', mode: 'place', show: true }, ...structuredClone(o) }), 'Added a character'); }
-export function modelItem(name, m3 = {}) { const [a, b] = span(); return put(M.mkItem('image', a, b, { name: name.replace(/\.glb$/i, ''), media: name, size: A.P.size[0], m3: newModel(m3) }), 'Added a 3D model'); }
+/** a big model says so once, in plain words */
+function heavy(name) { const I = A.media.get(name)?.m3?.info; if (!I) return; const big = I.mb > 300, many = I.tris > 1500000; if (big || many) setTimeout(() => toast(`This 3D object is heavy (${[big && `about ${I.mb} MB of pictures`, many && `${(I.tris / 1e6).toFixed(1)} million triangles`].filter(Boolean).join(', ')}). ${I.light ? 'You edit with a lighter copy, and the finished video uses the full one.' : 'It may play slowly on a tablet.'}`), 900); }
+export function modelItem(name, m3 = {}) { heavy(name); const [a, b] = span(); return put(M.mkItem('image', a, b, { name: name.replace(/\.glb$/i, ''), media: name, size: A.P.size[0], m3: newModel(m3) }), 'Added a 3D model'); }
 export function animItem(name, title, meta = {}) { const a = A.media.get(name), t = M.frame(A.P, Math.min(A.t, M.total(A.P) - 0.1)), d = (a && a.dur) || 4, k = a && a.w ? Math.min(A.P.size[0], (A.P.size[1] * a.w) / a.h) : A.P.size[0]; return put(M.mkItem('image', t, M.r3(t + d), { name: title || 'Animation', media: name, size: Math.round(k), space: 'screen', ...meta }), 'Added an animation'); }
 export const highlight = (it, o) => { it.hl = [...(it.hl || []), mkHL(o)]; commit('Added a highlight'); };
 export const layer = (it, type) => { const T = D.FXT2[type]; it.layers = [...(it.layers || []), { id: D.uid('f'), type, on: true, blend: T.b || 'source-over', amt: 1, f: D.fxDefaults(type) }]; commit('Added ' + T.n.toLowerCase()); };

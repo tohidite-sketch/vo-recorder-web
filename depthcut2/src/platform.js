@@ -1,5 +1,5 @@
 // What differs between a browser tab, an iPad home-screen app, an Android tablet and the Windows app.
-export const VERSION = '2.15.0';
+export const VERSION = '2.17.0';
 export const os = /android/i.test(navigator.userAgent) ? 'android' : /iPad|iPhone/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'ios' : 'desktop';
 let mem = null; const get = (k) => { try { return localStorage.getItem(k); } catch { return mem; } }, put = (k, v) => { mem = v; try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
 export const uiPref = () => get('dc2-ui') || 'auto';

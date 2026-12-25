@@ -127,13 +127,13 @@ export function syncMain(P) { syncMain0(P); syncWho(P); layWho(P); }
 export function layWho(P) {
   const W = P.items.filter((i) => i.who); if (!W.length) return; const meets = (i, w) => i.start < w.end - 0.02 && i.end > w.start + 0.02, free = (i) => !i.who && !i.main && !i.plate && !i.caps && i.type !== 'fx', back = (i) => !!(i.bh || (i.parent && (byId(P, i.parent) || {}).bh));
   for (const w of W) if (!w.who.v) { const v = videoOf(P, w), hi = P.items.indexOf(w), lo = v ? P.items.indexOf(v) : -1; /* made before the marks: what stood behind stays there */ P.items.forEach((i, n) => { if (n < hi && (n > lo || (v && v.plate)) && free(i) && !i.parent && meets(i, w) && !W.some((q) => q.who.of === i.id)) i.bh = true; }); w.who.v = 2; }
-  const main = W.filter((w) => w.who.of === 'main'); for (const S of [main, ...W.filter((w) => !main.includes(w)).map((w) => [w])]) { if (!S.length) continue; let L = P.items.filter((i) => !S.includes(i)); const V = S === main ? L.filter((i) => i.main) : [byId(P, S[0].who.of)].filter(Boolean), G = L.filter((i) => free(i) && !V.includes(i) && back(i) && S.some((w) => meets(i, w))); L = L.filter((i) => !G.includes(i)); const f = L.findIndex(free), at = V.length && !V[0].plate ? Math.max(...V.map((v) => L.indexOf(v))) + 1 : f < 0 ? L.length : f; L.splice(at, 0, ...G, ...S); P.items = L; }
+  /* the main video can stand at another place in every scene; scenes where nothing lies between them are laid out together */ const near = []; { let c = null; for (const i of P.items) { if (i.main) { if (!c) near.push((c = [])); c.push(i.scene); } else if (free(i) && !back(i)) c = null; } } const mains = near.map((c) => W.filter((w) => w.who.of === 'main' && c.includes(w.who.scene))), rest = W.filter((w) => !mains.some((c) => c.includes(w))); for (const S of [...mains, ...rest.map((w) => [w])]) { if (!S.length) continue; let L = P.items.filter((i) => !S.includes(i)); const V = S[0].who.of === 'main' ? L.filter((i) => i.main && S.some((w) => w.who.scene === i.scene)) : [byId(P, S[0].who.of)].filter(Boolean), G = L.filter((i) => free(i) && !V.includes(i) && back(i) && S.some((w) => meets(i, w))); L = L.filter((i) => !G.includes(i)); const f = L.findIndex(free), at = V.length && !V[0].plate ? Math.max(...V.map((v) => L.indexOf(v))) + 1 : f < 0 ? L.length : f; L.splice(at, 0, ...G, ...S); P.items = L; }
 }
 function syncMain0(P) {
   const M = P.main; if (!M) { if (P.items.some((i) => i.main)) P.items = P.items.filter((i) => !i.main); return; }
   M.off = M.off || {}; const a = starts(P), seen = new Set(), ids = new Set(P.scenes.map((s) => s.id));
   P.items = P.items.filter((i) => { if (!i.main) return true; if (!ids.has(i.scene) || seen.has(i.scene)) return false; seen.add(i.scene); return true; });
-  P.scenes.forEach((s, j) => { let it = P.items.find((i) => i.main && i.scene === s.id); if (!it) { if (M.off[s.id]) return; const like = P.items.find((i) => i.main); it = like ? structuredClone(like) : mkItem('image', 0, 1, { name: 'Main video', size: P.size[0], space: 'screen' }); Object.assign(it, { id: uid('i'), main: true, scene: s.id, k: {} }); P.items.unshift(it); } it.media = M.media; const d = a[j] - it.start; if (Math.abs(d) > NEAR) shiftItem(it, d); it.start = t3(a[j]); it.end = t3(a[j] + s.dur); });
+  P.scenes.forEach((s, j) => { let it = P.items.find((i) => i.main && i.scene === s.id); if (!it) { if (M.off[s.id]) return; const like = (j > 0 && P.items.find((i) => i.main && i.scene === P.scenes[j - 1].id)) || P.items.find((i) => i.main); it = like ? structuredClone(like) : mkItem('image', 0, 1, { name: 'Main video', size: P.size[0], space: 'screen' }); Object.assign(it, { id: uid('i'), main: true, scene: s.id, k: {} }); const pv = j > 0 ? P.items.findIndex((i) => i.main && i.scene === P.scenes[j - 1].id) : -1; P.items.splice(pv + 1, 0, it); /* as far in front as in the scene before */ } it.media = M.media; const d = a[j] - it.start; if (Math.abs(d) > NEAR) shiftItem(it, d); it.start = t3(a[j]); it.end = t3(a[j] + s.dur); });
 }
 
 /** captions belong to the voice, not to a scene: they always span the video */
@@ -144,7 +144,7 @@ export function syncSound(P) { const T = total(P); for (const s of P.sounds || [
 /* ---- scene edits ---- */
 /** shift everything that begins at or after time T */
 export function ripple(P, T, dt) { for (const s of P.sounds || []) if (s.kind === 'fx' && s.at >= T - NEAR) s.at = r3(s.at + dt); for (const it of P.items) { if (!it.caps && it.start >= T - NEAR) shiftItem(it, dt); } for (const m of P.markers) if (m.t >= T - NEAR) m.t = r3(m.t + dt); for (const c of P.comments) if (c.t >= T - NEAR) c.t = r3(c.t + dt); }
-function shiftCam(s, dt, drop) { for (const q in s.cam.k) s.cam.k[q].forEach((k) => (k.t += dt)); s.moves.forEach((m) => (m.at += dt)); if (drop) s.moves = s.moves.filter((m) => m.at + m.dur > 0); }
+function shiftCam(s, dt, drop) { for (const q in s.cam.k) s.cam.k[q].forEach((k) => (k.t += dt)); s.moves.forEach((m) => (m.at += dt)); if (drop) s.moves = s.moves.filter((m) => m.at + m.dur > 0 || /^(goto|around|fly)$/.test(m.k)); /* after these the camera stays where it went */ }
 export function splitScene(P, t) {
   const a = starts(P), i = sceneAt(P, t), s = P.scenes[i], u = frame(P, t - a[i]), min = 1 / P.fps;
   if (u < min || s.dur - u < min) return -1;
@@ -177,9 +177,9 @@ export function resizeScene(P, i, dur) {
   ripple(P, end, dt); s.dur = dur;
 }
 export function duplicateScene(P, i) {
-  const a = starts(P)[i], s = P.scenes[i], n = structuredClone(s), end = a + s.dur, map = {}; n.id = uid('s'); n.name = s.name + ' copy';
+  const a = starts(P)[i], s = P.scenes[i], n = structuredClone(s), end = a + s.dur, map = {}; n.id = uid('s'); n.name = s.name + ' copy'; const aim = n.moves;
   const cp = P.items.filter((x) => !x.caps && x.start >= a - NEAR && x.start < end - NEAR).map((x) => structuredClone(x)), sn = (P.sounds || []).filter((x) => x.kind === 'fx' && x.at >= a - NEAR && x.at < end - NEAR).map((x) => ({ ...x, id: uid('n'), at: r3(x.at + s.dur) })); ripple(P, end, s.dur); if (sn.length) P.sounds.push(...sn); P.scenes.splice(i + 1, 0, n);
-  cp.forEach((c) => { map[c.id] = uid('i'); }); cp.forEach((c) => { c.id = map[c.id]; if (c.who) { if (c.who.scene) c.who.scene = n.id; c.who.of = map[c.who.of] || c.who.of; } c.parent = map[c.parent] || c.parent; shiftItem(c, s.dur); P.items.push(c); });
+  cp.forEach((c) => { map[c.id] = uid('i'); }); aim.forEach((m) => { if (m.el) m.el = map[m.el] || m.el; }); cp.forEach((c) => { c.id = map[c.id]; if (c.who) { if (c.who.scene) c.who.scene = n.id; c.who.of = map[c.who.of] || c.who.of; } c.parent = map[c.parent] || c.parent; if (c.stick) c.stick = { ...c.stick, id: map[c.stick.id] || c.stick.id }; shiftItem(c, s.dur); P.items.push(c); });
 }
 /** depth 0..1 for the colour scale: 0 near, 1 far */
 export const depthN = (z) => clamp((Math.atan(z * 1.1) / Math.PI + 0.5 - 0.22) / 0.7, 0, 1);
