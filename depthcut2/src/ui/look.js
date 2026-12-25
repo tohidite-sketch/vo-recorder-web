@@ -1,0 +1,30 @@
+// The look of the app: an accent colour and a background. It only changes the app, never a project or a video.
+import { h, fill, icon } from './dom.js';
+/** ready accents: the colour, and its deeper partner for the logo */
+export const ACCENTS = [['Marigold', '#f2b705', '#ee8a16'], ['Ember', '#ff7d45', '#e2492c'], ['Rose', '#ff7aa2', '#d9487a'], ['Violet', '#ab8dff', '#7a5be6'], ['Blue', '#62a8ff', '#3478e0'], ['Lagoon', '#3fd4bd', '#1b9c96'], ['Lime', '#bfe34c', '#7fb52c'], ['Silver', '#eceae4', '#a9abb2']];
+export const GROUNDS = ['Graphite', 'Tinted', 'Black'];
+/** the accent for things that are drawn on the picture */
+export let KEY = '#f2b705';
+/* the greys of the app, dark to light, by the name of their place */
+const GREY = { stage: '#1c1d1f', panel: '#27282b', raise: '#303236', ctl: '#3a3c41', ctl2: '#474a50', line: '#1e1f21', deep: '#17181a', well: '#1b1c1e', pop: '#2c2e32', float: '#34363b', bar2: '#2b2d31', lane: '#222326', sub: '#1e1f22', sublb: '#232427' };
+/* colours are mixed in OKLab, where equal steps look equal */
+const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4), gam = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+export function toLab(x) { const n = parseInt(x.slice(1), 16), r = lin((n >> 16) / 255), g = lin(((n >> 8) & 255) / 255), b = lin((n & 255) / 255), l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b); return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s]; }
+const rgb = ([L, a, b]) => { const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3, m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3, s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3; return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s]; };
+/* a colour that a screen cannot show is made paler until it can */
+export function toHex([L, a, b]) { let k = 1, c = rgb([L, a, b]); while (k > 0 && c.some((v) => v < -0.0005 || v > 1.0005)) { k -= 0.04; c = rgb([L, a * k, b * k]); } return '#' + c.map((v) => Math.round(255 * gam(Math.max(0, Math.min(1, v)))).toString(16).padStart(2, '0')).join(''); }
+/** all colours of a look. Text on the accent and on the panels stays easy to read, whatever colour is chosen */
+export function colours({ key, key2, ground }) {
+  let [L, a, b] = toLab(key); L = Math.max(L, 0.7); const k = toHex([L, a, b]), c = Math.hypot(a, b), ha = c > 0.012 ? a / c : 0, hb = c > 0.012 ? b / c : 0, o = {}, [, ta, tb] = toLab(key2 || key), tc = Math.hypot(ta, tb) || 1, warm = ta > 0 && tb > 0 ? 0.78 : 1; /* yellows and oranges turn brown sooner */ for (const n in GREY) { const g = toLab(GREY[n]); if (ground === 'Black') g[0] = Math.max(0, (g[0] - 0.232) * 1.35 + 0.075); if (ground === 'Tinted') { const q = (c > 0.012 ? 0.013 + (g[0] - 0.2) * 0.07 : 0) * warm; g[1] = (ta / tc) * q; g[2] = (tb / tc) * q; } o[n] = toHex(g); }
+  return { ...o, key: k, 'key-2': key2 || toHex([L * 0.82, a * 1.05, b * 1.05]), 'key-hi': toHex([Math.min(0.97, L + 0.05), a * 0.92, b * 0.92]), 'key-ink': toHex([0.21, ha * 0.035, hb * 0.035]), 'key-soft': k + '33', 'key-low': k + '1c' };
+}
+const read = () => { try { const v = JSON.parse(localStorage.getItem('dc2-look') || 'null'); if (v && /^#[0-9a-f]{6}$/i.test(v.key) && GROUNDS.includes(v.ground)) return v; } catch { /* private window */ } return { key: ACCENTS[0][1], key2: ACCENTS[0][2], ground: 'Tinted' }; };
+let now = read(); export const look = () => now;
+/** put a look on the app; keep: remember it on this device */
+export function wear(v, keep) { now = { ...now, ...v }; const C = colours(now), r = document.documentElement.style; for (const n in C) r.setProperty('--' + n, C[n]); KEY = C.key; const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = C.panel; if (keep) { try { localStorage.setItem('dc2-look', JSON.stringify(now)); } catch { /* only until the app closes */ } } dispatchEvent(new Event('look')); }
+wear({});
+/** the choices, for Settings */
+export function lookPart() {
+  const box = h('div.lookp'), draw = () => { const own = !ACCENTS.some((a) => a[1] === now.key), inp = h('input', { type: 'color', value: now.key, 'aria-label': 'Your own colour', oninput: (e) => { wear({ key: e.target.value, key2: null }, true); paint(); } }), paint = () => { const C = colours(now); mine.classList.add('on'); mine.setAttribute('aria-pressed', 'true'); box.querySelectorAll('.acc:not(.own)').forEach((e) => { e.classList.remove('on'); e.setAttribute('aria-pressed', 'false'); }); dot.style.background = C.key; }, dot = h('i', { style: { background: own ? now.key : 'conic-gradient(#ff7d45,#f2b705,#bfe34c,#3fd4bd,#62a8ff,#ab8dff,#ff7aa2,#ff7d45)' } }), mine = h('label.acc.own', { cls: own ? 'on' : '', 'aria-pressed': String(own) }, dot, inp, 'Your own');
+    fill(box, h('h4', null, 'Colour of the app'), h('div.accs', null, ACCENTS.map(([n, k, k2]) => h('button.acc', { type: 'button', cls: now.key === k ? 'on' : '', 'aria-pressed': String(now.key === k), onclick: () => { wear({ key: k, key2: k2 }, true); draw(); } }, h('i', { style: { background: `linear-gradient(105deg,${k} 58%,${k2} 58%)` } }), n)), mine), h('h4', null, 'Background'), h('div.accs.gr', null, GROUNDS.map((g) => { const C = colours({ ...now, ground: g }); return h('button.gnd', { type: 'button', cls: now.ground === g ? 'on' : '', 'aria-pressed': String(now.ground === g), onclick: () => { wear({ ground: g }, true); draw(); } }, h('i', { style: { background: C.stage } }, h('i', { style: { background: C.panel } }), h('i', { style: { background: C.ctl } }), h('i', { style: { background: C.key } })), g, now.ground === g && icon('check')); })), h('p.hint', null, 'Graphite is best for judging the colours of a video. Projects and videos are not changed.')); }; draw(); return box;
+}
