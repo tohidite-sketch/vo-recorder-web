@@ -1,0 +1,84 @@
+// The main video on the timeline: pieces, gaps, cutting a part out. The whole of it at once is in room.js.
+import { A, on, emit, select, seek, commit, redraw, sceneI } from './state.js';
+import * as M from '../core/model.js';
+import * as G from '../core/stretch.js';
+import { h, ib, btn, icon, menu, dialog, toast, drag, hold, finger } from './dom.js';
+import { num, plain, seg, fold, hint, gap as space } from './controls.js';
+import * as K from './make.js';
+import { separate } from './who.js';
+import { fmt } from './panels.js';
+
+/* ---- what is remembered ---- */
+export const opt = { len: 3, gap: 'hold', cut: 'through' }; try { Object.assign(opt, JSON.parse(localStorage.getItem('dc2-main') || '{}')); } catch { /* private window */ }
+const keep = () => { try { localStorage.setItem('dc2-main', JSON.stringify(opt)); } catch { /* only for now */ } }, HOLD = { hold: 'Stretch animation', video: 'Only the video' }, CUT = { through: 'Animation too', leave: 'Leave a gap' };
+export const part = { a: null, b: null }; on('open', () => { part.a = part.b = null; });
+export const range = () => (part.a == null || part.b == null || Math.abs(part.a - part.b) < 0.02 ? null : [Math.min(part.a, part.b), Math.max(part.a, part.b)]);
+const s1 = (t) => (Math.round(t * 100) / 100).toString() + ' s', still = () => { if (A.playing) emit('stop'); }, own = () => A.P.items.find((i) => i.main && i.scene === A.P.scenes[sceneI()].id), inT = () => { if (A.t > M.total(A.P) - 0.5 / A.P.fps) seek(M.total(A.P) - 1 / A.P.fps); };
+const told = (X, done) => { if (X == null) { toast('That is the whole video. Stop using it as the main video instead.'); return false; } commit(done); inT(); if (X.length) toast(`${X.length} item${X.length > 1 ? 's' : ''} that ${X.length > 1 ? 'were' : 'was'} only there ${X.length > 1 ? 'are' : 'is'} gone too. Undo brings ${X.length > 1 ? 'them' : 'it'} back.`); return true; };
+
+/* ---- what can be done ---- */
+export function addGap() {
+  if (!A.P.main) return toast('Choose a main video first.'); still(); const L = G.insertGap(A.P, A.t, opt.len, opt.gap === 'hold'); if (!L) return toast('There is no main video after the playhead.');
+  const it = own(); if (it) select([it.id]); commit('Added a gap'); toast(`Added a gap of ${s1(L)}. Drag its end to change it.`);
+}
+export const pieceHere = () => { const m = A.P.main && M.pieceAt(A.P.main.pcs, A.t); return m && m.p; };
+export function cutHere() { still(); return M.splitPiece(A.P.main.pcs, A.t) ? commit('Cut the main video') : toast('Move the playhead inside a piece first.'); }
+/** how: leave a gap, close it in the video only, or shorten the scenes as well */
+export function dropIt(p, how) { still(); const a = p.t, b = p.t + M.pieceLen(p); if (A.P.main.pcs.length < 2) return toast('That is the whole video. Stop using it as the main video instead.'); if (how === 'through') return told(G.cutRange(A.P, a, b, true), 'Removed a piece'); M.dropPiece(A.P.main.pcs, p); if (how === 'video') G.closeRange(A.P, a, b, false); commit('Removed a piece'); }
+export const dropGap = ([a, b], through) => { still(); return told(G.closeRange(A.P, a, b, through), 'Removed a gap'); };
+export const mute = (p) => { p.v = (p.v ?? 1) > 0 ? 0 : 1; commit(p.v ? 'Sound on' : 'Muted a piece'); };
+export function dropPart() { const r = range(); if (!r) return; still(); if (told(G.cutRange(A.P, r[0], r[1], opt.cut === 'through'), 'Deleted a part')) { seek(Math.min(r[0], M.total(A.P) - 1 / A.P.fps)); part.a = part.b = null; emit('sel'); } }
+export function freshVideo() { const a = A.media.get(A.P.main.media); if (!a || !a.dur) return; still(); A.P.main.pcs = [{ t: 0, s: 0, d: M.r3(a.dur), r: 1, v: 1 }]; commit('Put the main video back to one piece'); toast('The main video is one piece again. The animation stayed as it is.'); }
+
+/* ---- menus ---- */
+function gapLength(g) {
+  const n = h('input.nf', { type: 'text', inputmode: 'decimal', value: String(M.r3(g[1] - g[0])), 'aria-label': 'Length in seconds', style: { height: '42px', width: '100%', textAlign: 'left' }, onkeydown: (e) => { e.stopPropagation(); if (e.key === 'Enter') ok(); if (e.key === 'Escape') d.close(); } }), body = h('div'), draw = () => body.replaceChildren(seg(HOLD, opt.gap, (k) => { opt.gap = k; keep(); draw(); })), ok = () => { const v = parseFloat(n.value.replace(',', '.')); d.close(); if (v >= 0) told(G.resizeGap(A.P, g, Math.min(3600, v), opt.gap === 'hold'), 'Changed a gap'); },
+    d = dialog('', h('h2', null, 'Length of the gap'), h('p', null, 'In seconds. What comes after it follows.'), n, space(12), body, h('div.foot', null, btn('Cancel', () => d.close(), 'ghost'), btn('Change it', ok, 'key'))); draw(); n.focus(); n.select();
+}
+export const gapItems = (g) => [{ t: 'Set its length', i: 'tune', f: () => gapLength(g) }, '-', { t: `Delete the gap and shorten the scene by ${s1(g[1] - g[0])}`, i: 'trash', f: () => dropGap(g, true) }, { t: 'Delete the gap in the video only', i: 'trash', f: () => dropGap(g, false) }];
+const gapMenu = (e, g) => menu(e, [...gapItems(g), '-', ...Object.entries(HOLD).map(([k, t]) => ({ t: 'Dragging it: ' + (k === 'hold' ? 'stretch the animation' : 'move only the video'), on: opt.gap === k, f: () => { opt.gap = k; keep(); emit('sel'); } }))]);
+export const pieceItems = (p) => [{ t: 'Add a gap at the playhead', i: 'plus', f: addGap }, { t: 'Cut at the playhead', i: 'cut', f: cutHere }, '-', { t: 'Remove it, leave a gap', i: 'trash', f: () => dropIt(p, 'leave') }, { t: 'Remove it, close the gap in the video', i: 'trash', f: () => dropIt(p, 'video') }, { t: 'Remove it, shorten the scene too', i: 'trash', f: () => dropIt(p, 'through') }, '-', { t: (p.v ?? 1) > 0 ? 'Mute it' : 'Sound on', i: 'snd', f: () => mute(p) }];
+
+let downAt = 0, heldAt = -1; // a long press opens the menu and leaves the playhead where it is
+/* ---- the row: V says what part of time is shown and where. { a, b, X, z(), snap(t), wave(p, lo, hi), sel, menu } ---- */
+export function bars(V) {
+  const F = A.P.main, m = A.media.get(F.media), full = m && m.dur ? m.dur : 1e9, pick = () => { const it = own(); if (it) select([it.id]); }, at = (q) => V.a + (q.clientX - V.zero()) / V.z(), out = [];
+  for (const p of F.pcs) { const e0 = p.t + M.pieceLen(p); if (p.t >= V.b || e0 <= V.a) continue; const lo = () => Math.max(p.t, V.a - 0.5), hi = () => Math.min(p.t + M.pieceLen(p), V.b + 0.5), note = [p.r !== 1 && p.r + '×', (p.v ?? 1) === 0 && 'muted'].filter(Boolean).join(', '), e = h('div.pc', { data: { t: p.t }, cls: V.sel && A.t >= p.t - 1e-4 && A.t < e0 - 1e-4 ? 'on' : '', style: V.wave && m && m.thumb ? { backgroundImage: `linear-gradient(#0005,#0005),url("${m.thumb}")` } : {} }, V.wave && V.wave(p, lo(), hi()), h('span', null, note), h('i.hd.l'), h('i.hd.r')), pos = () => { e.style.left = V.X(lo()) + 'px'; e.style.width = Math.max(6, (hi() - lo()) * V.z() - 1) + 'px'; }; pos();
+    e.addEventListener('pointerdown', (q) => { if (q.button) return; downAt = performance.now(); const L = q.target.classList.contains('l'), R = q.target.classList.contains('r'), i = F.pcs.indexOf(p), prev = F.pcs[i - 1], next = F.pcs[i + 1], o = { ...p }, r = p.r || 1, min = prev ? prev.t + M.pieceLen(prev) : 0, max = next ? next.t : 1e9, x0 = at(q); drag(q, { move: (dx) => { const d = dx / V.z(); if (L) { const x = Math.max(min, o.t - o.s / r, Math.min(o.t + o.d / r - 0.05, V.snap(o.t + d))) - o.t; p.t = M.r3(o.t + x); p.s = M.r3(o.s + x * r); p.d = M.r3(o.d - x * r); } else if (R) { const x = Math.max(o.t + 0.05, Math.min(max, o.t + (full - o.s) / r, V.snap(o.t + o.d / r + d))); p.d = M.r3((x - o.t) * r); } else p.t = M.r3(Math.max(min, Math.min(max - o.d / r, V.snap(o.t + d)))); pos(); if (V.live) V.live(); redraw(); }, up: (moved) => { if (!moved && heldAt > downAt) return; if (moved) { commit(L || R ? 'Trimmed the main video' : 'Moved a piece'); return; } if (own()) pick(); else toast('The main video is off in this scene.'); seek(x0); } }); });
+    hold(e, (q) => { heldAt = performance.now(); pick(); menu(q, [...(V.menu ? V.menu() : []), ...pieceItems(p)]); }); out.push(e); }
+  for (const g of G.gapsOf(A.P)) if (g[0] < V.b - 0.01 && g[1] > V.a + 0.01) out.push(gapBar(V, g, pick, at)); const r = range(); if (r && r[0] < V.b && r[1] > V.a) out.push(h('i.prg', { style: { left: V.X(Math.max(V.a, r[0])) + 'px', width: (Math.min(V.b, r[1]) - Math.max(V.a, r[0])) * V.z() + 'px' } })); return out;
+}
+function gapBar(V, g, pick, at) {
+  const [a, b] = g, lo = Math.max(a, V.a - 0.5), hi = Math.min(b, V.b + 0.5), w = Math.max(8, (hi - lo) * V.z() - 1), ends = b <= V.b + 0.02, here = V.sel && A.t >= a - 1e-4 && A.t < b - 1e-4, name = h('span', null, w > 74 ? 'Gap ' + s1(b - a) : w > 34 ? s1(b - a) : ''), e = h('div.vgap', { cls: here ? 'on' : '', data: { t: a }, title: `Gap, ${s1(b - a)}. Drag its end to change it`, style: { left: V.X(lo) + 'px', width: w + 'px' } }, name, w > (finger() ? 130 : 104) && h('button.gx', { type: 'button', 'aria-label': 'Delete this gap', title: 'Delete this gap', onpointerdown: (p) => p.stopPropagation(), onclick: (p) => { p.stopPropagation(); gapMenu(p.currentTarget, g); } }, icon('x')), ends && h('i.hd.r', { title: 'Drag to make the gap longer or shorter' }));
+  e.addEventListener('pointerdown', (q) => { if (q.button) return; downAt = performance.now(); const R = q.target.classList.contains('r'), x0 = at(q); if (!R) return drag(q, { up: (moved) => { if (moved || heldAt > downAt) return; pick(); seek(x0); } });
+    q.stopPropagation(); still(); const held = opt.gap === 'hold', row = e.parentNode, end = held && V.end && V.end(), T = [...row.children].filter((c) => c !== e && +c.dataset.t >= b - 0.01), tag = h('div.sztag'); let len = b - a, hit = false, push = 0, lp = null; document.body.append(tag);
+    const sc = row.closest('.tv,.rvw'), line = sc.firstElementChild, w0 = line.offsetWidth, edge = setInterval(() => { if (lp && lp.clientX > sc.getBoundingClientRect().right - 22) { push += 10; line.style.width = w0 + push + 'px'; sc.scrollLeft += 10; go(lp.clientX - q.clientX, lp); } }, 30); /* at the edge of the view it goes on by itself */
+    const go = (dx0, p) => { const dx = dx0 + push, raw = b + dx / V.z(), tol = (finger() ? 12 : 7) / V.z(); hit = !p.altKey && A.t > a + 0.02 && Math.abs(A.t - raw) < tol; const s = hit ? A.t : held || p.altKey ? raw : V.snap(raw); len = Math.max(0, M.frame(A.P, s - a)); if (len < tol * 0.6) len = 0; const d = (len - (b - a)) * V.z(); e.style.width = Math.max(4, w + d) + 'px'; e.classList.toggle('none', !len); name.textContent = w + d > 74 ? 'Gap ' + s1(len) : ''; for (const c of T) c.style.transform = `translateX(${d}px)`; if (end) end.style.transform = `translateX(${d}px)`; tag.textContent = len ? `${len.toFixed(2)} s${hit ? ', at the playhead' : ''}` : 'No gap'; tag.classList.toggle('on', hit); tag.style.left = p.clientX + 'px'; tag.style.top = p.clientY - 40 + 'px'; };
+    drag(q, { slop: 1, el: q.target, move: (dx, dy, p) => { lp = p; go(dx, p); },
+      up: (moved) => { clearInterval(edge); tag.remove(); if (end) end.style.transform = ''; if (!moved || Math.abs(len - (b - a)) < 1e-3) { for (const c of T) c.style.transform = ''; e.style.width = w + 'px'; return; } told(G.resizeGap(A.P, g, len, held), len ? 'Changed a gap' : 'Removed a gap'); if (V.after) V.after(); } }); });
+  hold(e, (q) => { heldAt = performance.now(); pick(); gapMenu(q, g); }); return e;
+}
+
+/* ---- moments worth holding on to: where pieces and gaps begin and end, and pauses in the voice ---- */
+let qk = '', qv = [];
+export function quiet() {
+  const v = A.P.voice, F = A.P.main, name = v ? v.media : F && F.media, m = name && A.media.get(name), p = m && m.peaks; if (!p) return []; const k = name + p.length + (v ? 'v' + (v.at || 0) : JSON.stringify(F.pcs)); if (k === qk) return qv; qk = k;
+  if (!m.calm) { const top = p.reduce((x, y) => (y > x ? y : x), 0), th = Math.max(0.02, top * 0.07), r = p.length / m.dur; m.calm = []; let a = -1; for (let i = 0; i <= p.length; i++) if (i < p.length && p[i] < th) { if (a < 0) a = i; } else { if (a >= 0 && (i - a) / r >= 0.15) m.calm.push([a / r, i / r]); a = -1; } }
+  const f = (t) => M.frame(A.P, t); qv = v ? m.calm.map(([a, b]) => [f(a + (v.at || 0)), f(b + (v.at || 0))]) : F.pcs.flatMap((q) => m.calm.map(([a, b]) => [Math.max(a, q.s), Math.min(b, q.s + q.d)]).filter(([a, b]) => b - a >= 0.15).map(([a, b]) => [f(q.t + (a - q.s) / (q.r || 1)), f(q.t + (b - q.s) / (q.r || 1))])); return qv;
+}
+export function marks() { const o = quiet().flatMap(([a, b]) => [[a, 'the start of a pause'], [b, 'the end of a pause']]); if (A.P.main) { const g = G.gapsOf(A.P); for (const p of A.P.main.pcs) o.push([p.t, 'a cut in the main video'], [p.t + M.pieceLen(p), 'a cut in the main video']); for (const [a, b] of g) o.unshift([a, 'the start of a gap'], [b, 'the end of a gap']); } return o; }
+
+/* ---- the panel ---- */
+export function mainSec(it) {
+  const F = A.P.main, a = A.media.get(F.media); if (!a || a.kind !== 'video') return null; const m = M.pieceAt(F.pcs, A.t), p = m && m.p, g = G.gapAt(A.P, A.t), end = G.videoEnd(A.P), T = M.total(A.P), was = p && M.pieceLen(p), e0 = p && p.t + was; let want = g ? g[1] - g[0] : 0; const r = range();
+  const time = (k, t) => h('div.cl', null, h('span', null, t), h('b.num', null, part[k] == null ? 'Not set' : fmt(part[k])), btn('Set here', () => { part[k] = M.frame(A.P, A.t); emit('sel'); })), row = (...k) => h('div.row', null, k);
+  return [fold('clip', 'Main video', true, h('div.row', { style: { margin: '6px 0 0' } }, btn('Edit the whole video', () => emit('room', true), '', 'film')), row(btn('Cut here', cutHere, '', 'cut'), btn('Add a gap', addGap, '', 'plus')),
+    h('div.sub', null, p ? `This piece, at ${fmt(m.s)} of the file` : g ? 'The playhead is in a gap' : 'The main video has ended here'),
+    p && [num('Speed', { min: 0.1, max: 8, step: 0.05, d: 1, u: '×' }, () => p.r, (v) => M.speedPiece(F.pcs, p, v, true), { apply: () => G.afterSpeed(A.P, p.t, e0, p.t + M.pieceLen(p), opt.gap === 'hold') }), num('Volume', { min: 0, max: 2, step: 0.01, d: 1, pct: 1 }, () => p.v ?? 1, (v) => (p.v = v)), row(btn((p.v ?? 1) > 0 ? 'Mute it' : 'Sound on', () => mute(p)), F.pcs.length > 1 && btn('Remove it', (e) => menu(e.currentTarget, pieceItems(p).slice(3, 6)), '', 'trash'))],
+    g && [num('Its length', { min: 0, max: 60, step: 0.1, u: 's' }, () => want, (v) => (want = Math.max(0, v)), { apply: () => { const X = G.resizeGap(A.P, g, want, opt.gap === 'hold'); if (X.length) toast(`${X.length} item${X.length > 1 ? 's were' : ' was'} only there and had to go. Undo brings them back.`); }, label: 'Changed a gap' }), row(btn('Delete the gap', (e) => menu(e.currentTarget, gapItems(g).slice(2)), '', 'trash'))], h('div.sub', null, 'The whole video'), plain('Volume', { min: 0, max: 2, step: 0.01, d: 1, pct: 1 }, F, 'vol')),
+  fold('gaps', 'Gaps', true, num('Length', { min: 0.1, max: 60, step: 0.1, d: 3, u: 's' }, () => opt.len, (v) => { opt.len = Math.max(0.05, Math.min(600, v)); keep(); }), seg(HOLD, opt.gap, (k) => { opt.gap = k; keep(); emit('sel'); }), hint(opt.gap === 'hold' ? 'The animation waits during the gap, and only that scene gets longer.' : 'The scenes and the animation stay as they are.'), btn('Add a gap at the playhead', addGap, 'full', 'plus')),
+  fold('part', 'Cut out a part', !!r, time('a', 'From'), time('b', 'To'), seg(CUT, opt.cut, (k) => { opt.cut = k; keep(); emit('sel'); }), hint(opt.cut === 'through' ? 'The scenes and the animation lose this part too.' : 'Only the video is cut. The part stays as a gap.'), h('button.btn.full', { type: 'button', disabled: !r, onclick: dropPart }, icon('trash'), r ? `Delete ${s1(r[1] - r[0])}` : 'Delete this part')),
+  fold('pieces', `Pieces and gaps (${F.pcs.length + G.gapsOf(A.P).length})`, false, h('div.pls', null, [...F.pcs.map((q) => ({ t: q.t, e: q.t + M.pieceLen(q), q })), ...G.gapsOf(A.P).map((q) => ({ t: q[0], e: q[1], g: q }))].sort((x, y) => x.t - y.t).slice(0, 400).map((o) => h('div', { cls: (o.g ? 'g ' : '') + (A.t >= o.t - 1e-4 && A.t < o.e - 1e-4 ? 'on' : '') }, h('button', { type: 'button', onclick: () => { still(); seek(Math.min(o.t, T - 1 / A.P.fps)); emit('sel'); } }, h('b', null, o.g ? 'Gap' : fmt(o.t)), h('span', null, o.g ? s1(o.e - o.t) : `${s1(o.e - o.t)}${o.q.r !== 1 ? `, ${o.q.r}×` : ''}${(o.q.v ?? 1) === 0 ? ', muted' : ''}`)), ib('dots', 'Options', (e) => menu(e.currentTarget, o.g ? gapItems(o.g) : pieceItems(o.q).slice(3)))))),
+    end > T + 0.05 && hint(`${s1(end - T)} of video is still beyond your last scene.`), end < T - 0.05 && hint(`The video ends ${s1(T - end)} before your last scene does.`), h('div.row', null, btn('Back to one piece', freshVideo, 'ghost'), btn('Stop using it', K.dropMain, 'ghost')))];
+}
+export const rowItems = () => { const it = own(); return [it && { t: 'Separate the person in this scene', i: 'body', f: () => separate(it) }]; };

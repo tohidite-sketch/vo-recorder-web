@@ -8,6 +8,7 @@ import { view_ as view, setEnv } from '../pack/env.js';
 import { fill, h, ib, btn, icon, menu, dialog, toast, touch } from './dom.js';
 import { num, plain, tog, color, chips, seg, sec, put, pickOne, fold, gap, hint, text, colorOff, rows } from './controls.js';
 import * as K from './make.js';
+import { mainSec } from './parent.js';
 import { editNodes } from './nodes.js';
 const S = (d, x = {}) => ({ min: 0.05, max: 6, step: 0.05, d, u: 's', ...x }), names = (o, f) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v, k)]));
 export const mode = (m) => emit('mode', m); export const inMode = (it, k) => A.mode && A.mode.id === it.id && (!k || A.mode.k === k);
@@ -91,14 +92,14 @@ function cutouts(it) { const L = it.erase || []; return fold('cut', 'Cut out', L
 
 /* ---- cutting a clip ---- */
 export function clipSec(it) {
-  const a = A.media.get(it.media); if (!a || a.kind !== 'video') return null; const X = K.piecesOf(it), m = X && M.pieceAt(X.pcs, X.u), p = m && m.p, dp = it.main ? A.P.main : null, need = () => K.piecesOf(it, true);
-  return [fold('clip', it.main ? 'Main video' : 'Cut this clip', true, it.main && hint('It plays through every scene. Its strip under the scenes shows the pieces: drag them, or trim their ends.'),
+  const a = A.media.get(it.media); if (!a || a.kind !== 'video') return null; if (it.main) return mainSec(it); const X = K.piecesOf(it), m = X && M.pieceAt(X.pcs, X.u), p = m && m.p, hole = X && !p && X.pcs.reduce((o, q) => (q.t + M.pieceLen(q) <= X.u + 1e-3 ? { ...o, a: q.t + M.pieceLen(q) } : o.b == null && q.t > X.u ? { ...o, b: q.t } : o), { a: 0 }), need = () => K.piecesOf(it, true);
+  return [fold('clip', 'Cut this clip', true,
     h('div.row', { style: { margin: '6px 0 0' } }, btn('Cut here', () => { const q = need(); M.splitPiece(q.pcs, q.u) ? commit('Cut the clip') : toast('Move the playhead inside a piece of the clip first.'); }, '', 'cut'), btn('Remove this piece', () => { const q = need(), f = M.pieceAt(q.pcs, q.u); if (!f) return toast('There is no piece here.'); M.dropPiece(q.pcs, f.p); commit('Removed a piece'); }, 'ghost')),
     p && X.pcs.length > 1 && h('div.row', null, btn('Remove and close the gap', () => { M.dropPiece(X.pcs, p, true); commit('Removed a piece'); }, 'ghost')),
     h('div.sub', null, p ? 'This piece' : X ? 'The playhead is in a gap' : 'Speed and sound'),
     (p || !X) && num('Speed', { min: 0.1, max: 8, step: 0.05, d: 1, u: '×' }, () => (p ? p.r : 1), (v) => { const q = need(), f = p || q.pcs[0]; M.speedPiece(q.pcs, f, v, true); }), (p || !X) && num('Volume', { min: 0, max: 2, step: 0.01, d: 1, pct: 1 }, () => (p ? p.v ?? 1 : 1), (v) => { const q = need(); (p || q.pcs[0]).v = v; }),
-    dp && plain('All of it', { min: 0, max: 2, step: 0.01, d: 1, pct: 1 }, dp, 'vol'), hint('A changed speed keeps the voice at its own pitch in the exported video.'),
-    h('div.row', null, it.main ? btn('Stop using as the main video', K.dropMain, 'ghost') : btn('Play it through every scene', () => { K.mainVideo(it.media); A.P.items = A.P.items.filter((q) => q.id !== it.id); select([]); commit('Set the main video'); }, 'ghost')))];
+    h('div.row', null, p && btn((p.v ?? 1) > 0 ? 'Mute it' : 'Sound on', () => { p.v = (p.v ?? 1) > 0 ? 0 : 1; commit(p.v ? 'Sound on' : 'Muted a piece'); }), hole && hole.b != null && btn('Close this gap', () => { for (const q of X.pcs) if (q.t >= hole.b - 1e-3) q.t = M.r3(q.t - (hole.b - hole.a)); commit('Closed a gap'); }), it.pcs && btn('Undo all its cuts', () => { delete it.pcs; commit('Back to one piece'); }, 'ghost')), hint('A changed speed keeps the voice at its own pitch in the exported video.'),
+    h('div.row', null, btn('Play it through every scene', () => { K.mainVideo(it.media); A.P.items = A.P.items.filter((q) => q.id !== it.id); select([]); commit('Set the main video'); }, 'ghost')))];
 }
 
 /* ---- characters: from separate pictures, or pins on one picture ---- */
