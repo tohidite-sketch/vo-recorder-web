@@ -380,3 +380,12 @@ html .ed.ed.ed.big{padding-top:var(--st);grid-template:"tools stage" minmax(0,1f
 .sg.hp[data-t]{overflow:visible;z-index:6}.sg.hp[data-t]::after{content:attr(data-t);position:absolute;left:0;bottom:calc(100% + 3px);background:#16171a;color:#fff;font:600 12px/20px "Hanken Grotesk",sans-serif;padding:0 7px;border-radius:5px;white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums}
 .safe{display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:#3a3420;border-radius:12px;padding:14px 16px;margin:0 0 18px;max-width:760px}.safe p{margin:0;flex:1 1 300px;line-height:1.45}
 .ways{display:grid;gap:8px;margin-top:16px}
+
+/* Google Drive: the sign in the top bar, and its windows */
+.cloud{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 9px 0 7px;border-radius:7px;color:var(--mut);font-size:12.5px;white-space:nowrap;flex:none}.cloud:hover{background:var(--raise);color:var(--ink)}.cloud svg.i{width:18px;height:18px}.cloud .sm{display:none}.cloud .lg{font-variant-numeric:tabular-nums}
+.cloud[data-k=ok],.cst[data-k=ok]{color:#8fc7a0}.cloud[data-k=bad],.cst[data-k=bad]{color:#f0a37c}.cloud.big{height:40px;font-size:15px;font-weight:600;padding:0 14px 0 12px;border-radius:20px;background:#ffffff0d}.cloud.big svg.i{width:20px;height:20px}
+.saved.off{display:none}html[data-ui=touch] .cloud{height:40px;font-size:13.5px}
+@media(max-width:1300px){.top .cloud .lg{display:none}.top .cloud .sm{display:inline}}@media(max-width:1000px){.top .cloud .sm{display:none}.top .cloud{padding:0 7px}}
+.cst{display:flex;align-items:center;gap:9px;font-size:16px;margin:0 0 6px}.cst b{color:var(--ink)}.pg.wide{width:100%;margin:12px 0}.dlg .err{color:#f0a37c}
+.code{font:700 34px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em;text-align:center;padding:18px 8px;margin:12px 0 16px;border-radius:10px;background:#17181a;color:var(--ink);user-select:all;-webkit-user-select:all}.dlg a.btn{text-decoration:none}.cloudy{margin-top:40px}
+.home>:is(h1,h2,header,.act,.pj,.cloudy){margin-left:auto;margin-right:auto}
