@@ -3,7 +3,6 @@ import { A, commit, select, item, sceneI, redraw } from './state.js';
 import * as M from '../core/model.js';
 import { matteAt } from '../io/matte.js';
 import { findPerson } from '../io/person.js';
-import { reorder } from './order.js';
 import { text } from './make.js';
 import { h, btn, dialog, toast } from './dom.js';
 import { num, sec, tog, hint } from './controls.js';
@@ -26,18 +25,18 @@ export function separate(v = videoHere()) {
   during('separating a person', () => findPerson(a, T, { signal: ac.signal, tell: (p, s, pic, mask) => { bar.style.width = p * 100 + '%'; if (pic) show(pic, mask); if (!ac.signal.aborted) say.textContent = `${Math.round(p * 100)}%${s != null ? ', ' + secs(s) : ''}`; } })).then(async (r) => { d.stay = false; d.close(); A.making = false; if (!r) return; if (r.part < 0.004) return toast('No person was found in this part of the video.'); const name = `${a.name.replace(/\.\w+$/, '')}-${M.uid('m')}.dcmask`; await A.media.add(name, new File([r.blob], name)); (A.P.masks = A.P.masks || []).push(name); finish(v, had, ac.signal.aborted); }).catch((e) => { d.stay = false; d.close(); A.making = false; redraw(); toast(e && e.message ? e.message : 'That did not work.'); });
 }
 function finish(v, had, part) {
-  let it = had; if (!it) { it = M.mkItem('image', v.start, v.end, { name: 'Person', space: v.space, depth: v.depth, who: { of: v.main ? 'main' : v.id, ...(v.main ? { scene: v.scene } : {}), edge: 0 } }); A.P.items.push(it); } select([it.id]); commit('Separated the person');
-  if (part) return toast('Stopped. The part that was finished is kept; go on any time from the panel on the right.'); if (part === null) return; toast(A.P.items.some((i) => i.type === 'text' && !i.caps && i.start < it.end && i.end > it.start) ? 'Done. The words in this scene are now behind the person.' : 'Done. Press “Write behind” to put words behind the person.');
+  let it = had; if (!it) { it = M.mkItem('image', v.start, v.end, { name: 'Person', space: v.space, depth: v.depth, who: { of: v.main ? 'main' : v.id, ...(v.main ? { scene: v.scene } : {}), edge: 0, v: 2 } }); A.P.items.push(it); } select([it.id]); commit('Separated the person');
+  if (part) return toast('Stopped. The part that was finished is kept; go on any time from the panel on the right.'); if (part === null) return; toast('Done. Everything stays in front. To put something behind the person, select it and turn on “Behind the person”.');
 }
-/** puts an item just behind or just in front of the person */
-export function putBehind(it, w, yes) { if (!reorder([it.id], w.id, yes ? 'below' : 'above')) { if (it.parent) toast('Take it out of its group first.'); return; } }
+/** puts an item behind the person, or in front again */
+export function putBehind(it, w, yes) { M.layWho(A.P); const g = it.parent && M.byId(A.P, it.parent); if (g && g.bh) return toast('Its whole group is behind the person. Change that on the group.'); if (yes) it.bh = true; else delete it.bh; commit(yes ? 'Put behind the person' : 'Put in front of the person'); }
 export const isBehind = (it, w) => A.P.items.indexOf(it) < A.P.items.indexOf(w);
-export function writeBehind(w) { const t = text({ text: 'Your words', size: Math.round(A.P.size[1] * 0.24) }, { tcase: 'upper' }); reorder([t.id], w.id, 'below'); return t; }
+export function writeBehind(w) { const t = text({ text: 'Your words', size: Math.round(A.P.size[1] * 0.24) }, { tcase: 'upper' }); putBehind(t, w, true); return t; }
 /** in the panel of a video */
 export function whoSec(v) { if (!vid(v)) return null; const w = whoOf(v); return sec('Person', w ? btn('Go to the cut-out person', () => select([w.id]), 'full', 'body') : btn('Separate the person', () => separate(v), 'full', 'body'), hint(w ? 'The person of this scene is a layer of its own.' : `Cuts the person out of the background${v.main ? ', only in this scene' : ''}, so words can go behind.`)); }
 /** in the panel of the person */
 export function personSecs(it) {
   const v = M.videoOf(A.P, it); if (!v) return []; const n = left(v), L = A.P.items.filter((i) => i !== it && i !== v && whoWith(i) === it); return [sec('Person', n > 0 && [hint(A.media.mattes((vid(v) || {}).name).length ? `${(n / A.P.fps).toFixed(1)} s of this scene are not separated yet.` : 'The cut-out is not on this device. Make it again.'), btn('Separate the rest', () => separate(v), 'full key', 'body'), h('div', { style: { height: '8px' } })], btn('Write behind', () => writeBehind(it), 'full', 'text'), h('div', { style: { height: '8px' } }), num('Edge', { min: -1, max: 1, step: 0.02, d: 0 }, () => it.who.edge || 0, (x) => (it.who.edge = x)), hint('Right: closer to the body, if the old background shows around it. Left: keeps more hair. The person follows the video, so move the video to move both.')),
-    L.length > 0 && sec('Behind the person', L.map((i) => tog(nameIt(i), isBehind(i, it), (on) => putBehind(i, it, on))))];
+    L.length > 0 && sec('Behind the person', L.map((i) => tog(nameIt(i), isBehind(i, it), (on) => putBehind(i, it, on))), L.filter((i) => isBehind(i, it)).length > 1 && btn('Bring everything to the front', () => { L.forEach((i) => { delete i.bh; }); commit('Brought everything to the front'); }, 'full'))];
 }
 const nameIt = (i) => i.name || (i.type === 'text' ? i.text.replace(/\*/g, '').slice(0, 30) : { shape: 'Shape', ink: 'Drawing', group: 'Group', mark: 'Mark', callout: 'Callout', char: 'Character', chart: 'Chart', map: 'Map' }[i.type] || 'Picture');

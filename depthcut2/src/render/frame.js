@@ -206,14 +206,15 @@ export const FXN = D.OVN;
 
 /* ---- one scene, then transitions ---- */
 const order = (P, i) => { const L = P.items.filter((x) => x.plate && homeOf(P, x) === i); return L.sort((a, b) => b.depth - a.depth); };
+/** the backdrops of a scene, far to near. A person cut out of one of them comes right after it, so that nearer ones stay in front */
+function backs(P, i) { const O = order(P, i); if (!P.items.some((q) => q.who)) return O; const o = []; O.forEach((p, n) => { o.push(p); const w = n < O.length - 1 && P.items.find((q) => q.who && q.who.of === p.id && !q.hidden); if (w) o.push(...P.items.filter((x) => !x.plate && !x.who && !x.caps && x.type !== 'fx' && (x.bh || (x.parent && P.items.some((q) => q.id === x.parent && q.bh))) && x.start < w.end && x.end > w.start), w); }); return o; }
 function scenePic(g, P, i, t, X, pick, cut) { const s = P.scenes[i], [w, h] = P.size; g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; if (X.clear) g.clearRect(0, 0, g.canvas.width, g.canvas.height); else { g.fillStyle = s.bg || '#000'; g.fillRect(0, 0, g.canvas.width, g.canvas.height); }
-  for (const it of order(P, i)) { g.setTransform(X.k, 0, 0, X.k, 0, 0); drawItem(g, P, it, t < X.st[i] ? it.start : Math.min(t, it.end - 1e-3), X); }
-  const u = t - X.st[i], b = s.grade === 'bw' ? 1 : s.grade === 'bw2color' ? 1 - io(clamp(u / (s.dur * 0.6), 0, 1)) : 0; if (b > 0) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'saturation'; g.globalAlpha = b; g.fillStyle = '#808080'; g.fillRect(0, 0, g.canvas.width, g.canvas.height); g.restore(); }
-  for (const it of P.items) {
-    if (it.plate || it.type === 'fx' || it.caps || !pick(it)) continue; let u2 = t, nx = false;
+  const one = (it) => { let u2 = t, nx = false;
     if (cut) { if (cut.before) { if (it.end >= cut.T - 0.1 && t > it.end - 2e-3) { u2 = it.end - 2e-3; nx = true; } } else if (it.start <= cut.T + 0.05 && t < it.start + 2e-3) u2 = it.start + 2e-3; } // whatever stands at the cut stays through the transition
-    g.setTransform(X.k, 0, 0, X.k, 0, 0); drawItem(g, P, it, u2, nx ? { ...X, nx } : X);
-  } }
+    g.setTransform(X.k, 0, 0, X.k, 0, 0); drawItem(g, P, it, u2, nx ? { ...X, nx } : X); }, B = backs(P, i);
+  for (const it of B) { if (!it.plate) { if (pick(it)) one(it); continue; } g.setTransform(X.k, 0, 0, X.k, 0, 0); drawItem(g, P, it, t < X.st[i] ? it.start : Math.min(t, it.end - 1e-3), X); }
+  const u = t - X.st[i], b = s.grade === 'bw' ? 1 : s.grade === 'bw2color' ? 1 - io(clamp(u / (s.dur * 0.6), 0, 1)) : 0; if (b > 0) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'saturation'; g.globalAlpha = b; g.fillStyle = '#808080'; g.fillRect(0, 0, g.canvas.width, g.canvas.height); g.restore(); }
+  for (const it of P.items) if (!it.plate && it.type !== 'fx' && !it.caps && pick(it) && !B.includes(it)) one(it); }
 export const TRANS = D.TRANS;
 const DV = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
 /** the stretch of time a scene change takes */
@@ -248,7 +249,7 @@ export function render(g, P, t, opt) { const st = starts(P), s = P.scenes[sceneA
   const n = Math.round(clamp(mv / (opt.final ? 2.5 : 7), 3, opt.final ? 13 : 5)), c = tmp('mb', g.canvas.width, g.canvas.height), q = c.getContext('2d'); for (let i = 0; i < n; i++) { frame1(q, P, clamp(t + (((i + 0.5) / n - 0.5) * P.shutter) / P.fps, 0, st.total - 1e-4), X); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1 / (i + 1); g.drawImage(c, 0, 0); } g.globalAlpha = 1; }
 
 /** the same moment without the edges of the frame, for the work area: the frame's corner sits at ox, oy and is k times its size */
-export function renderAround(g, P, t, opt, ox, oy, k) { const st = starts(P), i = sceneAt(P, t), X = { media: opt.media, final: false, draft: true, dim: opt.dim || null, k, st }; NOW = X; opt.media.P = P; setEnv({ P, st, X, k, w: g.canvas.width, h: g.canvas.height, t, final: false, draft: true, playing: false, fb: g.canvas }); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, g.canvas.width, g.canvas.height); g.imageSmoothingQuality = 'medium'; for (const it of [...order(P, i), ...P.items.filter((x) => !x.plate && x.type !== 'fx')]) { if (t < it.start - 1e-6 || t >= it.end) continue; g.setTransform(k, 0, 0, k, ox, oy); drawItem(g, P, it, t, X); } g.setTransform(1, 0, 0, 1, 0, 0); }
+export function renderAround(g, P, t, opt, ox, oy, k) { const st = starts(P), i = sceneAt(P, t), X = { media: opt.media, final: false, draft: true, dim: opt.dim || null, k, st }; NOW = X; opt.media.P = P; setEnv({ P, st, X, k, w: g.canvas.width, h: g.canvas.height, t, final: false, draft: true, playing: false, fb: g.canvas }); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, g.canvas.width, g.canvas.height); g.imageSmoothingQuality = 'medium'; const B = backs(P, i); for (const it of [...B, ...P.items.filter((x) => !x.plate && x.type !== 'fx' && !B.includes(x))]) { if (t < it.start - 1e-6 || t >= it.end) continue; g.setTransform(k, 0, 0, k, ox, oy); drawItem(g, P, it, t, X); } g.setTransform(1, 0, 0, 1, 0, 0); }
 
 /** which item is under a point (project pixels)? front first; again=skip past the given id */
 export function hit(P, t, x, y, media, after) { const st = starts(P), i = sceneAt(P, t), L = [...order(P, i), ...P.items.filter((q) => !q.plate && q.type !== 'fx' && q.type !== 'group')].filter((q) => !q.hidden && !q.locked && !q.who && t >= q.start && t < q.end && (!q.caps || capAt(q, t))).reverse(), H = L.filter((q) => { const G = geom(P, q, t, media, st), r = -G.rot * R, dx = x - G.X, dy = y - G.Y, X = dx * Math.cos(r) - dy * Math.sin(r), Y = dx * Math.sin(r) + dy * Math.cos(r); return G.op > 0.02 && Math.abs(X) <= G.hw * G.sc + 6 && Math.abs(Y) <= G.hh * G.sc + 6; }); if (!H.length) return null; const n = after ? H.findIndex((q) => q.id === after) : -1; return H[(n + 1) % H.length]; }

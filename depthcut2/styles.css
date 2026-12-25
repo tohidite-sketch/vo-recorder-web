@@ -389,3 +389,4 @@ html .ed.ed.ed.big{padding-top:var(--st);grid-template:"tools stage" minmax(0,1f
 .cst{display:flex;align-items:center;gap:9px;font-size:16px;margin:0 0 6px}.cst b{color:var(--ink)}.pg.wide{width:100%;margin:12px 0}.dlg .err{color:#f0a37c}
 .code{font:700 34px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em;text-align:center;padding:18px 8px;margin:12px 0 16px;border-radius:10px;background:#17181a;color:var(--ink);user-select:all;-webkit-user-select:all}.dlg a.btn{text-decoration:none}.cloudy{margin-top:40px}
 .home>:is(h1,h2,header,.act,.pj,.cloudy){margin-left:auto;margin-right:auto}
+.opn .pj{grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:18px 14px;margin-top:12px}.opn h4{margin:22px 0 8px}.opn .ways{margin-top:12px}
