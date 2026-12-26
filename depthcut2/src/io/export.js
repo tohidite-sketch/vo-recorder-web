@@ -4,6 +4,7 @@ import { render, settle } from '../render/frame.js';
 import { starts } from '../core/model.js';
 import { store } from './media.js';
 import { mix } from './sound.js';
+import { encodeSound, addSound, soundTrack } from './aac.js';
 import { setEnv } from '../pack/env.js';
 export const canExport = () => typeof VideoEncoder !== 'undefined';
 const heightOf = (P, h) => { const k = h / Math.min(...P.size), ev = (v) => Math.round(v / 2) * 2; return [ev(P.size[0] * k), ev(P.size[1] * k)]; };
@@ -42,19 +43,18 @@ export async function makeParts(P, media, L, { height, onProgress = () => {}, si
 const same = (a, b) => { const x = a && a.description, y = b && b.description; return !!x === !!y && (!x || (x.length === y.length && x.every((v, i) => v === y[i]))); };
 /** join finished parts into one MP4, without encoding them again */
 export async function joinParts(P, media, L, loose, sound, from) {
-  const R = []; for (const p of L) R.push([p, loose.get(p.key) || (await store.get('files', media.path(p.key)))]); if (R.some(([, r]) => !r || !r.list) || R.some(([, r]) => !same(r.meta, R[0][1].meta))) return null; let aac = false, ac = ['mp4a.40.2', 'aac'];
-  if (sound && typeof AudioEncoder !== 'undefined') { try { aac = (await AudioEncoder.isConfigSupported({ codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2, bitrate: 192000 })).supported; if (!aac) { ac = ['opus', 'opus']; aac = (await AudioEncoder.isConfigSupported({ codec: 'opus', sampleRate: 48000, numberOfChannels: 2, bitrate: 192000 })).supported; } } catch {} }
-  const target = new ArrayBufferTarget(), one = R[0][1], mux = new Muxer({ target, fastStart: 'in-memory', firstTimestampBehavior: 'offset', video: { codec: 'avc', width: one.w, height: one.h }, ...(aac ? { audio: { codec: ac[1], sampleRate: 48000, numberOfChannels: 2 } } : {}) }); let first = true;
+  const R = []; for (const p of L) R.push([p, loose.get(p.key) || (await store.get('files', media.path(p.key)))]); if (R.some(([, r]) => !r || !r.list) || R.some(([, r]) => !same(r.meta, R[0][1].meta))) return null; const aac = sound ? (sound.out ? sound : (await encodeSound(sound))) : null;
+  const target = new ArrayBufferTarget(), one = R[0][1], mux = new Muxer({ target, fastStart: 'in-memory', firstTimestampBehavior: 'offset', video: { codec: 'avc', width: one.w, height: one.h }, ...(aac ? { audio: soundTrack } : {}) }); let first = true;
   for (const [p, r] of R) { const buf = new Uint8Array(await r.blob.arrayBuffer()), t0 = Math.round(((p.from - from) * 1e6) / P.fps); let at = 0; for (const [type, ts, dur, size] of r.list) { mux.addVideoChunkRaw(buf.subarray(at, at + size), type, t0 + ts, dur || Math.round(1e6 / P.fps), first ? { decoderConfig: r.meta } : undefined); first = false; at += size; } }
-  if (aac) { let bad = null; const ae = new AudioEncoder({ output: (q, m) => mux.addAudioChunk(q, m), error: (e) => (bad = e) }); ae.configure({ codec: ac[0], sampleRate: 48000, numberOfChannels: 2, bitrate: 192000 }); const l = sound.getChannelData(0), q = sound.getChannelData(1), S = 8192; for (let i = 0; i < l.length; i += S) { const m = Math.min(S, l.length - i), d = new Float32Array(m * 2); d.set(l.subarray(i, i + m), 0); d.set(q.subarray(i, i + m), m); const ad = new AudioData({ format: 'f32-planar', sampleRate: 48000, numberOfFrames: m, numberOfChannels: 2, timestamp: Math.round((i / 48000) * 1e6), data: d }); ae.encode(ad); ad.close(); } await ae.flush(); ae.close(); if (bad) throw bad; }
+  if (aac) addSound(mux, aac);
   mux.finalize(); return { blob: new Blob([target.buffer], { type: 'video/mp4' }), silent: !!sound && !aac, width: one.w, height: one.h };
 }
 /** the whole video, or chosen scenes. Finished parts are used as they are. */
 export async function exportMP4(P, media, { height = 1080, scenes = null, from = null, to = null, onProgress = () => {}, signal } = {}) {
-  let L = parts(P, media, height, scenes), own = false; if (from != null) { own = true; const a = Math.round(from * P.fps), b = Math.max(a + 1, Math.round(to * P.fps)); L = [{ i: 0, k: 0, n: 1, from: a, to: b, sig: '', key: '~x' }]; } const a = L[0].from, b = L[L.length - 1].to; let sound = null; try { sound = await mix(P, media, a / P.fps, b / P.fps); } catch {}
+  let L = parts(P, media, height, scenes), own = false; if (from != null) { own = true; const a = Math.round(from * P.fps), b = Math.max(a + 1, Math.round(to * P.fps)); L = [{ i: 0, k: 0, n: 1, from: a, to: b, sig: '', key: '~x' }]; } const a = L[0].from, b = L[L.length - 1].to; let sound = null, lost = []; try { sound = await mix(P, media, a / P.fps, b / P.fps, lost); } catch (e) { console.warn('sound', e); lost = ['the whole project']; }
   let loose; if (own) { const r = await encodePart(P, media, height, a, b, { signal, onFrame: (n, c) => onProgress(n / (b - a), n, b - a, c) }); loose = new Map([['~x', r]]); } else loose = await makeParts(P, media, L, { height, onProgress, signal }); stop(signal); let r = await joinParts(P, media, L, loose, sound, a);
   if (!r) { loose = new Map(); let d = 0; for (const p of L) { loose.set(p.key, await encodePart(P, media, height, p.from, p.to, { signal, onFrame: (n, c) => onProgress((d + n) / (b - a), d + n, b - a, c) })); d += p.to - p.from; } r = await joinParts(P, media, L, loose, sound, a); if (!r) { const q = await encodePart(P, media, height, a, b, { signal, onFrame: (n, c) => onProgress(n / (b - a), n, b - a, c) }); r = await joinParts(P, media, [{ from: a, to: b, key: '~x' }], new Map([['~x', q]]), sound, a); } }
-  return r;
+  if (r) r.lost = lost; return r;
 }
 /** one scene as a small video, for smooth playback in the preview */
 export async function sceneClip(P, media, i, height = outHeight(P)) { const L = parts(P, media, height, [i]); if (!L.every((p) => isReady(media, p))) return null; const r = await joinParts(P, media, L, new Map(), null, L[0].from); return r && { blob: r.blob, from: L[0].from / P.fps, sig: L[0].sig }; }

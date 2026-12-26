@@ -2,7 +2,7 @@
 import { A, emit, select, commit, sceneI, redraw } from './state.js';
 import * as M from '../core/model.js';
 import { h, btn, toast } from './dom.js';
-import { sec, seg, tog, hint, num } from './controls.js';
+import { sec, seg, tog, hint, num, pickOne } from './controls.js';
 import { isReal, touch3, shotCam, ready3, bodyOf } from '../render/stage3.js';
 import { addMode } from './hands.js';
 import { MOVES3 } from '../render/frame.js';
@@ -18,6 +18,10 @@ export function setReal(it, on) { it.m3.real = on; const s = sceneOf(it); if (on
 export const realSec = (it) => { const on = !!it.m3.real; return sec('How it stands', seg({ flat: 'Flat', real: 'Real 3D' }, on ? 'real' : 'flat', (v) => setReal(it, v === 'real')), hint(on ? 'It stands in the scene with its own depth. The camera can go around it, and photos and text can be in front of it, behind it or inside it.' : 'It is a picture of the object on a flat card.')); };
 /** for photos, text and the rest, in a Real 3D scene */
 export const faceSec = (it) => (sceneOf(it) && sceneOf(it).real && it.space === 'world' && !it.plate && !it.m3 ? tog('Always face the camera', it.look.face, (v) => { it.look.face = v; commit('Face the camera'); }, 'It never looks thin from the side') : null);
+/** Mirror for something flat in a Real 3D scene, which looks inverted from behind. it.flip is the older switch of pictures in flat scenes */
+export const MIRRORS = { 0: 'Off', 1: 'Flipped', auto: 'Always readable' }, mirrorOf = (it) => String(it.mir || (it.flip ? 1 : 0)), setMirror = (it, k) => { delete it.mir; if (it.flip) it.flip = false; if (k !== '0') it.mir = k === 'auto' ? k : 1; commit('Mirror'); };
+export const in3 = (it) => !!it.on || !!(sceneOf(it) && sceneOf(it).real && it.space === 'world' && !it.plate && !it.m3);
+export const flipSec = (it) => (in3(it) && !it.on && !it.look.face ? pickOne('Mirror', MIRRORS, mirrorOf(it), (k) => setMirror(it, k)) : null);
 export const sceneTog = (s) => sec('Space', tog('Real 3D scene', !!s.real, (v) => { s.real = v; commit(v ? 'Real 3D scene' : 'Flat scene'); }, 'Everything in the scene has true depth, and the camera can go around it'));
 
 /* ---- camera moves ---- */

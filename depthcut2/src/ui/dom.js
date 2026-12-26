@@ -5,6 +5,7 @@ export function h(tag, p, ...kids) {
   for (const c of kids.flat(9)) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(c)); return e;
 }
 const I = {
+  axes: 'M12 13V3M12 3L9.500 5.500M12 3l2.500 2.500M12 13l8.500 5M20.500 18l-3.400-.4M20.500 18l-1.400-3.100M12 13l-8.500 5M3.500 18l1.400-3.100M3.500 18l3.400-.4', flip: 'M12 3v18M9 6.500L3 17.500h6zM15 6.500l6 11h-6z',
   fast: 'M4.500 18a9 9 0 1115 0M12 14.500l4.500-5M12 14.500h.01', route: 'M4 19c0-9 7-3 8-8s8-1 8-6M4 19h.01M20 5h.01M12 11h.01', apart: 'M4 5h16v6H4zM4 17h2M9 15v4M12 14v6M15 16v2M18 15v4',
   press: 'M3 17c3 0 4-1 6-3s4-5 8-5M3 17h.01M12 19c3-1 5-4 9-4M17 9l4-5',
   hlt: 'M9 13l-3.500 3.500V19H8l3.500-3.500M9 13l8-9 4 4-9.500 7.500zM4 22h16', arr: 'M5 19L19 5M10 5h9v9', big: 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7', small: 'M20 10h-6V4M14 10l7-7M4 14h6v6M10 14l-7 7', minus: 'M5 12h14',
@@ -28,7 +29,7 @@ export const btn = (label, on, cls = '', ic) => h('button.btn', { type: 'button'
 export const touch = () => document.documentElement.dataset.ui === 'touch';
 /** worked with fingers, whichever look is chosen */
 export const finger = () => touch() || document.documentElement.dataset.os !== 'desktop';
-let tm = 0; export function toast(m) { const t = document.getElementById('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tm); tm = setTimeout(() => t.classList.remove('on'), 3400); }
+let tm = 0; export function toast(m, ms = 3400) { const t = document.getElementById('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tm); tm = setTimeout(() => t.classList.remove('on'), ms); }
 
 /* menus: [{t, k (shortcut), i (icon), f, bad, off}] or '-' */
 /** the person asked their device for less movement */
