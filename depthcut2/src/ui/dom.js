@@ -49,11 +49,20 @@ export const confirmBox = (title, text, yes, f) => { const d = dialog('', h('h2'
 /** one pointer drag, on mouse, finger or pencil */
 const going = new Map(); /* what is being dragged, by pointer */
 /** follows one pointer until it is lifted. It listens on the window, because the thing under the finger may be drawn again meanwhile */
-export function drag(e, { move, up, el = e.currentTarget, slop = 3 }) {
-  const x0 = e.clientX, y0 = e.clientY, id = e.pointerId; let on = false; if (going.has(id)) going.get(id).end(e); try { el.setPointerCapture(id); } catch {}
-  const mv = (q) => { if (q.pointerId !== id) return; const dx = q.clientX - x0, dy = q.clientY - y0; if (!on && Math.hypot(dx, dy) < slop) return; on = true; move && move(dx, dy, q); }, end = (q) => { if (!going.has(id)) return; going.delete(id); removeEventListener('pointermove', mv, true); removeEventListener('pointerup', fin, true); removeEventListener('pointercancel', fin, true); up && up(on, q); }, fin = (q) => { if (q.pointerId === id) end(q); };
-  going.set(id, { end, type: e.pointerType, e }); addEventListener('pointermove', mv, true); addEventListener('pointerup', fin, true); addEventListener('pointercancel', fin, true);
+export function drag(e, { move, up, cancel, el = e.currentTarget, slop = 3 }) {
+  const x0 = e.clientX, y0 = e.clientY, id = e.pointerId, line = e.pointerType !== 'mouse' && !!(e.target && e.target.closest && e.target.closest('.time') && !e.target.closest('.rsz')); let on = false, far = 0, vx = 0, lx = x0, s0 = 0; if (going.has(id)) going.get(id).end(e); try { el.setPointerCapture(id); } catch {} if (line && slop) slop = Math.max(slop, 7);
+  const mv = (q) => {
+    if (q.pointerId !== id) return; let dx = q.clientX - x0; const dy = q.clientY - y0; far = Math.max(far, Math.hypot(dx, dy)); if (!line) { if (!on && Math.hypot(dx, dy) < slop) return; on = true; return void (move && move(dx, dy, q)); }
+    if (!on) { if (Math.hypot(dx, dy) < slop) return; on = true; s0 = slop ? (dx * slop) / Math.max(1, Math.hypot(dx, dy)) : 0; vx = dx; lx = q.clientX; } /* a finger away from the row moves it in smaller steps */ const o = Math.abs(dy), f = o < 60 ? 1 : o < 120 ? 0.5 : o < 185 ? 0.25 : 0.1; vx += (q.clientX - lx) * f; lx = q.clientX; steps(f, q); dx = vx; if (move) move(dx - s0, dy, { clientX: x0 + vx, clientY: q.clientY, pointerId: id, pointerType: q.pointerType, shiftKey: q.shiftKey, ctrlKey: q.ctrlKey, altKey: q.altKey || f < 1, preventDefault() {} });
+  };
+  const off = () => { going.delete(id); if (line) steps(1); removeEventListener('pointermove', mv, true); removeEventListener('pointerup', fin, true); removeEventListener('pointercancel', fin, true); }, end = (q) => { if (!going.has(id)) return; off(); up && up(on, q); }, fin = (q) => { if (q.pointerId === id) end(q); };
+  going.set(id, { end, type: e.pointerType, e, moved: () => on && far > 12, kill: () => { off(); cancel && cancel(); } }); addEventListener('pointermove', mv, true); addEventListener('pointerup', fin, true); addEventListener('pointercancel', fin, true);
 }
+let small = 1, stepTag = null; function steps(f, q) { small = f; if (f === 1) { if (stepTag) stepTag.remove(); stepTag = null; return; } if (!stepTag) document.body.append((stepTag = h('div.sztag.fine'))); stepTag.textContent = 'Fine steps, 1/' + { 0.5: 2, 0.25: 4, 0.1: 10 }[f]; stepTag.style.left = Math.max(70, Math.min(innerWidth - 70, q.clientX)) + 'px'; stepTag.style.top = Math.max(6, q.clientY - 78) + 'px'; }
+/** a finger is moving something in small steps: nothing holds on to it then */
+export const fineNow = () => small < 1;
+/** a second finger came: what the first one was about to do is dropped. True when it already moved something */
+export function killDrags() { const L = [...going.values()].filter((q) => q.type === 'touch'); if (L.some((q) => q.moved())) return true; L.forEach((q) => q.kill()); return false; }
 /* a first finger on the screen means that no other finger is down, so a drag still open has missed its end */
 addEventListener('pointerdown', (e) => { if (e.pointerType === 'pen') penAt = performance.now(); if (e.isPrimary && e.pointerType !== 'mouse') for (const q of [...going.values()]) if (q.type === e.pointerType) q.end(q.e); }, true);
 document.addEventListener('visibilitychange', () => { if (document.hidden) for (const q of [...going.values()]) q.end(q.e); });

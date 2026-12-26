@@ -1,11 +1,15 @@
 // The light preview: while things move on a tablet, heavy effects are not worked out. A mark shows where they are. The finished video always has them.
 import * as D from '../pack/draw.js';
 import { levelOf } from '../core/timed.js';
+import { softAt } from './text.js';
 import { view_ as view } from '../pack/env.js';
-/** the heavy effects that are on at this moment, by name */
-export function heavyOn(it, t) {
+/** is it on the move, or coming in or going out, just now */
+const moves = (it, t) => { const u = t - it.start, e = it.end - t; if ((it.in && it.in.k !== 'none' && u < it.in.d) || (it.out && it.out.k !== 'none' && e < it.out.d)) return true; for (const q of ['x', 'y', 'sc', 'rot', 'dz']) { const L = (it.k && it.k[q]) || []; for (let i = 0; i + 1 < L.length; i++) if (L[i].t <= t && t < L[i + 1].t && Math.abs(L[i].v - L[i + 1].v) > 1e-4) return true; } return false; };
+const soft = (it, t) => { const L = (it.k && it.k.blur) || []; return L.some((k) => k.v > 0.3) || (it.a && it.a.blur > 0.3) || (it.in && it.in.k === 'blur' && t - it.start < it.in.d) || (it.out && it.out.k === 'blur' && it.end - t < it.out.d); };
+/** the heavy effects that are on at this moment, by name. level 1: without shadows, 2: everything */
+export function heavyOn(it, t, level = 2) {
   const L = it.look || {}, out = [], len = it.end - it.start, on = (w) => !w || levelOf(w, len, t - it.start) > 0.003; if ((L.glow > 0 && on(L.glowT)) || (it.layers || []).some((x) => x.type === 'glow' && x.on !== false && on(x.w))) out.push('Glow'); if (L.spill > 0 && on(L.glowT)) out.push('Light spill'); if (it.hl && it.hl.length && D.hlActive(view(it), t)) out.push('Highlight');
-  for (const x of it.layers || []) if (x.type !== 'glow' && x.on !== false && D.FXT2[x.type]) out.push(D.FXT2[x.type].n); if (L.half > 0) out.push('Halftone'); return [...new Set(out)];
+  for (const x of it.layers || []) if (x.type !== 'glow' && x.on !== false && D.FXT2[x.type]) out.push(D.FXT2[x.type].n); if (L.half > 0) out.push('Halftone'); if (softAt(it, t - it.start + (it.trim || 0)) < 1) out.push('Soft text'); if (soft(it, t)) out.push('Blur'); if (L.mblur && moves(it, t)) out.push('Motion blur'); if (level > 1 && L.shadow > 0) out.push('Shadow'); return [...new Set(out)];
 }
 const colorOf = (it) => { const L = it.look || {}, h = (it.hl || [])[0], f = (it.layers || []).find((x) => x.type === 'glow' && x.on !== false); return (L.glow > 0 && L.glowC) || (h && ((h.edge !== 'none' && h.edgeC) || h.ovC)) || (f && f.f && f.f.tint) || '#f2b705'; };
 /** draws the marks over the picture. q: the item's four corners on the screen, G its place, sc: screen px for one project px, at(x, y): project to screen */

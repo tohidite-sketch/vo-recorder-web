@@ -93,7 +93,7 @@ input.zoom[type=range]{width:120px;flex:none}
 .time{grid-area:time;position:relative;display:flex;flex-direction:column}
 .rsz{position:absolute;top:-6px;left:0;right:0;height:11px;cursor:ns-resize;z-index:9;touch-action:none}
 html[data-ui=touch] .rsz{top:-10px;height:20px}
-.strip{--rh:18px;--sh:42px;--th:20px;height:calc(var(--rh) + var(--sh) + var(--th) + 5px);flex:none;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;background:var(--panel);position:relative;touch-action:pan-x}
+.strip{--rh:18px;--sh:42px;--th:20px;height:calc(var(--rh) + var(--sh) + var(--th) + 5px);flex:none;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;background:var(--panel);position:relative;touch-action:none}
 .strip.snd{--sh:54px}
 html[data-ui=touch] .strip{--rh:24px;--sh:50px;--th:32px}
 .sin{position:relative;height:100%;min-width:100%}
@@ -114,7 +114,7 @@ html[data-ui=touch] .tln .dot{width:40px;height:32px}html[data-ui=touch] .tln .d
 .sc.xs em{display:none}.sc.xs span{left:4px;right:2px}
 .sc.on{box-shadow:0 0 0 2px var(--ink);z-index:2}.sc.cho{box-shadow:0 0 0 2px var(--key)}
 .addsc{flex:0 0 36px;margin-left:4px;border-radius:5px;display:grid;place-items:center;background:var(--raise);color:var(--mut)}
-.tv{padding-bottom:var(--sb);flex:1;overflow:auto;position:relative;overscroll-behavior:contain;background:var(--lane);scrollbar-width:thin;scrollbar-color:var(--ctl2) transparent;touch-action:pan-x pan-y}
+.tv{padding-bottom:var(--sb);flex:1;overflow:auto;position:relative;overscroll-behavior:contain;background:var(--lane);scrollbar-width:thin;scrollbar-color:var(--ctl2) transparent;touch-action:none}
 .ti{position:relative;min-height:100%}
 .ru{position:sticky;top:0;height:26px;background:var(--panel);z-index:6;display:flex;cursor:ew-resize;touch-action:none}
 html[data-ui=touch] .ru{height:34px}
@@ -420,7 +420,7 @@ html[data-os=desktop][data-ui=mouse] .rw:not(:hover) .lb button.vis:not(.on):not
 .cl>b.num{margin-left:auto;margin-right:8px;font-weight:600}
 .room{position:absolute;inset:0;z-index:12;background:var(--lane);display:flex;flex-direction:column}.room[hidden]{display:none}.time:has(>.room:not([hidden]))>.rsz{z-index:13}
 .rbar{display:flex;align-items:center;gap:6px;padding:7px 10px;overflow-x:auto;flex:none;scrollbar-width:none}.rbar>*{flex:none}.rbar .grow{flex:1}.rbar>b{min-width:58px;font-size:14px}
-.rvw{flex:1;overflow-x:auto;overflow-y:hidden;position:relative;scrollbar-width:thin;scrollbar-color:var(--ctl2) transparent;touch-action:pan-x;padding-bottom:var(--sb)}.rln{position:relative;height:100%;min-width:100%;min-height:120px;display:flex;flex-direction:column}.rcv{position:absolute;top:0;pointer-events:none}
+.rvw{flex:1;overflow-x:auto;overflow-y:hidden;position:relative;scrollbar-width:thin;scrollbar-color:var(--ctl2) transparent;touch-action:none;padding-bottom:var(--sb)}.rln{position:relative;height:100%;min-width:100%;min-height:120px;display:flex;flex-direction:column}.rcv{position:absolute;top:0;pointer-events:none}
 .rru{height:24px;flex:none;cursor:ew-resize;touch-action:none;position:relative}.rsc{position:relative;height:24px;flex:none}.rsc button{position:absolute;top:2px;bottom:3px;border-radius:5px;background:var(--ctl);color:var(--mut);font-size:11.5px;font-weight:600;text-align:left;padding:0 7px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.rrw{position:relative;flex:1;min-height:64px;margin-bottom:8px;max-height:170px}
 .rrw .pc{background:none;top:0;bottom:0}.rrw .vgap{top:0;bottom:0}.rrw .pc span{top:4px;bottom:auto}.rrw .hd::after{top:34%;bottom:34%;width:4px;box-shadow:0 0 0 1px #0007}.rph{position:absolute;top:0;bottom:0;left:0;width:2px;margin-left:-1px;background:var(--key);pointer-events:none;z-index:5}.rph::before{content:"";position:absolute;left:-5px;top:0;width:12px;height:9px;border-radius:3px;background:var(--key)}
 .rpast{position:absolute;top:0;bottom:0;background:#0b0c0d59;border-left:2px dashed var(--mut);pointer-events:none;z-index:1}
@@ -450,3 +450,13 @@ html[data-ui=touch] .strip.snd{--sh:60px}html[data-ui=touch] .strip.snd .wcv{top
 html[data-ui=touch] .dkb .seg button{height:38px;padding:0 10px}html[data-ui=touch] :is(.dkb,.dk3) .t3{height:38px}html[data-ui=touch] .dkb .btn{height:38px}html[data-ui=touch] :is(.dkb,.dk3) .ib{width:38px;height:38px}
 .dke{left:50%!important;top:110px!important;transform:translateX(-50%);width:min(420px,80%)!important;height:84px!important;z-index:6;font-size:18px!important}
 .float.lite{left:auto;right:12px;top:8px;bottom:auto;transform:none;padding:0 13px 0 9px;height:30px;gap:6px;font:600 12px/1 'Hanken Grotesk',sans-serif;color:var(--tx,#fff);border:0;cursor:pointer;z-index:3}.float.lite svg{width:17px;height:17px}html[data-ui=touch] .float.lite{height:38px}
+/* ---- fingers ---- */
+html:is([data-os=ios],[data-os=android]) body{position:fixed;left:0;top:0;right:0;width:100%}
+.scr{overflow-x:hidden}
+html:is([data-ui=touch],[data-os=ios],[data-os=android]) :is(.scr,.menu,.dlg){touch-action:pan-y}
+html:is([data-ui=touch],[data-os=ios],[data-os=android]) :is(input[type=range],.nf,.p .nf,.sw,.seg,.seg button,.insp .scr button){touch-action:none}
+html:is([data-ui=touch],[data-os=ios],[data-os=android]) .rsz{left:50%;right:auto;width:110px;margin-left:-55px;top:-9px;height:20px}html:is([data-ui=touch],[data-os=ios],[data-os=android]) .rsz::after{content:"";position:absolute;left:35px;right:35px;top:7px;height:5px;border-radius:3px;background:var(--dim);opacity:.8}
+html:is([data-ui=touch],[data-os=ios],[data-os=android]) .end .rz{left:-17px;width:34px}html:is([data-ui=touch],[data-os=ios],[data-os=android]) .end .rz::after{left:16px}html:is([data-ui=touch],[data-os=ios],[data-os=android]) .end .rz:hover::after,html:is([data-ui=touch],[data-os=ios],[data-os=android]) .end.snap .rz::after{left:15px}
+html:is([data-ui=touch],[data-os=ios],[data-os=android]) .sc .rz{width:min(26px,40%)}html:is([data-ui=touch],[data-os=ios],[data-os=android]) .mk{width:30px;margin-left:-15px}html:is([data-ui=touch],[data-os=ios],[data-os=android]) .mk::before{left:11px}
+html:is([data-ui=touch],[data-os=ios],[data-os=android]) .k::before{inset:-3px}html:is([data-ui=touch],[data-os=ios],[data-os=android]) .fd::before{inset:-13px}html:is([data-ui=touch],[data-os=ios],[data-os=android]) .mvh{width:46px;height:24px;margin-left:-23px}
+.sztag.fine{background:var(--key);color:var(--key-ink)}
