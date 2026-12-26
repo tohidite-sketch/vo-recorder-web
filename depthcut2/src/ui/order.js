@@ -7,10 +7,13 @@ import { nameOf, rowsOf } from './panels.js';
 const kind = (it) => (it.caps || it.on ? '' : it.type === 'fx' ? 'fx' : it.plate ? 'plate' : 'front'), kidsOf = (g) => A.P.items.filter((k) => k.parent === g.id);
 export const canMove = (it) => !!kind(it) && !it.locked;
 /** put an item in a group, or take it out, without it moving on the screen */
-export function rehome(it, pid) {
-  if ((it.parent || null) === (pid || null)) return; const P = A.P, t = Math.max(it.start, Math.min(it.end - 1e-3, A.t)), see = () => geom(P, it, t, A.media), was = see(), add = (q, d) => { it.a[q] = (it.a[q] ?? M.PROPS[q].d) + d; for (const k of it.k[q] || []) k.v += d; }, mul = (q, f) => { it.a[q] = (it.a[q] ?? M.PROPS[q].d) * f; for (const k of it.k[q] || []) k.v *= f; };
-  it.parent = pid || null; let now = see(); if (now.sc > 1e-6 && Math.abs(was.sc / now.sc - 1) > 1e-4) mul('sc', was.sc / now.sc); if (Math.abs(was.rot - now.rot) > 1e-3) add('rot', was.rot - now.rot);
-  for (let i = 0; i < 3; i++) { now = see(); const ex = was.X - now.X, ey = was.Y - now.Y; if (Math.hypot(ex, ey) < 0.05) break; const e = 0.01; add('x', e); const a = see(); add('x', -e); add('y', e); const b = see(); add('y', -e); const ax = (a.X - now.X) / e, ay = (a.Y - now.Y) / e, bx = (b.X - now.X) / e, by = (b.Y - now.Y) / e, D = ax * by - bx * ay; if (Math.abs(D) < 1) break; add('x', (ex * by - bx * ey) / D); add('y', (ax * ey - ex * ay) / D); }
+export function rehome(it, pid) { if ((it.parent || null) === (pid || null)) return; keepPlace(it, () => { it.parent = pid || null; }); }
+/** changes something about how an item stands, by f, and then puts it back where it was seen: place, size and turn */
+export function keepPlace(it, f) {
+  const P = A.P, t = Math.max(it.start, Math.min(it.end - 1e-3, A.t)), see = () => geom(P, it, t, A.media), was = see(), r5 = (v) => Math.round(v * 1e6) / 1e6, add = (q, d) => { it.a[q] = (it.a[q] ?? M.PROPS[q].d) + d; for (const k of it.k[q] || []) k.v += d; }, mul = (q, f) => { it.a[q] = (it.a[q] ?? M.PROPS[q].d) * f; for (const k of it.k[q] || []) k.v *= f; };
+  f(); let now = see(); if (now.sc > 1e-6 && Math.abs(was.sc / now.sc - 1) > 1e-4) mul('sc', was.sc / now.sc); if (Math.abs(was.rot - now.rot) > 1e-3) add('rot', was.rot - now.rot);
+  for (let i = 0; i < 4; i++) { now = see(); const ex = was.X - now.X, ey = was.Y - now.Y; if (Math.hypot(ex, ey) < 0.02) break; const e = 0.01; add('x', e); const a = see(); add('x', -e); add('y', e); const b = see(); add('y', -e); const ax = (a.X - now.X) / e, ay = (a.Y - now.Y) / e, bx = (b.X - now.X) / e, by = (b.Y - now.Y) / e, D = ax * by - bx * ay; if (Math.abs(D) < 1) break; add('x', (ex * by - bx * ey) / D); add('y', (ax * ey - ex * ay) / D); }
+  for (const q of ['x', 'y', 'sc', 'rot']) { if (it.a[q] != null) it.a[q] = r5(it.a[q]); for (const k of it.k[q] || []) k.v = r5(k.v); }
 }
 /** move items next to another one: 'above' (in front of it), 'below' (behind it) or 'into' a group */
 export function reorder(ids, bid, mode) {

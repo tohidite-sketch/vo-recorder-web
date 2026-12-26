@@ -4,6 +4,7 @@ import * as M from '../core/model.js';
 import { h, fill, icon, calm, ib, leave, drag } from './dom.js';
 import { render } from '../render/frame.js';
 import { setEnv } from '../pack/env.js';
+import { setFree } from './selbar.js';
 import { SECTIONS, STYLES, ranked, topPicks, isStar, star, starredOnes, moveStar, usedStyle, buildStyle, fontsOf, wear, styleById, wordsOf, mainOf } from './textstyles.js';
 const none = { get: () => null, dims: () => null, list: () => [], small: () => null }, SIZE = [960, 400]; let cat = 'top';
 /* ---- the previews move; only those on the screen are drawn, a few in every frame ---- */
@@ -40,7 +41,7 @@ export async function addStyle(s) {
   try { await Promise.race([fontsOf(s), new Promise((r) => setTimeout(r, 4000))]); } catch { /* the plain font does */ } setEnv({ P: A.P, st: M.starts(A.P) });
   const [a, b] = newSpan(), B = buildStyle(s, { size: A.P.size, a, b }), L = B.items; if (s.own) Object.assign(L[0].look, structuredClone(s.own.look || {})); L.forEach((it) => { it.space = 'screen'; if (it.type === 'text') it.name = ''; });
   if (L.length > 1) { const at = [M.r3(B.at[0] / A.P.size[0]), M.r3(B.at[1] / A.P.size[1])], g = M.mkItem('group', a, b, { name: s.name, pivot: at, stagger: 0, space: 'screen', a: { x: at[0], y: at[1] } }); A.P.items.push(...L, g); L.forEach((i) => (i.parent = g.id)); select([g.id]); A.fresh = { id: g.id, t: A.t }; } else { A.P.items.push(L[0]); select([L[0].id]); A.fresh = { id: L[0].id, t: A.t }; }
-  commit('Added text'); emit('added'); redraw();
+  L.forEach(setFree); commit('Added text'); emit('added'); redraw();
 }
 /** all styles in a window of their own, to add one */
 export const allStyles = (at) => open(at, 'Add a text', () => '', (s) => { shut(); addStyle(s); });

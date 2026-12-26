@@ -5,7 +5,7 @@ export const wide = (s, p) => (s.ps == null ? s.w * (0.35 + 1.3 * p) : s.w * Mat
 export function inkHalf(it) { let x = 10, y = 10, w = it.w; for (const s of it.strokes) { w = Math.max(w, s.w * (s.arrow ? 5 : s.ps ? 1.3 : 1)); for (const p of s.pts) { x = Math.max(x, Math.abs(p[0])); y = Math.max(y, Math.abs(p[1])); } } return [x + w, y + w]; }
 const len = (s) => { if (s._l && s._n === s.pts.length) return s._l; let l = 0; for (let i = 1; i < s.pts.length; i++) l += Math.hypot(s.pts[i][0] - s.pts[i - 1][0], s.pts[i][1] - s.pts[i - 1][1]); Object.defineProperty(s, '_l', { value: l, writable: true, configurable: true }); Object.defineProperty(s, '_n', { value: s.pts.length, writable: true, configurable: true }); return l; };
 export function stroke(g, s, part = 1) {
-  const p = s.pts; if (!p.length) return; g.save(); g.lineCap = s.hl ? 'butt' : 'round'; g.lineJoin = 'round'; g.strokeStyle = g.fillStyle = s.c; if (s.hl) g.globalAlpha *= 0.55;
+  if (s.sm > 0) s = { ...smoothed(s), sm: 0 }; const p = s.pts; if (!p.length) return; g.save(); g.lineCap = s.hl ? 'butt' : 'round'; g.lineJoin = 'round'; g.strokeStyle = g.fillStyle = s.c; if (s.hl) g.globalAlpha *= 0.55;
   if (p.length === 1) { g.beginPath(); g.arc(p[0][0], p[0][1], (s.ps ? Math.max(s.w * 0.4, wide(s, p[0][2])) : s.w) / 2, 0, 7); g.fill(); g.restore(); return; }
   let left = len(s) * clamp(part, 0, 1), mx = p[0][0], my = p[0][1], ang = 0, ex = mx, ey = my; const even = s.hl || s.even || s.ps === 0 || p.every((q) => Math.abs((q[2] ?? 0.5) - 0.5) < 0.02);
   if (even) { g.lineWidth = s.w; g.beginPath(); g.moveTo(mx, my); }
@@ -13,4 +13,17 @@ export function stroke(g, s, part = 1) {
   if (even) { g.lineTo(ex, ey); g.stroke(); } else { g.beginPath(); g.moveTo(mx, my); g.lineTo(ex, ey); g.stroke(); }
   if (s.arrow && part > 0.05) { const h = Math.max(22, s.w * 4); g.lineWidth = s.w; g.beginPath(); g.moveTo(ex - Math.cos(ang - 0.5) * h, ey - Math.sin(ang - 0.5) * h); g.lineTo(ex, ey); g.lineTo(ex - Math.cos(ang + 0.5) * h, ey - Math.sin(ang + 0.5) * h); g.stroke(); } g.restore();
 }
-export function drawInk(g, it, tt) { const L = it.strokes.map(len), all = L.reduce((a, b) => a + b, 0) || 1; let done = it.draw > 0 ? clamp(tt / it.draw, 0, 1) * all : all; it.strokes.forEach((s, i) => { if (done <= 0) return; stroke(g, s, L[i] ? done / L[i] : 1); done -= L[i]; }); }
+/** a stroke without its first l pixels */
+function later(s, l) { const p = s.pts; let i = 1; for (; i < p.length; i++) { const d = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); if (d >= l) { const q = l / d, a = p[i - 1], b = p[i]; return { ...s, pts: [a.map((v, n) => v + (b[n] - v) * q), ...p.slice(i)] }; } l -= d; } return null; }
+export function drawInk(g, it, tt) {
+  const T = it.strokes.map(smoothed), L = T.map(len), all = L.reduce((a, b) => a + b, 0) || 1, n = it.ln || {}, lo = clamp(Math.min(n.a ?? 0, n.b ?? 1), 0, 1) * all; let done = Math.min(it.draw > 0 ? clamp(tt / it.draw, 0, 1) : 1, clamp(Math.max(n.a ?? 0, n.b ?? 1), 0, 1)) * all, at = 0;
+  T.forEach((s, i) => { if (done <= 0) return; const cut = lo - at, q = L[i] ? done / L[i] : 1; at += L[i]; done -= L[i]; if (cut <= 0) stroke(g, s, q); else if (cut < L[i] * Math.min(1, q)) { const z = later(s, cut); if (z) stroke(g, z, (L[i] * Math.min(1, q) - cut) / Math.max(1e-3, L[i] - cut)); } });
+}
+/* ---- smoothness: 0 the line as it was drawn, 1 as calm as it can be. The first and the last point stay, and so does the pressure ---- */
+const calm = new WeakMap();
+export function smoothPts(pts, q) {
+  const n = pts.length; if (!(q > 0) || n < 4) return pts; const D = [0]; for (let i = 1; i < n; i++) D.push(D[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); const all = D[n - 1]; if (all < 4) return pts;
+  const step = Math.max(1.5, Math.min(6, all / 60)), m = Math.min(1600, Math.max(4, Math.round(all / step))), E = []; let j = 1; for (let i = 0; i <= m; i++) { const u = (all * i) / m; while (j < n - 1 && D[j] < u) j++; const f = (u - D[j - 1]) / Math.max(1e-6, D[j] - D[j - 1]), a = pts[j - 1], b = pts[j]; E.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, (a[2] ?? 0.5) + ((b[2] ?? 0.5) - (a[2] ?? 0.5)) * f]); }
+  /* a wide bell around every point; near the ends it is narrower, so that they stay */ const w = (q * q * 0.13 * all + q * 10) / (all / m), closed = Math.hypot(pts[0][0] - pts[n - 1][0], pts[0][1] - pts[n - 1][1]) < all * 0.04; const out = E.map((p, i) => { const r = Math.min(w, closed ? 1e9 : Math.min(i, m - i) * 0.75); if (r < 0.6) return p; const k = Math.ceil(r), st = Math.max(1, Math.floor(k / 24)); let x = 0, y = 0, s = 0; for (let d = -k; d <= k; d += st) { let z = i + d; if (closed) z = (z + m) % m; if (z < 0 || z > m) continue; const g = Math.exp((-3 * d * d) / (r * r)); x += E[z][0] * g; y += E[z][1] * g; s += g; } return [x / s, y / s, p[2]]; }); if (closed) out[m] = [...out[0].slice(0, 2), E[m][2]]; return out;
+}
+export function smoothed(s) { if (!(s.sm > 0) || s.pts.length < 4) return s; let c = calm.get(s.pts); if (!c || c.sm !== s.sm || c.n !== s.pts.length) { c = { sm: s.sm, n: s.pts.length, pts: smoothPts(s.pts, s.sm) }; calm.set(s.pts, c); } return { ...s, pts: c.pts }; }

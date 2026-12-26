@@ -33,7 +33,7 @@ export function mix(a, b, q, kind = KIND.num) {
       for (const k of Object.keys(a)) o[k] = typeof a[k] === 'number' && typeof b[k] === 'number' ? a[k] + (b[k] - a[k]) * q : (q >= 1 ? b[k] : a[k]);
       return o;
     }
-    default: return a + (b - a) * q;
+    default: return typeof a === 'number' ? a + (b - a) * q : typeof a === 'string' && a[0] === '#' ? lerpColor(a, b, q) : q >= 1 ? b : a;
   }
 }
 

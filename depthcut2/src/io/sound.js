@@ -1,6 +1,7 @@
 // Music and sound effects: where they sit, how loud they are at every moment, and how the music makes room for the voice.
 // sound = { id, kind: 'music' | 'fx', media, name, at: when it starts, s: from which second of the file, d: how long, vol, fi: fade in, fo: fade out, loop, duck }
-import { uid, r3, starts, pieceLen } from '../core/model.js';
+import { uid, r3, starts, pieceLen, pieceAt, evenly, trackAt } from '../core/model.js';
+import { valueAt } from '../core/keys.js';
 import { srcSlice, wsola } from '../pack/draw.js';
 
 export const mkSound = (o) => ({ id: uid('n'), kind: 'music', media: '', name: '', at: 0, s: 0, d: 5, vol: 1, fi: 0, fo: 0, loop: false, duck: false, ...o });
@@ -23,7 +24,7 @@ export async function spoken(P, media) {
 export const fadeOf = (p, u) => { const L = pieceLen(p); let v = 1; if (p.fi > 0) v *= Math.min(1, Math.max(0, u / p.fi)); if (p.fo > 0) v *= Math.min(1, Math.max(0, (L - u) / p.fo)); return v; };
 /** the level of one sound at time t, 0 and up */
 export function levelAt(P, s, t, talk) {
-  const u = t - s.at; if (u < 0 || u > s.d) return 0; let v = s.vol ?? 1; if (s.fi > 0) v *= Math.min(1, u / s.fi); if (s.fo > 0) v *= Math.min(1, (s.d - u) / s.fo);
+  const u = t - s.at; if (u < 0 || u > s.d) return 0; let v = s.k && s.k.vol && s.k.vol.length ? Math.max(0, valueAt(s.k.vol, u, s.vol ?? 1)) : s.vol ?? 1; if (s.fi > 0) v *= Math.min(1, u / s.fi); if (s.fo > 0) v *= Math.min(1, (s.d - u) / s.fo);
   if (s.duck && talk.length) { const D = { ...DUCK, ...(P.duck || {}) }; let k = 0; for (const [a, b] of talk) { if (t < a - D.down || t > b + D.up) continue; k = Math.max(k, t < a ? (t - a + D.down) / D.down : t <= b ? 1 : 1 - (t - b) / D.up); } k = k * k * (3 - 2 * k); v *= 1 - (1 - D.to) * k; } return v;
 }
 
@@ -43,13 +44,16 @@ export async function planSounds(ac, out, P, media, from, to, at) {
 /** which file gives the sound of a video: its own, or the cleaned copy */
 const heard = (n, c, media) => (c && c.file && media.get(c.file) ? c.file : n);
 /** how far the sound of a whole video item is faded at a moment of the project */
-export const itemFade = (i, t) => { let v = 1; if (i.fi > 0) v *= Math.min(1, Math.max(0, (t - i.start) / i.fi)); if (i.fo > 0) v *= Math.min(1, Math.max(0, (i.end - t) / i.fo)); return v; };
+export const itemFade = (i, t) => { let v = 1; if (i.fi > 0) v *= Math.min(1, Math.max(0, (t - i.start) / i.fi)); if (i.fo > 0) v *= Math.min(1, Math.max(0, (i.end - t) / i.fo)); if (i.k && i.k['~vol']) v *= Math.max(0, trackAt(i, i.k['~vol'], t, i.vol ?? 1)) / Math.max(0.01, i.vol ?? 1); return v; };
+const varies = (i) => !!(i.fi || i.fo || (i.k && i.k['~vol']));
+/** how loud the voice and the music are at a moment, 0 to 1, for light that beats with them */
+export function loudness(P, media, t) { let v = 0; const add = (n, f, k) => { const m = media.get(n), p = m && m.peaks; if (!p || f < 0 || f >= m.dur) return; const top = m.pk ?? (m.pk = Math.max(0.05, p.reduce((x, y) => (y > x ? y : x), 0))), i = Math.floor((f / m.dur) * p.length), w = Math.max(1, Math.round((p.length / m.dur) * 0.03)); let s = 0, c = 0; for (let j = Math.max(0, i - w); j <= Math.min(p.length - 1, i + w); j++) { s += p[j]; c++; } v = Math.max(v, Math.pow(s / c / top, 1.3) * k); }; for (const s of P.sounds || []) if (!s.off && s.kind === 'music' && t >= s.at && t < s.at + s.d) { const m = media.get(s.media), u = t - s.at; if (m && m.dur) add(s.media, s.loop ? s.s + (u % Math.max(0.05, m.dur - s.s)) : s.s + u * (s.r || 1), 1); } if (P.voice) add(P.voice.media, t - (P.voice.at || 0), 0.9); else if (P.main) { const k = pieceAt(P.main.snd || P.main.pcs, t); if (k && k.v > 0) { media.wave && media.wave(P.main.media); add(P.main.media, k.s, 0.9); } } return v; }
 /** every stretch of voice and video sound. filed: only the videos that play from a cleaned copy */
 function needsOf(P, media, filed) {
   const need = [], voice = P.voice && media.get(P.voice.media); if (voice && !filed) need.push({ n: P.voice.media, at: P.voice.at || 0, off: 0, vol: P.voice.vol ?? 1, end: 1e9, r: 1 });
-  const pieces = (n, pcs, base, vol, a, b, it) => { for (const p of pcs) { const s = base + p.t, e = s + pieceLen(p), x = Math.max(s, a), y = Math.min(e, b), f = p.fi || p.fo, g = it && (it.fi || it.fo); if (y - x > 0.01 && (p.v ?? 1) > 0) need.push({ n, at: x, off: p.s + (x - s) * (p.r || 1), vol: vol * (p.v ?? 1), end: y, r: p.r || 1, ...(f || g ? { env: (t) => (f ? fadeOf(p, t - s) : 1) * (g ? itemFade(it, t) : 1) } : {}) }); } };
+  const pieces = (n, pcs0, base, vol, a, b, it) => { const whole = (p) => pcs0.find((q) => p.t >= q.t - 1e-6 && p.t < q.t + pieceLen(q) - 1e-6) || p, pcs = pcs0.flatMap(evenly); for (const p of pcs) { const P0 = whole(p), s = base + p.t, e = s + pieceLen(p), x = Math.max(s, a), y = Math.min(e, b), f = P0.fi || P0.fo, g = it && varies(it); if (y - x > 0.01 && (p.v ?? 1) > 0) need.push({ n, at: x, off: p.s + (x - s) * (p.r || 1), vol: vol * (p.v ?? 1), end: y, r: p.r || 1, ...(f || g ? { env: (t) => (f ? fadeOf(P0, t - base - P0.t) : 1) * (g ? itemFade(it, t) : 1) } : {}) }); } };
   if (P.main && media.get(P.main.media)) { const n = heard(P.main.media, P.main.clean, media); if (!filed || n !== P.main.media) pieces(n, P.main.snd || P.main.pcs, 0, P.main.vol ?? 1, 0, 1e9); }
-  for (const i of P.items) { const a = media.get(i.media); if (!a || a.kind !== 'video' || i.hidden || i.mute || i.main) continue; const n = heard(i.media, i.clean, media); if (filed && n === i.media) continue; if (i.pcs) pieces(n, i.pcs, i.start - (i.trim || 0), i.vol ?? 1, i.start, i.end, i); else need.push({ n, at: i.start, off: i.trim || 0, vol: i.vol ?? 1, end: i.end, r: 1, ...(i.fi || i.fo ? { env: (t) => itemFade(i, t) } : {}) }); }
+  for (const i of P.items) { const a = media.get(i.media); if (!a || a.kind !== 'video' || i.hidden || i.mute || i.main) continue; const n = heard(i.media, i.clean, media); if (filed && n === i.media) continue; if (i.pcs) pieces(n, i.pcs, i.start - (i.trim || 0), i.vol ?? 1, i.start, i.end, i); else need.push({ n, at: i.start, off: i.trim || 0, vol: i.vol ?? 1, end: i.end, r: 1, ...(varies(i) ? { env: (t) => itemFade(i, t) } : {}) }); }
   return need;
 }
 /** puts them on an audio clock; `at` is its time for the moment `from`. A file that cannot be read is named in lost */

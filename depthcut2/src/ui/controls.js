@@ -1,7 +1,8 @@
 // The controls every panel is made of: numbers, switches, colours, choices, folding sections.
 import { emit, commit, redraw } from './state.js';
 import * as M from '../core/model.js';
-import { h, icon } from './dom.js';
+import { h, icon, touch } from './dom.js';
+import { track } from './keys.js';
 const L = { live: [] };
 export const live = () => L.live; export const resetLive = () => (L.live = []);
 /** press on a number box and pull sideways to change it; a plain click still lets you type */
@@ -15,14 +16,20 @@ function pullBox(n, get, p, go, done) {
 }
 /** a number: its name, slider, box, and (when it can move) a keyframe button */
 export function num(name, p, get, put, o = {}) {
+  if (!o.key && !o.apply && !o.nk) { const T = track(name, get, put, (v) => (typeof v !== 'number' || !isFinite(v) ? null : M.r3(v + p.step * 3) <= p.max ? M.r3(v + p.step * 3) : M.r3(v - p.step * 3))); if (T) { get = T.get; put = T.put; o = { ...o, key: T.key, toggle: T.toggle }; } }
   const k = p.pct ? 100 : 1, dec = p.pct ? 0 : p.step < 0.1 ? 2 : p.step < 1 ? 1 : 0, u = p.pct ? '%' : p.u || '', f = (v) => (Math.round(v * k * 10 ** dec) / 10 ** dec).toString() + (u ? (u === '°' ? '°' : ' ' + u) : ''), pos = (v) => ((v - p.min) / (p.max - p.min)) * 100, r = h('input', { type: 'range', min: String(p.min), max: String(p.max), step: String(p.step), 'aria-label': name }), n = h('input.nf', { type: 'text', inputmode: 'decimal', 'aria-label': name + ' value' }), lb = h('label', { title: name }, name), zero = Math.max(0, Math.min(100, pos(p.min < 0 && p.max > 0 && !p.pct ? 0 : p.min)));
   const show = () => { const v = get(); if (document.activeElement !== n) n.value = f(v); r.value = v; r.style.setProperty('--v', Math.max(0, Math.min(100, pos(v))) + '%'); r.style.setProperty('--z', zero + '%'); if (kb) { const s = o.key(); kb.className = 'kb ' + (s === 2 ? 'on' : s ? 'tr' : ''); } }, go = (v) => { put(v); redraw(); show(); }, kb = o.key ? h('button.kb', { type: 'button', 'aria-label': 'Keyframe ' + name, title: 'Add or remove a keyframe here', onclick: () => { o.toggle(); commit('Keyframe'); } }) : null, done = () => { if (o.apply) o.apply(); commit(o.label || name); };
   r.addEventListener('input', () => go(+r.value)); r.addEventListener('change', done); r.addEventListener('dblclick', () => { if (p.d != null) { go(p.d); done(); } }); n.addEventListener('focus', () => n.select()); n.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') n.blur(); if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); go(M.r3(get() + (e.key === 'ArrowUp' ? 1 : -1) * p.step * (e.shiftKey ? 10 : 1))); n.value = f(get()); } }); n.addEventListener('change', () => { let v = parseFloat(n.value.replace(',', '.')); if (isFinite(v)) { v /= k; if (p.hard) v = Math.max(p.min, Math.min(p.max, v)); go(v); done(); } });
-  pullBox(n, get, p, (v) => { go(v); n.value = f(get()); }, done); show(); L.live.push(show); return h('div.p.sc2', { cls: kb ? '' : 'nk' }, lb, r, n, kb);
+  pullBox(n, get, p, (v) => { go(v); n.value = f(get()); }, done); show(); L.live.push(show);
+  /* with a finger there is no double-click on a slider: its name shows a small arrow back when it was changed */ if (touch() && p.d != null) { lb.classList.add('rs'); lb.addEventListener('click', () => { if (Math.abs(get() - p.d) > 1e-6) { go(p.d); done(); } }); const mark = () => lb.classList.toggle('ch0', Math.abs(get() - p.d) > 1e-6); mark(); L.live.push(mark); } return h('div.p.sc2', { cls: kb ? '' : 'nk' }, lb, r, n, kb);
 }
 export const plain = (name, p, o, q, x) => num(name, p, () => o[q], (v) => (o[q] = v), x);
 export const tog = (name, v, f, sub) => { const e = h('button.tg', { type: 'button', role: 'switch', 'aria-checked': String(!!v), cls: v ? 'on' : '', onclick: () => f(!v) }, h('span', null, name, sub && h('small', null, sub)), h('i')); return e; };
-export const color = (name, v, f) => h('div.cl', null, h('span', null, name), h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(v) ? v : '#ffffff', 'aria-label': name, oninput: (e) => { f(e.target.value); redraw(); }, onchange: () => commit(name) }));
+export function color(name, v, f) {
+  let cur = v; const T = track(name, () => cur, (x) => { cur = x; f(x); }, (x) => (/^#[0-9a-f]{6}$/i.test(x || '') ? (x.toLowerCase() === '#123456' ? '#654321' : '#123456') : null)); if (T) cur = v;
+  const val = () => (T ? T.get() : v), i = h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(val()) ? val() : '#ffffff', 'aria-label': name, oninput: (e) => { if (T) T.put(e.target.value); else f(e.target.value); redraw(); see(); }, onchange: () => commit(name) }), kb = T && h('button.kb', { type: 'button', 'aria-label': 'Keyframe ' + name, title: 'Add or remove a keyframe here', onclick: () => { T.toggle(); commit('Keyframe'); } });
+  const see = () => { if (!T) return; const s = T.key(); kb.className = 'kb ' + (s === 2 ? 'on' : s ? 'tr' : ''); const c = T.get(); if (document.activeElement !== i && /^#[0-9a-f]{6}$/i.test(c)) i.value = c; }; see(); if (T) L.live.push(see); return h('div.cl', { cls: T ? 'kyc' : '' }, h('span', null, name), i, kb);
+}
 const pairs = (m) => (Array.isArray(m) ? m : Object.entries(m));
 export const chips = (map, v, f, c = '') => h('div.ch', { cls: c }, pairs(map).map(([k, n]) => h('button', { type: 'button', cls: k === v ? 'on' : '', 'aria-pressed': String(k === v), onclick: () => f(k) }, n)));
 export const seg = (map, v, f) => h('div.seg', null, pairs(map).map(([k, n]) => h('button', { type: 'button', cls: String(k) === String(v) ? 'on' : '', onclick: () => f(k) }, n)));

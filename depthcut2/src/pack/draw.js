@@ -103,6 +103,7 @@ function drawTx(g,el,tt,sc){const x=el.tx||mkTx(),L=txLayout(el,tt);if(!L)return
  let gA=null;if(x.fill==='grad'){const a=(+x.ang||0)*Math.PI/180,dx=Math.cos(a),dy=Math.sin(a),hl=Math.abs(L.bw/2*dx)+Math.abs(L.bh/2*dy)+1;gA=[-dx*hl,-dy*hl,dx*hl,dy*hl]}
  if(rgbD>.3){txShadow(g,x,dK,false);each(c=>{g.fillStyle='#ff1f4b';g.fillText(c.c,-c.w/2-rgbD,0);g.fillStyle='#19f0ff';g.fillText(c.c,-c.w/2+rgbD,0)})}
  each((c,p)=>{const hiC=(c.hi&&an!=='sweep'&&an!=='karaoke')||(an==='hilite'&&c.wi===act)||(an==='karaoke'&&c.ci<kc);if(x.fill==='none'&&!hiC)return;if(hiC||!gA){g.fillStyle=hiC?x.hi:fillS}else{const co=Math.cos(-p.rot),si=Math.sin(-p.rot),tf=(X,Y)=>{const u=X-p.px,v=Y-p.py;return[u*co-v*si,u*si+v*co]},a0=tf(gA[0],gA[1]),a1=tf(gA[2],gA[3]),gr=g.createLinearGradient(a0[0],a0[1],a1[0],a1[1]);gr.addColorStop(0,el.color);gr.addColorStop(1,x.c2);g.fillStyle=gr}
+  if(+x.fat>0){g.lineJoin='round';g.lineWidth=x.fat*sz*.11;g.strokeStyle=g.fillStyle;g.strokeText(c.c,-c.w/2,0)}
   g.fillText(c.c,-c.w/2,0)});
  txShadow(g,x,dK,false);g.restore()}
 function drawItem(g,it,tt,X,Y,sc){
@@ -365,11 +366,13 @@ let SHAPELIB=[['rect','Rectangle'],['rrect','Rounded rectangle'],['ellipse','Ell
 let SHDEF={rect:{asp:.62},rrect:{asp:.62,rad:.3},ellipse:{asp:1},triangle:{asp:.9},rtri:{asp:1},diamond:{asp:1.2},para:{asp:.55,skew:.3},trap:{asp:.55,skew:.25},poly:{asp:1,sides:6},star:{asp:1,pts:5,inner:.45},burst:{asp:1,pts:14,inner:.76},ring:{asp:1,inner:.62},heart:{asp:.92},cloud:{asp:.66,pts:9},moon:{asp:1},bubble:{asp:.72,rad:.28},
  arrow:{asp:.5,thick:.42,headL:.38},darrow:{asp:.4,thick:.42,headL:.3},chevron:{asp:.8,headL:.45},cross:{asp:1,thick:.34},bolt:{asp:1.5},pin:{asp:1.35},shield:{asp:1.15},check:{asp:.75,fill:'none',sw:26},line:{asp:.04,fill:'none',sw:10},pen:{fill:'none',sw:10}};
 let OPENSH=['line','check'];
-function mkSh(kind,o){const d=SHDEF[kind]||{};return Object.assign({text:'',tfont:'Montserrat',tw:800,tsize:64,tcol:'#111111',asp:1,fill:'solid',c2:'#ff6a00',ang:90,img:null,iz:1,ix:0,iy:0,sw:0,sc:'#ffffff',cap:'round',dash:'solid',tip:'none',rad:0,sides:6,pts:5,inner:.45,thick:.4,headL:.4,skew:.3,closed:true,nodes:null},d,o||{},{draw:Object.assign({on:false,at:0,dur:1.2,ease:'inout',out:false,outDur:.6},(o&&o.draw)||{})})}
+function mkSh(kind,o){const d=SHDEF[kind]||{};return Object.assign({text:'',tfont:'Montserrat',tw:800,tsize:64,tcol:'#111111',asp:1,fill:'solid',c2:'#ff6a00',ang:90,img:null,iz:1,ix:0,iy:0,sw:0,sc:'#ffffff',cap:'round',dash:'solid',tip:'none',rad:0,smo:0,sides:6,pts:5,inner:.45,thick:.4,headL:.4,skew:.3,closed:true,nodes:null},d,o||{},{draw:Object.assign({on:false,at:0,dur:1.2,ease:'inout',out:false,outDur:.6},(o&&o.draw)||{})})}
 function cleanSh(o,kind){const d=mkSh(kind);if(!o||typeof o!=='object')return d;
  Object.keys(d).forEach(k=>{if(k==='draw'||k==='nodes'||k==='img')return;if(typeof o[k]===typeof d[k]&&(typeof o[k]!=='number'||isFinite(o[k])))d[k]=o[k]});
  d.img=o.img?String(o.img):null;if(o.draw&&typeof o.draw==='object')Object.keys(d.draw).forEach(k=>{if(typeof o.draw[k]===typeof d.draw[k])d.draw[k]=o.draw[k]});
- if(Array.isArray(o.nodes))d.nodes=o.nodes.filter(n=>n&&isFinite(n.x)&&isFinite(n.y)).map(n=>({x:+n.x,y:+n.y,ix:+n.ix||0,iy:+n.iy||0,ox:+n.ox||0,oy:+n.oy||0}));return d}
+ if(Array.isArray(o.nodes))d.nodes=o.nodes.filter(n=>n&&isFinite(n.x)&&isFinite(n.y)).map(n=>({x:+n.x,y:+n.y,ix:+n.ix||0,iy:+n.iy||0,ox:+n.ox||0,oy:+n.oy||0,...(isFinite(n.s)&&n.s!=null?{s:+n.s}:{})}));return d}
+/** the corners of a path made round: q for all of them, n.s for one point. The points themselves stay where they are */
+function softN(N,q,closed){if(!q&&!N.some(n=>n.s))return N;const n=N.length;return N.map((p,i)=>{const k=p.s!=null?p.s:q||0;if(!k||p.ix||p.iy||p.ox||p.oy||(!closed&&(i===0||i===n-1))||n<3)return p;const a=N[(i+n-1)%n],b=N[(i+1)%n],lu=Math.hypot(p.x-a.x,p.y-a.y)||1,lv=Math.hypot(b.x-p.x,b.y-p.y)||1;let tx=(p.x-a.x)/lu+(b.x-p.x)/lv,ty=(p.y-a.y)/lu+(b.y-p.y)/lv,l=Math.hypot(tx,ty);if(l<1e-3)return p;tx/=l;ty/=l;const h=.42*k;return{...p,ix:-tx*lu*h,iy:-ty*lu*h,ox:tx*lv*h,oy:ty*lv*h}})}
 let isOpenSh=el=>OPENSH.includes(el.shape)||(el.shape==='pen'&&!el.sh.closed);
 let shCache=new Map();
 function cubTo(o,p0,p1,p2,p3,n){for(let i=1;i<=n;i++){const t=i/n,u=1-t;o.push([u*u*u*p0[0]+3*u*u*t*p1[0]+3*u*t*t*p2[0]+t*t*t*p3[0],u*u*u*p0[1]+3*u*u*t*p1[1]+3*u*t*t*p2[1]+t*t*t*p3[1]])}}
@@ -379,7 +382,19 @@ function roundPoly(pts,r){const rs=Array.isArray(r)?r:pts.map(()=>r);if(!rs.some
   for(let j=1;j<=8;j++){const t=j/8,u=1-t;o.push([u*u*A[0]+2*u*t*p[0]+t*t*B[0],u*u*A[1]+2*u*t*p[1]+t*t*B[1]])}}return o}
 function ellP(cx,cy,rx,ry,t0,t1,n,incl){const o=[];for(let i=0;i<(incl?n+1:n);i++){const t=t0+(t1-t0)*i/n;o.push([cx+Math.cos(t)*rx,cy+Math.sin(t)*ry])}return o}
 function shHalfRaw(el){const s=el.sh;return[Math.max(1,el.size/2),Math.max(1,el.size*s.asp/2)]}
-function shapeCS(el){const s=el.sh,k=el.shape,[a,b]=shHalfRaw(el),key=k+'|'+a.toFixed(2)+'|'+b.toFixed(2)+'|'+JSON.stringify([s.rad,s.sides,s.pts,s.inner,s.thick,s.headL,s.skew,s.closed,k==='pen'?s.nodes:0]);
+/* one outline that turns into another: both are cut into the same number of points, and every point goes its way */
+function evenPts(c,n){const p=c.c?c.p.concat([c.p[0]]):c.p,cl=c.cl,L=c.L||1,o=[];let i=1;for(let k=0;k<n;k++){const u=L*k/(c.c?n:n-1);while(i<cl.length-1&&cl[i]<u)i++;const s=cl[i]-cl[i-1]||1,f=clamp((u-cl[i-1])/s,0,1),a=p[i-1]||p[0],b=p[i]||a;o.push([a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f])}return o}
+let moCache=new Map();
+/* outlines that go once around their middle are matched by direction, which keeps the way between them clean */
+function roundOf(A,B){const ang=p=>{let s=0,l=0;const a=p.map(v=>Math.atan2(v[1],v[0]));for(let i=0;i<a.length;i++){let d=a[(i+1)%a.length]-a[i];while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;if(Math.abs(d)>3)return null;if(d>0)s+=d;else l-=d}return Math.min(s,l)>.05||Math.abs(Math.max(s,l)-2*Math.PI)>.2?null:a};const a=ang(A),b=ang(B);if(!a||!b)return null;
+ const T=[...a,...b,...Array.from({length:90},(_,i)=>-Math.PI+i*Math.PI/45)].sort((x,y)=>x-y).filter((v,i,L)=>!i||v-L[i-1]>1e-4),hit=(p,t)=>{const cx=Math.cos(t),cy=Math.sin(t);let best=0;for(let i=0;i<p.length;i++){const u=p[i],w=p[(i+1)%p.length],dx=w[0]-u[0],dy=w[1]-u[1],D=cx*dy-cy*dx;if(Math.abs(D)<1e-9)continue;const r=(u[0]*dy-u[1]*dx)/D,q=(u[0]*cy-u[1]*cx)/D;if(q>=-1e-6&&q<=1+1e-6&&r>best)best=r}return[cx*best,cy*best]};
+ return{a:T.map(t=>hit(A,t)),b:T.map(t=>hit(B,t))}}
+function morphCS(el){const m=el.mo,q=clamp(m.v,0,1),A=shapeCS(Object.assign({},el,{mo:null})),to={shape:m.to.shape,size:el.size*(m.to.k||1),sh:mkSh(m.to.shape,m.to.sh)},B=shapeCS(to);if(q>=1)return B;if(!A.cs.length||!B.cs.length)return A;
+ const key=JSON.stringify([el.shape,el.size,el.sh,m.to]);let M=moCache.get(key);if(!M&&A.cs[0].c&&B.cs[0].c){M=roundOf(A.cs[0].p,B.cs[0].p);if(M)moCache.set(key,M)}if(!M){const n=220,a=evenPts(A.cs[0],n);let b=evenPts(B.cs[0],n);const ca=A.cs[0].c&&B.cs[0].c,area=p=>p.reduce((s,v,i)=>{const w=p[(i+1)%p.length];return s+v[0]*w[1]-w[0]*v[1]},0);if(ca&&area(a)*area(b)<0)b.reverse();
+  if(ca){let best=0,bd=1/0;for(let s=0;s<n;s+=4){let d=0;for(let i=0;i<n;i+=10){const v=b[(i+s)%n];d+=(a[i][0]-v[0])**2+(a[i][1]-v[1])**2}if(d<bd){bd=d;best=s}}b=b.map((_,i)=>b[(i+best)%n])}M={a,b};if(moCache.size>60)moCache.clear();moCache.set(key,M)}
+ const p=M.a.map((v,i)=>[v[0]+(M.b[i][0]-v[0])*q,v[1]+(M.b[i][1]-v[1])*q]),cs=[{p,c:q>.02?B.cs[0].c:A.cs[0].c}],hole=(L,k)=>L.slice(1).forEach(c=>{const m=c.p.reduce((s,v)=>[s[0]+v[0]/c.p.length,s[1]+v[1]/c.p.length],[0,0]);if(k>.02)cs.push({p:c.p.map(v=>[m[0]+(v[0]-m[0])*k,m[1]+(v[1]-m[1])*k]),c:c.c})});hole(A.cs,1-q*2);hole(B.cs,q*2-1);
+ let L=0,bx=0,by=0;cs.forEach(c=>{const p=c.p,cl=[0];for(let i=1;i<p.length;i++)cl.push(cl[i-1]+Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]));if(c.c)cl.push(cl[cl.length-1]+Math.hypot(p[0][0]-p[p.length-1][0],p[0][1]-p[p.length-1][1]));c.cl=cl;c.L=cl[cl.length-1];L+=c.L;p.forEach(([x,y])=>{bx=Math.max(bx,Math.abs(x));by=Math.max(by,Math.abs(y))})});return{cs,eo:cs.length>1,L,bx,by}}
+function shapeCS(el){if(el.mo&&el.mo.to&&el.mo.v>0)return morphCS(el);const s=el.sh,k=el.shape,[a,b]=shHalfRaw(el),key=k+'|'+a.toFixed(2)+'|'+b.toFixed(2)+'|'+JSON.stringify([s.rad,s.sides,s.pts,s.inner,s.thick,s.headL,s.skew,s.closed,k==='pen'?[s.nodes,s.smo||0]:0]);
  let r=shCache.get(key);if(r)return r;if(shCache.size>400)shCache.clear();
  const C=[],R=clamp(s.rad,0,1)*Math.min(a,b),add=(p,c)=>C.push({p,c:c!==false}),U=q=>q.map(([x,y])=>[x*a,y*b]),RP=(q,rr)=>add(roundPoly(U(q),rr==null?R:rr));let eo=false;
  switch(k){
@@ -407,14 +422,15 @@ function shapeCS(el){const s=el.sh,k=el.shape,[a,b]=shHalfRaw(el),key=k+'|'+a.to
   case 'shield':{const q=[[-1,-.72],[0,-1],[1,-.72]];cubTo(q,[1,-.72],[1,.35],[.55,.78],[0,1],22);cubTo(q,[0,1],[-.55,.78],[-1,.35],[-1,-.72],22);q.pop();add(U(q));break}
   case 'check':add(U([[-.85,.02],[-.28,.62],[.88,-.62]]),false);break;
   case 'line':add([[-a,0],[a,0]],false);break;
-  case 'pen':{const N=s.nodes||[];if(N.length>1){const q=[[N[0].x,N[0].y]],seg=(A,B)=>{const st=!A.ox&&!A.oy&&!B.ix&&!B.iy;cubTo(q,[A.x,A.y],[A.x+A.ox,A.y+A.oy],[B.x+B.ix,B.y+B.iy],[B.x,B.y],st?1:24)};
+  case 'pen':{const N=softN(s.nodes||[],s.smo,s.closed);if(N.length>1){const q=[[N[0].x,N[0].y]],seg=(A,B)=>{const st=!A.ox&&!A.oy&&!B.ix&&!B.iy;cubTo(q,[A.x,A.y],[A.x+A.ox,A.y+A.oy],[B.x+B.ix,B.y+B.iy],[B.x,B.y],st?1:24)};
    for(let i=0;i+1<N.length;i++)seg(N[i],N[i+1]);if(s.closed&&N.length>2){seg(N[N.length-1],N[0]);q.pop()}add(q,s.closed&&N.length>2)}break}
  }
  let L=0;C.forEach(c=>{const p=c.p,cl=[0];for(let i=1;i<p.length;i++)cl.push(cl[i-1]+Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]));if(c.c&&p.length>1)cl.push(cl[cl.length-1]+Math.hypot(p[0][0]-p[p.length-1][0],p[0][1]-p[p.length-1][1]));c.cl=cl;c.L=cl[cl.length-1];L+=c.L});
  let bx=0,by=0;C.forEach(c=>c.p.forEach(([x,y])=>{bx=Math.max(bx,Math.abs(x));by=Math.max(by,Math.abs(y))}));
  r={cs:C,eo,L,bx,by};shCache.set(key,r);return r}
 function shHalf(el){if(el.shape!=='pen')return shHalfRaw(el);const G=shapeCS(el),p=(el.sh.sw||0)/2;return[Math.max(12,G.bx+p),Math.max(12,G.by+p)]}
-function drawRange(el,tt){const d=el.sh.draw;if(!d||!d.on)return[0,1];const e=ease(d.ease,.5,(tt-d.at)/Math.max(.05,d.dur));let s0=0;
+function drawRange(el,tt){const l=el.ln,q=drawRange0(el,tt);return l?[Math.max(q[0],Math.min(l.a??0,l.b??1)),Math.min(q[1],Math.max(l.a??0,l.b??1))]:q}
+function drawRange0(el,tt){const d=el.sh.draw;if(!d||!d.on)return[0,1];const e=ease(d.ease,.5,(tt-d.at)/Math.max(.05,d.dur));let s0=0;
  if(d.out){const te=(el.end-el.start+(el.toff||0))-tt;s0=1-ease('inout',.5,te/Math.max(.05,d.outDur))}return[clamp(s0,0,1),clamp(e,0,1)]}
 function shPath(g,G,closedOnly){g.beginPath();G.cs.forEach(c=>{if(closedOnly&&!c.c)return;c.p.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));if(c.c)g.closePath()})}
 function strokePart(g,G,a,b){const A=a*G.L,B=b*G.L;let acc=0,head=null,tail=null;g.beginPath();
@@ -433,8 +449,8 @@ function drawVShape(g,el,tt){const s=el.sh,G=shapeCS(el),[a,b]=shHalfRaw(el),[r0
      g.clip(rule);g.drawImage(A.el,-dw/2+s.ix*bw,-dh/2+s.iy*bh,dw,dh)}else{g.fillStyle='#3a4250';g.fill(rule);g.fillStyle='#c9d2de';g.font=`600 ${Math.max(14,Math.min(a,b)*.16)}px Archivo,sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText(s.img?'Missing photo':'Choose a photo',0,0)}}
    else{if(s.fill==='grad'){const r=s.ang*Math.PI/180,dx=Math.cos(r)*a,dy=Math.sin(r)*b,gr=g.createLinearGradient(-dx,-dy,dx,dy);gr.addColorStop(0,el.color);gr.addColorStop(1,s.c2);g.fillStyle=gr}else g.fillStyle=el.color;g.fill(rule)}
    g.restore()}}
- if(s.sw>0||(open&&!hasFill)){const w=Math.max(.5,s.sw||6),col=s.sw>0?s.sc:el.color;g.save();g.lineWidth=w;g.strokeStyle=col;g.lineJoin='round';g.lineCap=s.dash==='dot'?'round':s.cap==='square'?'square':s.cap==='butt'?'butt':'round';
-  if(s.dash==='dash')g.setLineDash([w*2.6,w*1.9]);else if(s.dash==='dot')g.setLineDash([.01,w*2.1]);
+ if((s.sw>0||(open&&!hasFill))&&r1>r0+1e-4){const w=Math.max(.5,s.sw||6),col=s.sw>0?s.sc:el.color;g.save();g.lineWidth=w;g.strokeStyle=col;g.lineJoin='round';g.lineCap=s.dash==='dot'?'round':s.cap==='square'?'square':s.cap==='butt'?'butt':'round';
+  if(s.dash==='dash')g.setLineDash([w*2.6,w*1.9]);else if(s.dash==='dot')g.setLineDash([.01,w*2.1]);if(el.ln&&(el.ln.off||el.ln.flow))g.lineDashOffset=-((el.ln.off||0)+(el.ln.flow||0)*tt);
   let ends;if(r0<=0&&r1>=1){shPath(g,G,false);ends=null}else ends=strokePart(g,G,r0,r1);g.stroke();g.setLineDash([]);
   if(open&&s.tip!=='none'){const E=ends||strokeEnds(G);arrowTip(g,E.head,w,col);if(s.tip==='both')arrowTip(g,E.tail,w,col)}g.restore()}
  if(s.text&&String(s.text).trim())shapeLabel(g,el,dOn?clamp((r1-.6)/.4,0,1):1)}
@@ -1285,14 +1301,16 @@ function cjTip(el,p){const G=charGeo(p),T=charTex(el,p);let best=null,bd=-1;for(
 function cjSet(el,p,list){/* list of points in char units → sorted from the pivot outward, stored in picture coords */const G=charGeo(p);list.sort((A,B)=>Math.hypot(A[0]-G.piv[0],A[1]-G.piv[1])-Math.hypot(B[0]-G.piv[0],B[1]-G.piv[1]));
  p.joints=list.slice(0,4).map(P=>{const uv=G.toImg(P[0],P[1]);return{u:r3(uv[0]),v:r3(uv[1])}});charSync(el)}
 let ERC=new WeakMap();
-function eraseSig(el){return JSON.stringify((el.erase||[]).filter(q=>q.on).map(q=>[q.mode,q.feather,q.poly]))}
+function eraseSig(el){return JSON.stringify((el.erase||[]).filter(q=>q.on).map(q=>[q.mode,q.feather,q.gr,q.poly]))}
+/* a cut that opens and closes: its outline grows from its middle */
+function erPoly(q){if(q.gr==null||q.gr===1)return q.poly;const n=q.poly.length,m=q.poly.reduce((s,p)=>[s[0]+p[0]/n,s[1]+p[1]/n],[0,0]),k=Math.max(0,q.gr);return q.poly.map(p=>[m[0]+(p[0]-m[0])*k,m[1]+(p[1]-m[1])*k])}
 function eraseApply(el,base){if(!base)return base;const L=(el.erase||[]).filter(q=>q.on&&q.poly&&q.poly.length>=3);if(!L.length)return base;
  const iw=base.naturalWidth||base.videoWidth||base.width,ih=base.naturalHeight||base.videoHeight||base.height;if(!iw||!ih)return base;
  const sig=eraseSig(el)+'|'+iw+'x'+ih;let m=ERC.get(base);if(!m){m=new Map();ERC.set(base,m)}const hit=m.get(el.id);if(hit&&hit.sig===sig)return hit.c;
  const sc=Math.min(1,4096/Math.max(iw,ih)),w=Math.round(iw*sc),h=Math.round(ih*sc),c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.drawImage(base,0,0,w,h);
  /* picture units → pixels: x is in half-heights from the centre, y in half-heights */
  const ar=iw/ih,P=(p)=>[(p[0]/ar+1)/2*w,(p[1]+1)/2*h];
- const mask=(list)=>{const k=document.createElement('canvas');k.width=w;k.height=h;const q=k.getContext('2d');list.forEach(it=>{const f=it.feather*sc;q.save();if(f>0.3)q.filter=`blur(${f.toFixed(1)}px)`;q.beginPath();it.poly.forEach((p,i)=>{const s=P(p);i?q.lineTo(s[0],s[1]):q.moveTo(s[0],s[1])});q.closePath();q.fillStyle='#fff';q.fill();q.restore()});return k};
+ const mask=(list)=>{const k=document.createElement('canvas');k.width=w;k.height=h;const q=k.getContext('2d');list.forEach(it=>{const f=it.feather*sc;q.save();if(f>0.3)q.filter=`blur(${f.toFixed(1)}px)`;q.beginPath();erPoly(it).forEach((p,i)=>{const s=P(p);i?q.lineTo(s[0],s[1]):q.moveTo(s[0],s[1])});q.closePath();q.fillStyle='#fff';q.fill();q.restore()});return k};
  const keep=L.filter(q=>q.mode==='keep'),rem=L.filter(q=>q.mode==='remove');
  if(keep.length){g.globalCompositeOperation='destination-in';g.drawImage(mask(keep),0,0)}
  if(rem.length){g.globalCompositeOperation='destination-out';g.drawImage(mask(rem),0,0)}
@@ -1656,9 +1674,9 @@ let hex3=h=>{const m=/^#?([0-9a-f]{6})$/i.exec(h||'');if(!m)return[0,0,0];const 
 let ERM=new Map();
 let ERO=new Map();
 function eraseMasks(el,iw,ih){const L=(el.erase||[]).filter(q=>q.on&&q.poly&&q.poly.length>=3);if(!L.length)return null;
- const sc=Math.min(1,4096/Math.max(iw,ih)),w=Math.max(1,Math.round(iw*sc)),h=Math.max(1,Math.round(ih*sc)),sig=eraseSig(el)+'|'+w+'x'+h;const hit=ERM.get(el.id);if(hit&&hit.sig===sig)return hit;
+ const sc=Math.min(1,(L.some(q=>q.gr!=null)&&!exporting?1280:4096)/Math.max(iw,ih)),w=Math.max(1,Math.round(iw*sc)),h=Math.max(1,Math.round(ih*sc)),sig=eraseSig(el)+'|'+w+'x'+h;const hit=ERM.get(el.id);if(hit&&hit.sig===sig)return hit;
  const ar=iw/ih,P=p=>[(p[0]/ar+1)/2*w,(p[1]+1)/2*h];
- const mask=list=>{if(!list.length)return null;const k=document.createElement('canvas');k.width=w;k.height=h;const q=k.getContext('2d');list.forEach(it=>{const f=it.feather*sc;q.save();if(hasFilter&&f>0.3)q.filter=`blur(${f.toFixed(1)}px)`;q.beginPath();it.poly.forEach((p,i)=>{const s=P(p);i?q.lineTo(s[0],s[1]):q.moveTo(s[0],s[1])});q.closePath();q.fillStyle='#fff';q.fill();q.restore()});return k};
+ const mask=list=>{if(!list.length)return null;const k=document.createElement('canvas');k.width=w;k.height=h;const q=k.getContext('2d');list.forEach(it=>{const f=it.feather*sc;q.save();if(hasFilter&&f>0.3)q.filter=`blur(${f.toFixed(1)}px)`;q.beginPath();erPoly(it).forEach((p,i)=>{const s=P(p);i?q.lineTo(s[0],s[1]):q.moveTo(s[0],s[1])});q.closePath();q.fillStyle='#fff';q.fill();q.restore()});return k};
  const m={sig,w,h,keep:mask(L.filter(q=>q.mode==='keep')),rem:mask(L.filter(q=>q.mode==='remove'))};ERM.set(el.id,m);return m}
 function eraseLive(el,base){const iw=base.videoWidth||base.naturalWidth||base.displayWidth||base.width,ih=base.videoHeight||base.naturalHeight||base.displayHeight||base.height;if(!iw||!ih)return base;
  const m=eraseMasks(el,iw,ih);if(!m)return base;let c=ERO.get(el.id);if(!c){c=document.createElement('canvas');ERO.set(el.id,c)}if(c.width!==m.w||c.height!==m.h){c.width=m.w;c.height=m.h}
@@ -1750,4 +1768,4 @@ export const clearText = () => { txCache.clear(); shCache.clear(); };
 function capWord(cw, tt, n) { let a = -1; for (let i = 0; i < cw.length; i++) if (tt >= cw[i][0] - 0.02) a = i; return Math.min(a, n - 1); }
 function capChars(L, cw, tt) { const n = {}; L.lines.forEach((l) => l.ch.forEach((c) => { if (!c.sp) n[c.wi] = (n[c.wi] || 0) + 1; })); let k = 0; for (let i = 0; i < L.nw; i++) { const w = cw[Math.min(i, cw.length - 1)]; k += (n[i] || 0) * clamp((tt - w[0]) / Math.max(0.05, w[1] - w[0]), 0, 1); } return k; }
 
-export { comp, zoomComp, tdirOf, TGROUPS, TRANS, FXINFO, TXP, FXEL, FXT, FXHALF, twin, rampT, drawCallout, cleanCo, CON, COFAM, coBoxes, drawMarkup, cleanMk, MKN, COFN, mkHalf, coHalf, drawFxo, drawPaper, drawTexOv, drawClipOv, clipSync, clipVidFor, cleanOv, FXO, FXP, cleanFxp, texSrc, RTX, TXGEN, CLIPS, FXT2, fxReach, fxDefaults, cleanFxs, fxp, fxClear, lightMaps, lightCanvas, LPRE, mkLight, mkLights, cleanLights, LTYPES, lightAt, lightScr, lmCache, drawVShape, shHalf, mkSh, cleanSh, SHAPELIB, SHDEF, OPENSH, drawShape, drawHL, hlActive, hlWin, regionPath, regionCanvas, regionCenter, rigPaint, rigMake, rigPlace, RIGT, RIGM, RIGG, RIGR, cleanRig, rigPose, charPaint, charSync, charGeo, charTex, cleanCb, CSLOT, CGRP, CGRPJ, cslotName, PMV, partXfs, partPose, partCentroid, charAlpha, PG, MX, edgeDraw, EDGEP, cleanEdge, eraseApply, eraseLive, wsola, srcSlice, rnd, hashId, OVN, BLENDS, FXBL, deepGlow, texEl, shpEl, fxElDraw, draw3D, rleEnc, rleDec, grainDraw, rigTalkV, drawOvEls, shpAt, drawItem, drawDrawing, isDraw, cleanDr, drBounds, mkTx, txLayout, FONTS, FONTMAP, TXANIM, TXCASE, ensureFont, pageTurn, TPARAM, cjTip, cjCentre, cjSet, cjNames, cjDisp, CJA, HLEDGE, HLOV, HLSPOT, TDESC, clamp, uid, num, E as EZ, ease as easeOld };
+export { shapeCS, softN, comp, zoomComp, tdirOf, TGROUPS, TRANS, FXINFO, TXP, FXEL, FXT, FXHALF, twin, rampT, drawCallout, cleanCo, CON, COFAM, coBoxes, drawMarkup, cleanMk, MKN, COFN, mkHalf, coHalf, drawFxo, drawPaper, drawTexOv, drawClipOv, clipSync, clipVidFor, cleanOv, FXO, FXP, cleanFxp, texSrc, RTX, TXGEN, CLIPS, FXT2, fxReach, fxDefaults, cleanFxs, fxp, fxClear, lightMaps, lightCanvas, LPRE, mkLight, mkLights, cleanLights, LTYPES, lightAt, lightScr, lmCache, drawVShape, shHalf, mkSh, cleanSh, SHAPELIB, SHDEF, OPENSH, drawShape, drawHL, hlActive, hlWin, regionPath, regionCanvas, regionCenter, rigPaint, rigMake, rigPlace, RIGT, RIGM, RIGG, RIGR, cleanRig, rigPose, charPaint, charSync, charGeo, charTex, cleanCb, CSLOT, CGRP, CGRPJ, cslotName, PMV, partXfs, partPose, partCentroid, charAlpha, PG, MX, edgeDraw, EDGEP, cleanEdge, eraseApply, eraseLive, wsola, srcSlice, rnd, hashId, OVN, BLENDS, FXBL, deepGlow, texEl, shpEl, fxElDraw, draw3D, rleEnc, rleDec, grainDraw, rigTalkV, drawOvEls, shpAt, drawItem, drawDrawing, isDraw, cleanDr, drBounds, mkTx, txLayout, FONTS, FONTMAP, TXANIM, TXCASE, ensureFont, pageTurn, TPARAM, cjTip, cjCentre, cjSet, cjNames, cjDisp, CJA, HLEDGE, HLOV, HLSPOT, TDESC, clamp, uid, num, E as EZ, ease as easeOld };

@@ -8,7 +8,7 @@ android {
         minSdk 29
         targetSdk 34
         versionCode vcode
-        versionName "2.21.0." + vcode
+        versionName "2.22.0." + vcode
     }
     // without the key (a test build) the app is signed with a throwaway key
     buildTypes { release { minifyEnabled false; signingConfig signingConfigs.debug } }

@@ -1,5 +1,5 @@
 // Real 3D by hand: the switch, labels that stick to an object, drawing on it, and camera moves around things.
-import { A, emit, select, commit, sceneI, redraw } from './state.js';
+import { A, on, emit, select, commit, sceneI, redraw } from './state.js';
 import * as M from '../core/model.js';
 import { h, btn, toast } from './dom.js';
 import { sec, seg, tog, hint, num, pickOne } from './controls.js';
@@ -27,7 +27,7 @@ export const sceneTog = (s) => sec('Space', tog('Real 3D scene', !!s.real, (v) =
 /* ---- camera moves ---- */
 export const EASY = { goto: ['Go to this', 2.5], around: ['Go around this', 5], fly: ['Fly through', 3] };
 export function easyMove(it, k) {
-  const s = sceneOf(it), i = A.P.scenes.indexOf(s), a = M.starts(A.P)[i], at = M.r3(Math.max(0, Math.min(s.dur, A.t - a))), room = s.dur - at; if (room < 0.4) return toast('Move the playhead earlier: there is no room for the move here.'); s.real = true; if (it.space !== 'world' && !it.stick) it.space = 'world'; const dur = M.r3(Math.min(EASY[k][1], room));
+  const s = sceneOf(it), i = A.P.scenes.indexOf(s), a = M.starts(A.P)[i], at = M.r3(Math.max(0, Math.min(s.dur, A.t - a))), room = s.dur - at; if (room < 0.4) return toast('Move the playhead earlier: there is no room for the move here.'); s.real = true; s.cam.on = true; if (it.space !== 'world' && !it.stick) it.space = 'world'; const dur = M.r3(Math.min(EASY[k][1], room));
   s.moves.push({ id: M.uid('m'), k, el: it.id, at, dur, amt: { goto: 70, around: 360, fly: 100 }[k] }); commit(EASY[k][0]); emit('playfor', dur + 0.3);
 }
 export const moveSec = (it) => (it.caps || it.type === 'fx' || it.plate || it.stick ? null : sec('Camera', h('div.row', null, btn(EASY.goto[0], () => easyMove(it, 'goto')), btn(EASY.around[0], () => easyMove(it, 'around'))), h('div.row', null, btn(EASY.fly[0], () => easyMove(it, 'fly')), btn('Camera path', () => emit('route', { it }), '', 'route')), hint('The camera moves from the playhead on. With Camera path you save the shots yourself, and the app joins them with a curve.')));
@@ -56,3 +56,4 @@ export function inkOn(x, y, w, c, hl) {
   const put = (q) => { if (!cur || cur.part !== q.part) { const scale = md.parts[q.part].o.matrixWorld.getMaxScaleOnAxis() || 1; cur = { part: q.part, c, w: +((w * far(q)) / cam.f / b.r / scale).toPrecision(4), at: tt, d: 0.3, ...(hl ? { hl: 1 } : {}), pts: [] }; m.ink.push(cur); n++; last = null; } if (last && Math.hypot(...q.q.map((v, i) => v - last[i])) < cur.w * 0.3) return; last = q.q; cur.pts.push([...q.q.map((v) => +v.toPrecision(6)), ...q.n.map((v) => +v.toFixed(3))]); redraw(); }; put(first);
   return { it, add(X, Y) { const q = objectAt(X, Y, it); if (q) put(q); else cur = null; }, end() { m.ink = m.ink.filter((s) => s.pts.length); const s = m.ink.slice(-n), dur = Math.min(3, Math.max(0.25, (performance.now() - t0) / 1000)); let at = tt; const all = s.reduce((k, q) => k + q.pts.length, 0) || 1; for (const q of s) { q.at = M.r3(at); q.d = M.r3((dur * q.pts.length) / all); at += q.d; } if (!m.ink.length) delete m.ink; commit('Drew on the object'); } };
 }
+on('easymove', ({ it, k }) => (k === 'path' ? emit('route', { it }) : easyMove(it, k)));

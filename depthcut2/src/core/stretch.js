@@ -1,5 +1,5 @@
 // Time in and out of the video: gaps in the main video, cutting a part out, holding the animation.
-import { r3, t3, frame, starts, total, sceneAt, pieceLen, splitPiece, cutTime, syncMain, syncCaps, syncSound, snapEdges } from './model.js';
+import { r3, t3, frame, starts, total, sceneAt, pieceLen, rateIn, fileIn, splitPiece, cutTime, syncMain, syncCaps, syncSound, snapEdges } from './model.js';
 const E = 1e-3, up = (L, T, d) => { for (const p of L) if (p.t >= T - E) p.t = r3(p.t + d); };
 /** the empty stretches of the main video, as [from, to]. What is before its first piece counts, what is after its last one does not */
 export function gapsOf(P) { const out = []; let e = 0; for (const p of (P.main && P.main.pcs) || []) { if (p.t - e > 0.02) out.push([r3(e), p.t]); e = Math.max(e, p.t + pieceLen(p)); } return out; }
@@ -10,7 +10,7 @@ export const lists = (P, who = 'both') => (!P.main ? [] : [who !== 'snd' && P.ma
 export const heard = (P) => (P.main ? P.main.snd || P.main.pcs : []);
 export const videoEnd = (P) => Math.max(0, ...lists(P).flat().map((p) => p.t + pieceLen(p)));
 /** pieces without what lies between A and B */
-const without = (L, A, B) => L.flatMap((p) => { const r = p.r || 1, e = p.t + pieceLen(p), x = Math.min(e, A), y = Math.max(p.t, B), out = []; if (x - p.t > 0.02) out.push({ ...p, d: r3((x - p.t) * r) }); if (e - y > 0.02) out.push({ ...p, t: r3(y), s: r3(p.s + (y - p.t) * r), d: r3((e - y) * r) }); return out; }), refill = (L, N) => L.splice(0, L.length, ...N);
+const without = (L, A, B) => L.flatMap((p) => { const e = p.t + pieceLen(p), x = Math.min(e, A), y = Math.max(p.t, B), out = [], q = p.q ? { q: rateIn(p, x - p.t) } : {}; if (x - p.t > 0.02) out.push({ ...p, ...q, d: r3(fileIn(p, x - p.t)) }); if (e - y > 0.02) out.push({ ...p, r: rateIn(p, y - p.t), t: r3(y), s: r3(p.s + fileIn(p, y - p.t)), d: r3(p.d - fileIn(p, y - p.t)) }); return out; }), refill = (L, N) => L.splice(0, L.length, ...N);
 /** the sound is taken off the picture, and can be edited by itself. Back again: the picture has its own sound */
 export function separateSound(P) { if (!P.main || P.main.snd) return false; P.main.snd = structuredClone(P.main.pcs); return true; }
 export function joinSound(P) { if (!P.main || !P.main.snd) return false; delete P.main.snd; syncMain(P); return true; }

@@ -1,7 +1,7 @@
 // The project model (format 6). Plain JSON, so it saves, undoes and travels between devices as is.
 //
 // item = { id, type, name, start, end, parent, space, plate, depth, a:{base values}, k:{prop:[keys]}, … }
-//   type   image | text | shape | ink | mark | callout | char | group | fx | legacy
+//   type   image | text | shape | ink | mark | callout | char | group | fx | nul (an invisible handle) | light | legacy
 //          image also holds videos, animations (.dcanim.html) and 3D models (.glb); m3 is the view of a model, ap the settings of an animation
 //   layers effect layers · hl highlights · erase cut-outs · rig pins and moves · pcs pieces of a cut-up clip
 //   space  'world' (the scene camera sees it) or 'screen' (fixed on the frame)
@@ -18,6 +18,8 @@ export const PROPS = {
   y: { d: 0.5, n: 'Down', g: 'pos', min: -0.5, max: 1.5, step: 0.001, pct: 1 },
   sc: { d: 1, n: 'Scale', g: 'sc', min: 0, max: 4, step: 0.01, pct: 1 },
   rot: { d: 0, n: 'Rotate', g: 'rot', min: -180, max: 180, step: 0.5, u: '°' },
+  sx: { d: 1, n: 'Width', g: 'st', min: 0, max: 4, step: 0.01, pct: 1 },
+  sy: { d: 1, n: 'Height', g: 'st', min: 0, max: 4, step: 0.01, pct: 1 },
   op: { d: 1, n: 'Opacity', g: 'op', min: 0, max: 1, step: 0.01, pct: 1 },
   dz: { d: 0, n: 'Push back', g: 'dz', min: -2000, max: 6000, step: 10, u: 'px' },
   rx: { d: 0, n: 'Tilt up', g: 'tilt', min: -85, max: 85, step: 1, u: '°' },
@@ -49,7 +51,7 @@ export const TX = () => ({ font: 'Montserrat', weight: 800, italic: false, track
 /** how a scene leaves: a hard cut, until a transition is chosen */
 export const cutOut = () => ({ type: 'cut', dur: 0.6, tdir: '', ease: 'inout', str: 0.5, mblur: true, fill: 1, swap: 'hard', zdir: 'in', zio: 'in', soft: 6, edge: 'outline', dir: 'auto', fx: {} });
 export function mkScene(o = {}) {
-  return Object.assign({ id: uid('s'), name: 'Scene', dur: 4, note: '', bg: '#000000', dof: 0, drift: 0, grade: 'none', choppy: 0, moves: [], flow: true, lead: 0.35, cam: { on: false, dof: false, smooth: true, begin: false, end: 1, a: Object.fromEntries(CAMK.map((q) => [q, CAM[q].d])), k: {} }, blur: 'auto', lights: null, out: cutOut() }, o);
+  return Object.assign({ id: uid('s'), name: 'Scene', dur: 4, note: '', bg: '#000000', dof: 0, drift: 0, grade: 'none', choppy: 0, moves: [], flow: true, lead: 0.35, c3: 1, cam: { on: true, dof: false, smooth: true, begin: false, end: 1, a: Object.fromEntries(CAMK.map((q) => [q, CAM[q].d])), k: {} }, blur: 'auto', lights: null, out: cutOut() }, o);
 }
 /** a moment kept to thousandths, never later than the frame it belongs to, so an item is there from its very first frame */
 /** item times are kept to the microsecond, never past the frame they belong to */
@@ -62,6 +64,7 @@ export function mkItem(type, start, end, o = {}) {
   const it = { id: uid('i'), type, name: '', start: t3(start), end: t3(end), parent: null, space: 'world', plate: false, depth: 0, hidden: false, locked: false, size: 640, color: '#ffffff', in: { k: 'none', d: 0.35 }, out: { k: 'none', d: 0.3 }, look: LOOK(), a: Object.fromEntries(KEYS.map((q) => [q, PROPS[q].d])), k: {} };
   if (type === 'text') { it.text = 'Your title'; it.tx = TX(); it.size = 110; it.space = 'screen'; }
   if (type === 'shape') { it.shape = 'rect'; it.size = 420; it.color = '#f2b705'; }
+  if (type === 'nul') { it.size = 120; it.color = '#f2b705'; }
   if (type === 'ink') { it.strokes = []; it.w = 8; it.draw = 0.6; it.space = 'world'; }
   if (type === 'fx' || type === 'callout') it.space = 'screen';
   const a = Object.assign(it.a, o.a), l = Object.assign(it.look, o.look), t = it.tx && Object.assign(it.tx, o.tx);
@@ -88,17 +91,39 @@ const FADES = { op: 1, bri: 1, blur: 1 };
 export function capAt(it, t) { const L = it.caps.list; let lo = 0, hi = L.length - 1, l = null; while (lo <= hi) { const m = (lo + hi) >> 1; if (t < L[m].a) hi = m - 1; else if (t >= L[m].b) lo = m + 1; else { l = L[m]; break; } } return l && l.w.length ? { ...it, caps: null, text: l.w.map((w) => w[0]).join(' '), start: l.a, end: l.b, capw: l.w.map((w) => [w[1] - l.a, w[2] - l.a]) } : null; }
 /** glide: one flowing move through every keyframe of this item, instead of stopping at each */
 export function valuesAt(it, t) { const o = {}, G = it.glide; for (const q of KEYS) { const tr = it.k[q], d = it.a[q] ?? PROPS[q].d; const fl = !G && tr && flows(tr); let v = G && tr && tr.length > 1 ? glideAt(tr, t, d, G.begin && !FADES[q], G.end && !FADES[q] ? 3 : 0) : fl ? flowAt(tr, t, d) : valueAt(tr, t, d); if (!fl) { o[q] = v; continue; } if (q === 'op') v = clamp(v, 0, 1); else if (q === 'blur') v = Math.max(0, v); o[q] = v; } return o; }
+/* ---- any other setting that moves: a track named '~' + where the value is, '~look.glow', '~tx.track', '~color' ---- */
+export const GEN = '~';
+const isGen = (q) => q.charCodeAt(0) === 126;
+/** shapes, charts and maps that are stretched are drawn anew at that size, so their lines and corners stay as they are */
+export const redrawn = (it) => (it.type === 'shape' && !!it.sh && !it.dr && it.shape !== 'pen' ? 'sh' : it.type === 'chart' ? 'ch' : it.type === 'map' ? 'map' : null);
+export const genGet = (it, path) => path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), it);
+/** writes a value deep inside, in copies of what lies on the way */
+function genInto(c, src, path, v) { const P = path.split('.'); let o = c; for (let i = 0; i < P.length - 1; i++) { const k = P[i], was = o[k]; if (was == null || typeof was !== 'object') return; if (was === (src.get(o) || o)[k] || !src.has(was)) { const n = Array.isArray(was) ? [...was] : { ...was }; src.set(n, was); o[k] = n; } o = o[k]; } o[P.at(-1)] = v; }
+export const genPut = (it, path, v) => { const P = path.split('.'); let o = it; for (let i = 0; i < P.length - 1; i++) { if (o[P[i]] == null || typeof o[P[i]] !== 'object') return; o = o[P[i]]; } o[P.at(-1)] = v; };
+/** the value of one track at time t, the way the item passes through its keyframes */
+export function trackAt(it, tr, t, d) { if (!tr || !tr.length) return d; if (typeof tr[0].v !== 'number') return valueAt(tr, t, d); const G = it.glide; return G && tr.length > 1 ? glideAt(tr, t, d, false, 0) : flows(tr) ? flowAt(tr, t, d) : valueAt(tr, t, d); }
+/** the item as it is at time t: every setting that moves has its value of that moment */
+export function at(it, t) {
+  const k = it.k; if (!k) return it; let gen = false; for (const q in k) if (isGen(q)) { gen = true; break; }
+  const how = redrawn(it), st = how && (k.sx || k.sy || (it.a.sx ?? 1) !== 1 || (it.a.sy ?? 1) !== 1); if (!gen && !st) return it;
+  const o = { ...it, k: {} }, u = clamp(t, it.start, it.end), src = new Map([[o, it]]); for (const q in k) { if (!isGen(q)) o.k[q] = k[q]; else { const v = trackAt(it, k[q], u, undefined); if (v !== undefined) genInto(o, src, q.slice(1), v); } }
+  if (gen && it.type === 'chart' && o.ch !== it.ch) { let p = -1e18; for (const q in k) if (q.startsWith('~ch.rows.')) for (const z of k[q]) p = Math.max(p, Math.abs(z.v)); if (p > -1e17) { for (const r of it.ch.rows) for (const v of r.v) p = Math.max(p, +v || 0); o.ch = { ...o.ch, _pk: p }; } } /* the scale stays while the numbers change */
+  if (st) { const x = Math.max(0.001, trackAt(it, k.sx, u, it.a.sx ?? 1)), y = Math.max(0.001, trackAt(it, k.sy, u, it.a.sy ?? 1)), S = o[how]; o.size = o.size * x; o[how] = { ...S, asp: ((S.asp || 0.5625) * y) / x }; o.a = { ...o.a, sx: 1, sy: 1 }; delete o.k.sx; delete o.k.sy; }
+  return o;
+}
+/** the whole project as it is at time t */
+export function atAll(P, t) { let any = false; const L = P.items.map((i) => { const n = at(i, t); if (n !== i) any = true; return n; }); return any ? { ...P, items: L } : P; }
 export const poseTimes = (o) => keyTimes(Object.values(o.k));
 
 /** change a property at time t (keys it when the item is animated) */
 export function setProp(o, q, t, v, { auto = false, start = 0, table = PROPS } = {}) {
-  const tr = o.k[q] || (o.k[q] = []), old = valueAt(tr, t, o.a[q] ?? table[q].d);
-  if (!changeAt(tr, t, old, v, { poseTimes: poseTimes(o), autoKey: auto, start })) o.a[q] = v;
+  const g = isGen(q), tr = o.k[q] || (o.k[q] = []), old = valueAt(tr, t, g ? genGet(o, q.slice(1)) : o.a[q] ?? table[q].d);
+  if (!changeAt(tr, t, old, v, { poseTimes: poseTimes(o), autoKey: auto, start })) g ? genPut(o, q.slice(1), v) : (o.a[q] = v);
   if (!tr.length) delete o.k[q];
 }
 /** save a pose: key every property that already moves, or position + scale + rotation the first time */
 export function addPose(o, t, table = PROPS) {
-  const ks = Object.keys(o.k), qs = ks.length ? ks : table === PROPS ? ['x', 'y', 'sc', 'rot'] : ['x', 'y', 'z', 'zoom'];
+  const ks = Object.keys(o.k), qs = ks.some((q) => !isGen(q)) || (ks.length && table !== PROPS) ? ks : ks.length ? [...ks, 'x', 'y', 'sc', 'rot'] : table === PROPS ? ['x', 'y', 'sc', 'rot'] : ['x', 'y', 'z', 'zoom'];
   for (const q of qs) { const tr = o.k[q] || (o.k[q] = []); setKey(tr, t, valueAt(tr, t, o.a[q] ?? table[q]?.d ?? 0)); }
 }
 export function removePose(o, t) { for (const q of Object.keys(o.k)) { o.k[q] = o.k[q].filter((k) => Math.abs(k.t - t) > 1 / 120); if (!o.k[q].length) delete o.k[q]; } }
@@ -106,15 +131,23 @@ export function keysAt(o, t) { const r = []; for (const q in o.k) for (const k o
 export function shiftItem(it, dt) { it.start = t3(it.start + dt); it.end = t3(it.end + dt); for (const q in it.k) for (const k of it.k[q]) k.t = r3(k.t + dt); if (it.shp) for (const g of it.shp) if (g.t != null) g.t = r3(g.t + dt); }
 
 /* ---- clips cut into pieces: {t: where it starts, s: from which second of the file, d: how much of the file, r: speed, v: volume} ---- */
-export const pieceLen = (p) => p.d / (p.r || 1);
-export function pieceAt(pcs, u) { for (const p of pcs || []) { if (u < p.t - 1e-6) return null; if (u < p.t + pieceLen(p) - 1e-6) return { s: p.s + (u - p.t) * (p.r || 1), r: p.r || 1, v: p.v ?? 1, p }; } return null; }
+/* q: the speed at its end, when it gets faster or slower on the way */
+export const pieceLen = (p) => p.d / (p.q ? ((p.r || 1) + p.q) / 2 : p.r || 1);
+/** the speed x seconds after a piece began, and how much of the file has passed */
+export const rateIn = (p, x) => (p.q ? (p.r || 1) + ((p.q - (p.r || 1)) * clamp(x, 0, pieceLen(p))) / pieceLen(p) : p.r || 1);
+export const fileIn = (p, x) => (p.q ? (p.r || 1) * x + ((p.q - (p.r || 1)) * x * x) / (2 * pieceLen(p)) : x * (p.r || 1));
+/** the other way round: when a second of the file is shown */
+export const whenIn = (p, f) => { if (!p.q || Math.abs(p.q - (p.r || 1)) < 1e-4) return f / (p.r || 1); const a = (p.q - (p.r || 1)) / (2 * pieceLen(p)), b = p.r || 1; return (-b + Math.sqrt(Math.max(0, b * b + 4 * a * f))) / (2 * a); };
+/** a piece whose speed changes, as short pieces that each have one speed (for its sound) */
+export function evenly(p) { if (!p.q) return [p]; const L = pieceLen(p), n = Math.max(2, Math.min(40, Math.ceil(L / 0.25))), o = []; for (let i = 0; i < n; i++) { const a = (L * i) / n, b = (L * (i + 1)) / n, f = fileIn(p, a), g = fileIn(p, b); o.push({ ...p, q: undefined, fi: 0, fo: 0, t: p.t + a, s: p.s + f, d: g - f, r: (g - f) / (b - a) }); } return o; }
+export function pieceAt(pcs, u) { for (const p of pcs || []) { if (u < p.t - 1e-6) return null; if (u < p.t + pieceLen(p) - 1e-6) return { s: p.s + fileIn(p, u - p.t), r: rateIn(p, u - p.t), v: p.v ?? 1, p }; } return null; }
 /** which second of its file a video item shows at time t; null in a gap */
 export function clipTime(P, it, t) { if (it.who) { const q = personOf(P, it, t); return q && clipTime(P, { ...q, who: null }, t); } if (it.main) return P.main ? pieceAt(P.main.pcs, t) : null; if (it.pcs) return pieceAt(it.pcs, t - it.start + (it.trim || 0)); return { s: t - it.start + (it.trim || 0), r: 1, v: 1 }; }
-export const cleanPieces = (a) => (Array.isArray(a) ? a : []).map((p) => ({ t: r3(Math.max(0, +p.t || 0)), s: r3(Math.max(0, +p.s || 0)), d: r3(Math.max(0, +p.d || 0)), r: clamp(+p.r || 1, 0.1, 8), v: clamp(p.v == null ? 1 : +p.v, 0, 2), ...(p.fi ? { fi: +p.fi } : {}), ...(p.fo ? { fo: +p.fo } : {}), ...(p.adj ? { adj: p.adj } : {}) })).filter((p) => p.d > 0.01).sort((a, b) => a.t - b.t);
-export function splitPiece(pcs, u) { const m = pieceAt(pcs, u); if (!m) return false; const p = m.p, a = (u - p.t) * (p.r || 1); if (a < 0.03 || p.d - a < 0.03) return false; const n = { ...p, t: r3(u), s: r3(p.s + a), d: r3(p.d - a) }; p.d = r3(a); pcs.splice(pcs.indexOf(p) + 1, 0, n); return true; }
+export const cleanPieces = (a) => (Array.isArray(a) ? a : []).map((p) => ({ t: r3(Math.max(0, +p.t || 0)), s: r3(Math.max(0, +p.s || 0)), d: r3(Math.max(0, +p.d || 0)), r: clamp(+p.r || 1, 0.1, 8), v: clamp(p.v == null ? 1 : +p.v, 0, 2), ...(p.fi ? { fi: +p.fi } : {}), ...(p.fo ? { fo: +p.fo } : {}), ...(p.adj ? { adj: p.adj } : {}), ...(p.q ? { q: clamp(+p.q, 0.1, 8) } : {}) })).filter((p) => p.d > 0.01).sort((a, b) => a.t - b.t);
+export function splitPiece(pcs, u) { const m = pieceAt(pcs, u); if (!m) return false; const p = m.p, a = fileIn(p, u - p.t); if (a < 0.03 || p.d - a < 0.03) return false; const n = { ...p, t: r3(u), s: r3(p.s + a), d: r3(p.d - a) }; if (p.q) { const q = m.r; n.r = q; p.q = q; } p.d = r3(a); pcs.splice(pcs.indexOf(p) + 1, 0, n); return true; }
 /** take a piece out; close = pull everything after it back */
 export function dropPiece(pcs, p, close) { const i = pcs.indexOf(p), next = pcs[i + 1], gap = next ? next.t - p.t : 0; pcs.splice(i, 1); if (close) for (const q of pcs.slice(i)) q.t = r3(q.t - gap); }
-export function speedPiece(pcs, p, r, ripple_) { const was = pieceLen(p); p.r = clamp(r, 0.1, 8); const d = pieceLen(p) - was, i = pcs.indexOf(p); if (ripple_ || d > 0) { let push = d; if (!ripple_) { const n = pcs[i + 1]; push = n ? Math.max(0, p.t + pieceLen(p) - n.t) : 0; } for (const q of pcs.slice(i + 1)) q.t = r3(q.t + push); } }
+export function speedPiece(pcs, p, r, ripple_, end) { const was = pieceLen(p); p.r = clamp(r, 0.1, 8); if (end != null) { if (end) p.q = clamp(end, 0.1, 8); else delete p.q; } const d = pieceLen(p) - was, i = pcs.indexOf(p); if (ripple_ || d > 0) { let push = d; if (!ripple_) { const n = pcs[i + 1]; push = n ? Math.max(0, p.t + pieceLen(p) - n.t) : 0; } for (const q of pcs.slice(i + 1)) q.t = r3(q.t + push); } }
 /** the main video plays through every scene: keep one item for it in each, the length of the scene */
 /** the video a cut-out person was taken from. it.who = { of: 'main' or the id of a video item, scene, edge } */
 export const videoOf = (P, it) => (it.who.of === 'main' ? P.main && (P.items.find((i) => i.main && i.scene === it.who.scene) || { ...it, who: null, main: true, media: P.main.media, size: P.size[0], a: { ...it.a, x: 0.5, y: 0.5, sc: 1, rot: 0 }, k: {} }) : byId(P, it.who.of)) || null;
@@ -185,7 +218,7 @@ export function resizeScene(P, i, dur) {
 export function duplicateScene(P, i) {
   const a = starts(P)[i], s = P.scenes[i], n = structuredClone(s), end = a + s.dur, map = {}; n.id = uid('s'); n.name = s.name + ' copy'; const aim = n.moves;
   const cp = P.items.filter((x) => !x.caps && x.start >= a - NEAR && x.start < end - NEAR).map((x) => structuredClone(x)), sn = (P.sounds || []).filter((x) => x.kind === 'fx' && x.at >= a - NEAR && x.at < end - NEAR).map((x) => ({ ...x, id: uid('n'), at: r3(x.at + s.dur) })); ripple(P, end, s.dur); if (sn.length) P.sounds.push(...sn); P.scenes.splice(i + 1, 0, n);
-  cp.forEach((c) => { map[c.id] = uid('i'); }); aim.forEach((m) => { if (m.el) m.el = map[m.el] || m.el; }); cp.forEach((c) => { c.id = map[c.id]; if (c.who) { if (c.who.scene) c.who.scene = n.id; c.who.of = map[c.who.of] || c.who.of; } c.parent = map[c.parent] || c.parent; if (c.stick) c.stick = { ...c.stick, id: map[c.stick.id] || c.stick.id }; if (c.on) c.on = { ...c.on, id: map[c.on.id] || c.on.id }; shiftItem(c, s.dur); P.items.push(c); });
+  cp.forEach((c) => { map[c.id] = uid('i'); }); aim.forEach((m) => { if (m.el) m.el = map[m.el] || m.el; }); cp.forEach((c) => { c.id = map[c.id]; if (c.who) { if (c.who.scene) c.who.scene = n.id; c.who.of = map[c.who.of] || c.who.of; } c.parent = map[c.parent] || c.parent; if (c.stick) c.stick = { ...c.stick, id: map[c.stick.id] || c.stick.id }; if (c.on) c.on = { ...c.on, id: map[c.on.id] || c.on.id }; for (const q of ['fo', 'fp']) if (c[q]) c[q] = { ...c[q], id: map[c[q].id] || c[q].id }; shiftItem(c, s.dur); P.items.push(c); }); if (n.cam.fo) n.cam.fo = { ...n.cam.fo, id: map[n.cam.fo.id] || n.cam.fo.id };
 }
 /** depth 0..1 for the colour scale: 0 near, 1 far */
 export const depthN = (z) => clamp((Math.atan(z * 1.1) / Math.PI + 0.5 - 0.22) / 0.7, 0, 1);

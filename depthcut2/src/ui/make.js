@@ -6,13 +6,17 @@ import * as D from '../pack/draw.js';
 import { view_ as view, setEnv } from '../pack/env.js';
 import { fixItem, mkHL } from '../pack/upgrade.js';
 import { newModel } from '../pack/model.js';
+import { setFree } from './selbar.js';
+import { LIGHTS, mkLt } from '../render/light.js';
 export { mkHL };
 export const sync = (it) => { setEnv({ P: A.P }); D.charSync(view(it)); };
 /** put a new item on the timeline and select it */
-export function put(it, label) { fixItem(it); it.start = M.t3(it.start); it.end = M.t3(it.end); if (it.type === 'char') sync(it); A.P.items.push(it); select([it.id]); A.fresh = { id: it.id, t: A.t }; commit(label || 'Added ' + (it.name || 'an item').toLowerCase()); emit('added'); return it; }
+export function put(it, label) { fixItem(it); it.start = M.t3(it.start); it.end = M.t3(it.end); if (it.type === 'char') sync(it); A.P.items.push(it); setFree(it); select([it.id]); A.fresh = { id: it.id, t: A.t }; commit(label || 'Added ' + (it.name || 'an item').toLowerCase()); emit('added'); return it; }
 const span = (d) => { const [a, b] = newSpan(); return [a, d ? Math.min(b, a + d) : b]; };
 export const shape = (k, name) => { const [a, b] = span(); return put(M.mkItem('shape', a, b, { shape: k, name, space: 'screen', size: k === 'line' ? 700 : 420, ...(D.OPENSH.includes(k) ? { sh: D.mkSh(k, { sc: '#f2b705' }) } : {}) }), 'Added a shape'); };
 export function text(o = {}, tx = {}, look = {}) { const [a, b] = span(); return put(M.mkItem('text', a, b, { text: 'Your title', ...o, tx, look: { shadow: 0.4, ...look } }), 'Added text'); }
+/** a light, at the playhead */
+export function light(k) { const [a, b] = span(k === 'flash' ? 1.2 : 0), [W, H] = A.P.size, d = LIGHTS[k][2], q = W / 1920, full = d.full; return put(M.mkItem('light', a, b, { name: LIGHTS[k][0], space: 'screen', size: Math.round(full ? W : d.size * q), lt: { ...mkLt(k), ...(full ? { asp: M.r3(H / W) } : {}) }, a: k === 'spot' ? { y: 0.52 } : {} }), 'Added a light'); }
 /** a hand-drawn mark; pts are around the item's own centre */
 const MARKS = { line: [[-240, 6], [-120, -3], [0, 2], [120, -2], [240, 4]], hl: [[-240, 4], [0, 0], [240, -4]], arrow: [[-230, 90], [-120, 10], [20, -30], [210, -70]], circle: Array.from({ length: 33 }, (_, i) => { const t = -2.2 + (i / 32) * 6.75, r = 1 + i * 0.0022; return [Math.round(Math.cos(t) * 230 * r), Math.round(Math.sin(t) * 110 * r)]; }), free: [[-200, 0], [-100, -60], [0, 40], [100, -50], [200, 0]] };
 export function mark(kind, pts, at, name) { const [a, b] = span(), hl = kind === 'hl'; return put(M.mkItem('mark', a, b, { name: name || D.MKN[kind], mk: { kind, pts: pts || MARKS[kind], color: hl ? '#ffd21f' : A.pen.mark || '#e0322a', w: hl ? 34 : 9, din: kind === 'circle' ? 0.8 : 0.55 }, a: at || {}, look: hl ? { blend: 'multiply' } : {}, space: 'screen' }), 'Added a mark'); }
