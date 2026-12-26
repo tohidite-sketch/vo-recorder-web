@@ -1,4 +1,5 @@
 // Draws one moment of the project. Same function for the preview, thumbnails and the exported video.
+import { develop, dimOf, adjOf } from './develop.js';
 import { nativeFilter } from './filters.js';
 import { clamp, ease } from '../core/ease.js';
 import { valueAt, glideAt } from '../core/keys.js';
@@ -73,7 +74,7 @@ function lens(s, c, z) { let b = c.blur + s.dof * Math.abs(z) * 3; if (c.k && s.
 export function half(P, it, media) {
   const [W, H] = P.size;
   switch (it.type) {
-    case 'image': if (tiled(it)) return it.plate ? [(W * it.size) / 2, (H * it.size) / 2] : [it.size / 2, (it.size * (it.tile.asp || 0.5625)) / 2]; { const m = media.dims(it.media), a = m ? m[1] / m[0] : it.asp || 0.5625; if (it.plate) { const iw = m ? m[0] : W, ih = m ? m[1] : H, k = Math.max(W / iw, H / ih) * it.size; return [(iw * k) / 2, (ih * k) / 2]; } return [it.size / 2, (it.size * a) / 2]; }
+    case 'image': if (tiled(it)) return it.plate ? [(W * it.size) / 2, (H * it.size) / 2] : [it.size / 2, (it.size * (it.tile.asp || 0.5625)) / 2]; { const m = dimOf(it, media), a = m ? m[1] / m[0] : it.asp || 0.5625; if (it.plate) { const iw = m ? m[0] : W, ih = m ? m[1] : H, k = Math.max(W / iw, H / ih) * it.size; return [(iw * k) / 2, (ih * k) / 2]; } return [it.size / 2, (it.size * a) / 2]; }
     case 'text': return textHalf(it);
     case 'shape': if (it.dr) return [it.size / 2, ((it.size * it.dr.h) / it.dr.w) / 2]; return it.shape === 'pillar' || it.shape === 'tree' ? [it.size / 2, H * 0.62] : D.shHalf(view(it));
     case 'ink': return inkHalf(it);
@@ -82,8 +83,14 @@ export function half(P, it, media) {
     case 'char': return [it.size * 0.6, it.size / 2];
     case 'chart': return [it.size / 2, (it.size * (it.ch.asp || 0.5625)) / 2];
     case 'map': return [it.size / 2, (it.size * (it.map.asp || 0.5625)) / 2];
+    case 'group': return groupHalf(P, it, media);
     default: return [60, 60];
   }
+}
+/** a group is as large as what is in it, when it turns around the middle of that */
+function groupHalf(P, it, media) {
+  const [W, H] = P.size, B = [1e9, 1e9, -1e9, -1e9]; for (const k of P.items) { if (k.parent !== it.id || k.hidden || k.type === 'fx' || k.type === 'group') continue; const v = valuesAt(k, k.start), [a, b] = half(P, k, media), r = v.rot * R, c = Math.abs(Math.cos(r)), s = Math.abs(Math.sin(r)), w = (a * c + b * s) * v.sc, h = (a * s + b * c) * v.sc; B[0] = Math.min(B[0], v.x * W - w); B[1] = Math.min(B[1], v.y * H - h); B[2] = Math.max(B[2], v.x * W + w); B[3] = Math.max(B[3], v.y * H + h); }
+  const px = it.pivot[0] * W, py = it.pivot[1] * H; if (B[2] < B[0] || Math.abs((B[0] + B[2]) / 2 - px) > W * 0.03 || Math.abs((B[1] + B[3]) / 2 - py) > H * 0.03) return [60, 60]; return [Math.max(px - B[0], B[2] - px), Math.max(py - B[1], B[3] - py)];
 }
 export function geom(P, it, t, media, st = starts(P)) {
   if (it.on) { const g = media && ready3() ? onObject(P, it, t, media, st) : null; if (g) return g; it = { ...it, on: null, space: 'screen' }; }
@@ -139,9 +146,10 @@ export function pictureOf(P, it, tt, media, px = 1280) {
   const a = media.get(it.media); if (!a) return null;
   if (a.kind === 'anim') return cut(it, a, animPicture(view(it), tt));
   if (a.kind === 'model') return it.m3 ? cut(it, a, modelPicture(view(it), tt, px)) : null;
-  return cut(it, a, media.draw(it, tt, px));
+  return cut(it, a, media.draw(it, tt, px), adjOf(P, it, tt));
 }
-function cut(it, a, c) { if (!c || !it.erase || !it.erase.some((q) => q.on && q.poly && q.poly.length > 2)) return c; return a.kind === 'image' ? D.eraseApply(view(it), c) : D.eraseLive(view(it), c); }
+/** the picture as its own editor left it: cut out, cropped, with its light and colour */
+function cut(it, a, c, adj = it.adj) { if (!c) return c; const img = a.kind === 'image'; if (it.erase && it.erase.some((q) => q.on && q.poly && q.poly.length > 2)) c = img ? D.eraseApply(view(it), c) : D.eraseLive(view(it), c); if (!it.fr && !adj) return c; const N = NOW || {}; return develop(it, c, null, { adj, still: img, max: N.final ? 4096 : img ? 2048 : N.lite ? 720 : N.fast ? 1280 : 1920 }); }
 const cutOut = (it) => it.who || it.look.key || (it.erase && it.erase.some((q) => q.on));
 function body(g, P, it, tt, media, o) { if (!it.flip) return body0(g, P, it, tt, media, o); g.save(); g.scale(-1, 1); try { return body0(g, P, it, tt, media, o); } finally { g.restore(); } }
 function body0(g, P, it, tt, media, o) {
@@ -170,8 +178,8 @@ function body0(g, P, it, tt, media, o) {
 export const tiled = (it) => !!(it.tile && it.tile.on);
 const cells = new Map();
 function drawTiles(g, m, it, w, h, tt, media) {
-  const T = it.tile, d = media.dims(it.media), ratio = d ? d[1] / d[0] : m.height / m.width, tw = w / clamp(T.n || 4, 0.5, 60), th = tw * ratio, gap = clamp(T.gap || 0, 0, 4) * tw, cw = tw + gap, ch = th + gap, G = g.getTransform(), k = clamp(Math.hypot(G.a, G.b), 0.05, 4), res = Math.min(k, 1400 / Math.max(cw, ch)), two = T.mirror || T.brick ? 2 : 1, W2 = Math.max(1, Math.round(cw * res * two)), H2 = Math.max(1, Math.round(ch * res * two));
-  let c = cells.get(it.id); if (!c) { c = document.createElement('canvas'); cells.set(it.id, c); if (cells.size > 24) cells.delete(cells.keys().next().value); } const key = [W2, H2, two, !!T.brick, !!T.mirror, gap.toFixed(2), tw.toFixed(2)].join(), a0 = media.get(it.media), still = a0 && a0.kind === 'image' && !(it.erase && it.erase.length) && !it.look.key; if (!still || c.of !== m || c.key !== key) { c.of = m; c.key = key; if (c.width !== W2 || c.height !== H2) { c.width = W2; c.height = H2; } const q = c.getContext('2d'); q.setTransform(1, 0, 0, 1, 0, 0); q.clearRect(0, 0, W2, H2); q.setTransform(W2 / (cw * two), 0, 0, H2 / (ch * two), 0, 0); q.imageSmoothingQuality = 'high'; const over = gap > 0 ? 0 : 0.6 / res;
+  const T = it.tile, d = dimOf(it, media), ratio = d ? d[1] / d[0] : m.height / m.width, tw = w / clamp(T.n || 4, 0.5, 60), th = tw * ratio, gap = clamp(T.gap || 0, 0, 4) * tw, cw = tw + gap, ch = th + gap, G = g.getTransform(), k = clamp(Math.hypot(G.a, G.b), 0.05, 4), res = Math.min(k, 1400 / Math.max(cw, ch)), two = T.mirror || T.brick ? 2 : 1, W2 = Math.max(1, Math.round(cw * res * two)), H2 = Math.max(1, Math.round(ch * res * two));
+  let c = cells.get(it.id); if (!c) { c = document.createElement('canvas'); cells.set(it.id, c); if (cells.size > 24) cells.delete(cells.keys().next().value); } const key = [W2, H2, two, !!T.brick, !!T.mirror, gap.toFixed(2), tw.toFixed(2)].join(), a0 = media.get(it.media), still = a0 && a0.kind === 'image' && !(it.erase && it.erase.length) && !it.look.key && !it.fr && !it.adj; if (!still || c.of !== m || c.key !== key) { c.of = m; c.key = key; if (c.width !== W2 || c.height !== H2) { c.width = W2; c.height = H2; } const q = c.getContext('2d'); q.setTransform(1, 0, 0, 1, 0, 0); q.clearRect(0, 0, W2, H2); q.setTransform(W2 / (cw * two), 0, 0, H2 / (ch * two), 0, 0); q.imageSmoothingQuality = 'high'; const over = gap > 0 ? 0 : 0.6 / res;
   for (let y = 0; y < two; y++) for (let x = -1; x <= two; x++) { const X = x * cw + gap / 2 + (T.brick && y % 2 ? cw / 2 : 0), Y = y * ch + gap / 2, fx = T.mirror && Math.abs(x) % 2 === 1, fy = T.mirror && y % 2 === 1; if (X > cw * two || X + tw < 0) continue; q.save(); q.translate(X + tw / 2, Y + th / 2); q.scale(fx ? -1 : 1, fy ? -1 : 1); q.drawImage(m, -tw / 2 - over / 2, -th / 2 - over / 2, tw + over, th + over); q.restore(); } }
   const p = g.createPattern(c, 'repeat'), ox = (T.x || 0) * cw + (T.vx || 0) * tt, oy = (T.y || 0) * ch + (T.vy || 0) * tt, a = ((T.rot || 0) * R), mid = T.n % 2 === 0 ? [0, 0] : [-tw / 2 - gap / 2, 0]; p.setTransform(new DOMMatrix().translate(ox, oy).rotate(a / R).translate(mid[0], -ch / 2).scale((cw * two) / W2, (ch * two) / H2)); g.save(); g.imageSmoothingQuality = 'high'; g.fillStyle = p; g.fillRect(-w / 2, -h / 2, w, h); g.restore();
 }

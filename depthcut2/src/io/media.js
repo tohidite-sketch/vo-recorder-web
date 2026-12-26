@@ -4,6 +4,7 @@ import { setMedia } from '../pack/env.js';
 import { ANM_EXT, anmParse, addAnim, anmStop } from '../pack/pages.js';
 import { openModel } from '../pack/model.js';
 import { lighten } from './proxy.js';
+import { addOwn } from '../pack/fonts.js';
 // Pictures, videos, sounds, animations and 3D models. Files are kept in the browser's own storage (IndexedDB), so a project reopens with its media.
 const DB = 'depthcut2'; let db = null;
 /** how the storage is doing. dead: it does not answer; full: no room is left */
@@ -17,7 +18,7 @@ const run = async (st, mode, f) => { for (const w of [0, 60, 400, 1500]) { if (w
 /** is the storage there? */
 export const awake = async () => (await run('docs', 'readonly', (o) => o.count())) != null;
 export const store = { get: (s, k) => run(s, 'readonly', (o) => o.get(k)), put: (s, k, v) => run(s, 'readwrite', (o) => o.put(v, k)), del: (s, k) => run(s, 'readwrite', (o) => o.delete(k)), keys: (s) => run(s, 'readonly', (o) => o.getAllKeys()) };
-const kindOf = (n, t = '') => (/\.dcmask$/i.test(n) ? 'matte' : ANM_EXT.test(n) ? 'anim' : /\.glb$/i.test(n) ? 'model' : /^video/.test(t) || /\.(mp4|mov|m4v|webm)$/i.test(n) ? 'video' : /^audio/.test(t) || /\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(n) ? 'audio' : 'image');
+const kindOf = (n, t = '') => (/\.(ttf|otf|woff2?|ttc)$/i.test(n) ? 'font' : /\.dcmask$/i.test(n) ? 'matte' : ANM_EXT.test(n) ? 'anim' : /\.glb$/i.test(n) ? 'model' : /^video/.test(t) || /\.(mp4|mov|m4v|webm)$/i.test(n) ? 'video' : /^audio/.test(t) || /\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(n) ? 'audio' : 'image');
 export async function copyFiles(from, to) { for (const k of (await store.keys('files')) || []) if (String(k).startsWith(from + '/')) await store.put('files', to + String(k).slice(from.length), await store.get('files', k)); }
 export async function dropFiles(id) { for (const k of (await store.keys('files')) || []) if (String(k).startsWith(id + '/')) await store.del('files', k); }
 export const SAMPLES = ['sky.webp', 'storm-cloud.webp', 'marine-drive.webp', 'foliage.webp', 'waterfront.webp', 'dabbawala.webp'];
@@ -26,7 +27,7 @@ export class Media {
   constructor(changed) { this.m = new Map(); this.changed = changed || (() => {}); this.repaint = () => this.changed(); this.keyed = new Map(); this.ac = null; setMedia(this, () => this.changed()); }
   get(n) { return this.m.get(n); }
   dims(n) { const a = this.m.get(n); return a && a.w ? [a.w, a.h] : null; }
-  list() { return [...this.m.values()].filter((a) => a.kind !== 'matte'); }
+  list() { return [...this.m.values()].filter((a) => a.kind !== 'matte' && a.kind !== 'font'); }
   /** where the person is in a video, for every moment that was worked out */
   mattes(video) { return [...this.m.values()].filter((a) => a.kind === 'matte' && a.ready && a.of === video); }
   /** another project: let go of the files of the last one */
@@ -47,6 +48,7 @@ export class Media {
   async add(name, blob, keep = true) {
     if (kindOf(name, blob.type) === 'anim') { if (keep) this.store(name, blob); const p = anmParse(await blob.text()); anmStop(name); if (!p) { this.m.set(name, { name, kind: 'anim', type: 'image', blob, w: 0, h: 0, dur: 0, ready: false, err: 'This file is not a Depth Cut animation.' }); this.changed(name); return this.m.get(name); } const a = await addAnim(name, p.code, p.meta, blob); this.changed(name); return a; }
     if (kindOf(name, blob.type) === 'matte') { const a = { name, kind: 'matte', type: 'matte', blob, w: 0, h: 0, dur: 0, ready: false }; this.m.set(name, a); if (keep) this.store(name, blob); try { Object.assign(a, await readMatte(blob), { ready: true }); } catch { a.err = 'This cut-out is damaged.'; } this.changed(name); return a; }
+    if (kindOf(name, blob.type) === 'font') { const a = { name, kind: 'font', type: 'font', blob, w: 0, h: 0, dur: 0, ready: false }; this.m.set(name, a); if (keep) this.store(name, blob); try { a.family = await addOwn(name, blob); a.ready = true; } catch { a.err = 'This font could not be read.'; } this.changed(name); return a; }
     const kind = kindOf(name, blob.type), a = { name, kind, type: kind === 'video' ? 'video' : 'image', blob, url: URL.createObjectURL(blob), ready: false, w: 0, h: 0, dur: 0 }; this.m.set(name, a); if (keep) this.store(name, blob);
     try {
       if (kind === 'image') { const i = new Image(); i.src = a.url; await i.decode().catch(() => new Promise((r, j) => { i.onload = r; i.onerror = j; if (i.complete && i.naturalWidth) r(); })); a.el = i; a.w = i.naturalWidth || 1000; a.h = i.naturalHeight || 1000; a.thumb = this.thumb(i, a.w, a.h); }

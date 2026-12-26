@@ -33,24 +33,40 @@ const stretched = (ac, b, off, len, r) => { const o = ac.createBuffer(b.numberOf
 export async function planSounds(ac, out, P, media, from, to, at) {
   const L = (P.sounds || []).filter((s) => !s.off && s.at < to && s.at + s.d > from && media.get(s.media)), nodes = []; if (!L.length) return nodes; const talk = L.some((s) => s.duck) ? await spoken(P, media) : [];
   for (const s of L) try {
-    const b = await media.decode(s.media), a = Math.max(from, s.at), e = Math.min(to, s.at + s.d, s.loop ? 1e9 : s.at + b.duration - s.s); if (e - a < 0.005) continue; const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = b;
+    let b = await media.decode(s.media); const r = s.loop ? 1 : s.r || 1, a = Math.max(from, s.at), e = Math.min(to, s.at + s.d, s.loop ? 1e9 : s.at + (b.duration - s.s) / r); if (e - a < 0.005) continue; let off = s.s + (a - s.at) * r; if (Math.abs(r - 1) > 1e-3) { b = stretched(ac, b, off, (e - a) * r, r); off = 0; } const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = b;
     const n = Math.max(2, Math.min(60000, Math.ceil((e - a) / 0.05) + 1)), c = new Float32Array(n); for (let i = 0; i < n; i++) c[i] = levelAt(P, s, a + ((e - a) * i) / (n - 1), talk);
-    const w = at + a - from; g.gain.value = c[0]; const now = Math.max(w, ac.currentTime || 0); g.gain.setValueCurveAtTime(c, now, Math.max(0.01, e - a)); src.connect(g).connect(out); let off = s.s + (a - s.at); const len = b.duration - s.s;
+    const w = at + a - from; g.gain.value = c[0]; const now = Math.max(w, ac.currentTime || 0); g.gain.setValueCurveAtTime(c, now, Math.max(0.01, e - a)); src.connect(g).connect(out); const len = b.duration - s.s;
     if (s.loop && len > 0.1) { src.loop = true; src.loopStart = s.s; src.loopEnd = b.duration; off = s.s + ((a - s.at) % len); src.start(now, off); src.stop(now + e - a); } else src.start(now, off, e - a); nodes.push(src);
   } catch (x) { console.warn('sound', x); }
   return nodes;
 }
+/** which file gives the sound of a video: its own, or the cleaned copy */
+const heard = (n, c, media) => (c && c.file && media.get(c.file) ? c.file : n);
+/** how far the sound of a whole video item is faded at a moment of the project */
+export const itemFade = (i, t) => { let v = 1; if (i.fi > 0) v *= Math.min(1, Math.max(0, (t - i.start) / i.fi)); if (i.fo > 0) v *= Math.min(1, Math.max(0, (i.end - t) / i.fo)); return v; };
+/** every stretch of voice and video sound. filed: only the videos that play from a cleaned copy */
+function needsOf(P, media, filed) {
+  const need = [], voice = P.voice && media.get(P.voice.media); if (voice && !filed) need.push({ n: P.voice.media, at: P.voice.at || 0, off: 0, vol: P.voice.vol ?? 1, end: 1e9, r: 1 });
+  const pieces = (n, pcs, base, vol, a, b, it) => { for (const p of pcs) { const s = base + p.t, e = s + pieceLen(p), x = Math.max(s, a), y = Math.min(e, b), f = p.fi || p.fo, g = it && (it.fi || it.fo); if (y - x > 0.01 && (p.v ?? 1) > 0) need.push({ n, at: x, off: p.s + (x - s) * (p.r || 1), vol: vol * (p.v ?? 1), end: y, r: p.r || 1, ...(f || g ? { env: (t) => (f ? fadeOf(p, t - s) : 1) * (g ? itemFade(it, t) : 1) } : {}) }); } };
+  if (P.main && media.get(P.main.media)) { const n = heard(P.main.media, P.main.clean, media); if (!filed || n !== P.main.media) pieces(n, P.main.snd || P.main.pcs, 0, P.main.vol ?? 1, 0, 1e9); }
+  for (const i of P.items) { const a = media.get(i.media); if (!a || a.kind !== 'video' || i.hidden || i.mute || i.main) continue; const n = heard(i.media, i.clean, media); if (filed && n === i.media) continue; if (i.pcs) pieces(n, i.pcs, i.start - (i.trim || 0), i.vol ?? 1, i.start, i.end, i); else need.push({ n, at: i.start, off: i.trim || 0, vol: i.vol ?? 1, end: i.end, r: 1, ...(i.fi || i.fo ? { env: (t) => itemFade(i, t) } : {}) }); }
+  return need;
+}
+/** puts them on an audio clock; `at` is its time for the moment `from`. A file that cannot be read is named in lost */
+async function plan(ac, out, need, media, from, to, at, lost) {
+  const nodes = []; for (const x of need) { try { let b = await media.decode(x.n); const st = Math.max(x.at, from), len = Math.min(x.end, to, x.at + (b.duration - x.off) / x.r) - st; if (len <= 0) continue; let off = x.off + (st - x.at) * x.r; if (Math.abs(x.r - 1) > 1e-3) { b = stretched(ac, b, off, len * x.r, x.r); off = 0; } const s = ac.createBufferSource(), g = ac.createGain(), w = Math.max(at + st - from, ac.currentTime || 0); s.buffer = b; g.gain.value = x.vol; if (x.env) { const N = Math.max(2, Math.min(20000, Math.ceil(len / 0.02) + 1)), c = new Float32Array(N); for (let i = 0; i < N; i++) c[i] = x.vol * x.env(st + (len * i) / (N - 1)); g.gain.setValueCurveAtTime(c, w, len); } s.connect(g).connect(out); s.start(w, off, len); nodes.push(s); } catch (e) { /* a video without sound is fine */ if (!(e && e.none) && !lost.includes(x.n)) lost.push(x.n); } } return nodes;
+}
+/** the videos with a cleaned sound, for playing in the editor: their own sound is silent then */
+export const cleanedVideo = (c, media) => !!(c && c.file && media.get(c.file));
+export const planCleaned = (ac, out, P, media, from, to, at) => plan(ac, out, needsOf(P, media, true).filter((x) => x.at < to && x.end > from), media, from, to, at, []);
 /** the whole sound of the video between two moments: voiceover, videos, music and effects */
 export async function mix(P, media, from, to, lost = []) {
-  const need = [], voice = P.voice && media.get(P.voice.media); if (voice) need.push({ n: P.voice.media, at: P.voice.at || 0, off: 0, vol: P.voice.vol ?? 1, end: 1e9, r: 1 });
-  const pieces = (n, pcs, base, vol, a, b) => { for (const p of pcs) { const s = base + p.t, e = s + pieceLen(p), x = Math.max(s, a), y = Math.min(e, b); if (y - x > 0.01 && p.v > 0) need.push({ n, at: x, off: p.s + (x - s) * p.r, vol: vol * p.v, end: y, r: p.r, ...(p.fi || p.fo ? { env: (t) => fadeOf(p, t - s) } : {}) }); } };
-  if (P.main && media.get(P.main.media)) pieces(P.main.media, P.main.snd || P.main.pcs, 0, P.main.vol ?? 1, 0, 1e9);
-  for (const i of P.items) { const a = media.get(i.media); if (!a || a.kind !== 'video' || i.hidden || i.mute || i.main) continue; if (i.pcs) pieces(i.media, i.pcs, i.start - (i.trim || 0), i.vol ?? 1, i.start, i.end); else need.push({ n: i.media, at: i.start, off: i.trim || 0, vol: i.vol ?? 1, end: i.end, r: 1 }); }
-  const own = (P.sounds || []).some((s) => !s.off && s.at < to && s.at + s.d > from && media.get(s.media)); if ((!need.length && !own) || typeof OfflineAudioContext === 'undefined') return null; const oc = new OfflineAudioContext(2, Math.max(1, Math.ceil((to - from) * 48000)), 48000); let n = 0, out = oc.destination;
+  const need = needsOf(P, media), own = (P.sounds || []).some((s) => !s.off && s.at < to && s.at + s.d > from && media.get(s.media)); if ((!need.length && !own) || typeof OfflineAudioContext === 'undefined') return null; const oc = new OfflineAudioContext(2, Math.max(1, Math.ceil((to - from) * 48000)), 48000); let out = oc.destination;
   if (own) { const lim = oc.createDynamicsCompressor(); lim.threshold.value = -2; lim.knee.value = 2; lim.ratio.value = 16; lim.attack.value = 0.002; lim.release.value = 0.12; lim.connect(oc.destination); out = lim; }
-  for (const x of need) { try { let b = await media.decode(x.n); const st = Math.max(x.at, from), len = Math.min(x.end, to, x.at + (b.duration - x.off) / x.r) - st; if (len <= 0) continue; let off = x.off + (st - x.at) * x.r; if (Math.abs(x.r - 1) > 1e-3) { b = stretched(oc, b, off, len * x.r, x.r); off = 0; } const s = oc.createBufferSource(), g = oc.createGain(); s.buffer = b; g.gain.value = x.vol; if (x.env) { const N = Math.max(2, Math.min(20000, Math.ceil(len / 0.02) + 1)), c = new Float32Array(N); for (let i = 0; i < N; i++) c[i] = x.vol * x.env(st + (len * i) / (N - 1)); g.gain.setValueCurveAtTime(c, st - from, len); } s.connect(g).connect(out); s.start(st - from, off, len); n++; } catch (e) { /* a video without sound is fine */ if (!(e && e.none) && !lost.includes(x.n)) lost.push(x.n); } }
-  n += (await planSounds(oc, out, P, media, from, to, 0)).length; return n ? oc.startRendering() : null;
+  const n = (await plan(oc, out, need, media, from, to, 0, lost)).length + (await planSounds(oc, out, P, media, from, to, 0)).length; return n ? oc.startRendering() : null;
 }
+/** a stretch of sound at another speed, with its own pitch */
+export const atSpeed = (x, r, rate = 48000) => wsola(x, r, rate);
 
 /* ---- sound effects made here, note by note: nothing to download and free to use ---- */
 const R = 48000, make = (d, f) => { const n = Math.ceil(d * R), o = new Float32Array(n); f(o, n); let m = 0; for (const v of o) m = Math.max(m, Math.abs(v)); const k = m > 0 ? 0.85 / m : 1, q = Math.min(n, 240); for (let i = 0; i < n; i++) o[i] *= k * Math.min(1, (n - i) / q); return o; };
@@ -80,6 +96,8 @@ export const EFFECTS = {
   crowd: ['Crowd', 3.5, (o) => { const z = rnd(67), v = Array.from({ length: 9 }, () => [300 + Math.abs(z()) * 1100, 0.6 + Math.abs(z()) * 2.2, z() * 6]); v.forEach(([f, s, ph], i) => band(o, 71 + i * 3, (t) => f * (1 + 0.16 * Math.sin(t * s * 3 + ph)), 0.22, (t) => (0.45 + 0.4 * Math.sin(t * s * 5 + ph)) * Math.min(1, t * 1.6) * Math.min(1, (3.5 - t) * 1.2))); }],
 };
 const made = new Map(); export function effectSamples(k) { if (!made.has(k)) made.set(k, make(EFFECTS[k][1], EFFECTS[k][2])); return made.get(k); }
+/** several channels as one .wav file */
+export function wavOf(L, rate = R) { const n = L[0].length, c = L.length, b = new ArrayBuffer(44 + n * c * 2), v = new DataView(b), w = (p, s) => { for (let i = 0; i < s.length; i++) v.setUint8(p + i, s.charCodeAt(i)); }; w(0, 'RIFF'); v.setUint32(4, 36 + n * c * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, c, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2 * c, true); v.setUint16(32, 2 * c, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * c * 2, true); const o = new Int16Array(b, 44); for (let k = 0; k < c; k++) for (let i = 0, d = L[k]; i < n; i++) o[i * c + k] = Math.max(-1, Math.min(1, d[i])) * 32767; return new Blob([b], { type: 'audio/wav' }); }
 /** one channel of samples as a .wav file */
 export function wav(o, rate = R) { const b = new ArrayBuffer(44 + o.length * 2), v = new DataView(b), w = (p, s) => { for (let i = 0; i < s.length; i++) v.setUint8(p + i, s.charCodeAt(i)); }; w(0, 'RIFF'); v.setUint32(4, 36 + o.length * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, o.length * 2, true); for (let i = 0; i < o.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, o[i])) * 32767, true); return new Blob([b], { type: 'audio/wav' }); }
 export const effectFile = (k) => wav(effectSamples(k));

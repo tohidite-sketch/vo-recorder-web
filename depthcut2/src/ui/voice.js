@@ -12,6 +12,8 @@ async function mono(buf) { const c = new OfflineAudioContext(1, Math.max(1, Math
 /** what the voiceover is made from: the first recording, and what was done to it */
 const recipe = (v) => v.src || { media: v.media, clean: 0, even: 0, cuts: [] };
 async function ready(onP) { const r = recipe(A.P.voice), m = A.media.get(r.media); if (!m) throw new Error('The voice file is missing. Add it again from Media.'); if (loaded === r.media && info) return info; tell = onP || (() => {}); const x = await mono(await A.media.decode(r.media)), d = await ask('load', { pcm: x }, [x.buffer]); loaded = r.media; info = { spoken: d.spoken, dur: x.length / R || A.media.get(r.media).dur }; info.dur = A.media.get(r.media).dur; return info; }
+/** another sound through the same cleaning: from its first form, as one channel at 48000 */
+export async function cleaned(name, r, onP) { const m = A.media.get(name); if (!m) throw new Error('The file is missing.'); if (loaded !== name) { tell = onP || (() => {}); const x = await mono(await A.media.decode(name)), d = await ask('load', { pcm: x }, [x.buffer]); loaded = name; info = { spoken: d.spoken, dur: m.dur }; } return { pcm: (await ask('make', { clean: r.clean || 0, even: r.even || 0, cuts: r.cuts || [] })).pcm, info }; }
 const made = async (r) => (await ask('make', { clean: r.clean, even: r.even, cuts: r.cuts })).pcm;
 /** writes the changed voice as a new file and puts it in place of the old one */
 async function put(r, label) { const pcm = await made(r), base = r.media.replace(/\.\w+$/, ''), n = A.media.free(base + ' (cleaned).wav'); await A.media.add(n, new File([wav(pcm, R)], n, { type: 'audio/wav' })); A.P.voice = { ...A.P.voice, media: n, src: r }; commit(label); }
@@ -22,6 +24,7 @@ export function pausesIn(I, cuts, min, pad) { const o = [], S = I.spoken; let e 
 
 /* ---- listening ---- */
 let ac = null, now = null; const hush = () => { if (now) { try { now.stop(); } catch { /* over */ } now = null; } };
+export { hear, hush };
 function hear(pcm, from = 0, d = 8, end) { hush(); ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); const a = Math.max(0, Math.floor(from * R)), x = pcm.subarray(a, Math.min(pcm.length, a + d * R)); if (!x.length) return; const b = ac.createBuffer(1, x.length, R); b.copyToChannel(x, 0); const s = ac.createBufferSource(); s.buffer = b; s.connect(ac.destination); s.onended = () => { if (now === s) { now = null; end && end(); } }; s.start(); now = s; }
 
 const row = (n, r, get, set, show) => { const o = h('output.num', null, show(get())), i = h('input', { type: 'range', min: String(r[0]), max: String(r[1]), step: String(r[2]), 'aria-label': n }); const paint = () => { i.style.setProperty('--v', ((get() - r[0]) / (r[1] - r[0])) * 100 + '%'); o.textContent = show(get()); }; i.value = get(); paint(); i.addEventListener('input', () => { set(+i.value); paint(); }); return h('label.vr', null, h('span', null, n), i, o); };

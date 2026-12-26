@@ -1,4 +1,5 @@
 // Clicking on the picture to choose something: the colour of a green screen, or single strokes of a drawing.
+import { toFull } from '../render/develop.js';
 import { A, on, emit, commit, redraw } from './state.js';
 import * as M from '../core/model.js';
 import { h, btn, toast, drag, finger } from './dom.js';
@@ -9,7 +10,7 @@ import { half } from '../render/frame.js';
 /* ---- the colour of the screen ---- */
 const one = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
 /** the colour of the original file under a point of the frame, averaged over a few pixels */
-function colourAt(it, x, y) { const a = A.media.get(it.media); if (!a || !a.el) return null; let [u, v] = box(it).from(x, y); if (it.flip) u = -u; const [hw, hh] = half(A.P, it, A.media), px = ((u + hw) / (2 * hw)) * a.w, py = ((v + hh) / (2 * hh)) * a.h; if (px < 0 || py < 0 || px >= a.w || py >= a.h) return null; const r = Math.max(1, Math.round(a.w / 400)); one.canvas.width = one.canvas.height = 5; one.clearRect(0, 0, 5, 5); try { one.drawImage(a.el, px - r, py - r, r * 2 + 1, r * 2 + 1, 0, 0, 5, 5); } catch { return null; } const d = one.getImageData(0, 0, 5, 5).data; let R = 0, G = 0, B = 0, n = 0; for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 128) continue; R += d[i]; G += d[i + 1]; B += d[i + 2]; n++; } return n ? '#' + [R, G, B].map((q) => Math.round(q / n).toString(16).padStart(2, '0')).join('') : null; }
+function colourAt(it, x, y) { const a = A.media.get(it.media); if (!a || !a.el) return null; const [u, v] = box(it).from(x, y), [, hh] = half(A.P, it, A.media), F = toFull(it.fr, u / hh, v / hh), px = ((F[0] * a.h) / a.w + 1) * 0.5 * a.w, py = (F[1] + 1) * 0.5 * a.h; if (px < 0 || py < 0 || px >= a.w || py >= a.h) return null; const r = Math.max(1, Math.round(a.w / 400)); one.canvas.width = one.canvas.height = 5; one.clearRect(0, 0, 5, 5); try { one.drawImage(a.el, px - r, py - r, r * 2 + 1, r * 2 + 1, 0, 0, 5, 5); } catch { return null; } const d = one.getImageData(0, 0, 5, 5).data; let R = 0, G = 0, B = 0, n = 0; for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 128) continue; R += d[i]; G += d[i + 1]; B += d[i + 2]; n++; } return n ? '#' + [R, G, B].map((q) => Math.round(q / n).toString(16).padStart(2, '0')).join('') : null; }
 addMode('pickkey', { text: () => 'Click the colour to remove', done: false, down(e, x, y, it) { const k0 = it.look.key || { tol: 0.1, soft: 0.08, spill: 0.6 }, take = (X, Y) => { const c = colourAt(it, X, Y); if (c) { it.look.key = { ...k0, c }; redraw(); emit('live'); } return c; }; let got = take(x, y); const s = () => 1 / (A.P.size[0] ? box(it) && stage() : 1); drag(e, { slop: 2, move: (dx, dy) => { got = take(x + dx * s(), y + dy * s()) || got; }, up: () => { if (!got) return toast('Click inside the picture.'); setMode(null); commit('Picked the screen colour'); } }); } });
 const stage = () => { const p = document.getElementById('pic'); return p.clientWidth / A.P.size[0]; };
 

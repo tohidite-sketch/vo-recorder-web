@@ -5,6 +5,7 @@ export function h(tag, p, ...kids) {
   for (const c of kids.flat(9)) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(c)); return e;
 }
 const I = {
+  star: 'M12 3.500l2.600 5.400 5.900.8-4.300 4.100 1 5.900-5.200-2.800-5.200 2.800 1-5.900L3.500 9.700l5.900-.8z', crop: 'M7 2v15h15M2 7h15v15', filter: 'M12 3a6 6 0 016 6 6 6 0 01-6 6 6 6 0 01-6-6 6 6 0 016-6zM8.300 13.700a6 6 0 107.400 0', turnr: 'M20 5v5h-5M19.500 10a8 8 0 10.500 4', sun: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.500 1.500M17.500 17.500L19 19M19 5l-1.500 1.500M6.500 17.500L5 19', oval: 'M12 5c5 0 9 3.100 9 7s-4 7-9 7-9-3.100-9-7 4-7 9-7z', rect: 'M4 6h16v12H4z',
   axes: 'M12 13V3M12 3L9.500 5.500M12 3l2.500 2.500M12 13l8.500 5M20.500 18l-3.400-.4M20.500 18l-1.400-3.100M12 13l-8.500 5M3.500 18l1.400-3.100M3.500 18l3.400-.4', flip: 'M12 3v18M9 6.500L3 17.500h6zM15 6.500l6 11h-6z',
   fast: 'M4.500 18a9 9 0 1115 0M12 14.500l4.500-5M12 14.500h.01', route: 'M4 19c0-9 7-3 8-8s8-1 8-6M4 19h.01M20 5h.01M12 11h.01', apart: 'M4 5h16v6H4zM4 17h2M9 15v4M12 14v6M15 16v2M18 15v4',
   press: 'M3 17c3 0 4-1 6-3s4-5 8-5M3 17h.01M12 19c3-1 5-4 9-4M17 9l4-5',
@@ -44,7 +45,7 @@ export function menu(at, items) { const swap = !!open; closeMenu(true); const ic
 let shut = null; /** the menu that the press going on now has closed */ export const justShut = () => shut;
 addEventListener('pointerdown', (e) => { shut = open; if (open && !open.contains(e.target)) { closeMenu(); } }, true);
 export function dialog(cls, ...kids) { const d = h('div.dlg', { role: 'dialog', 'aria-modal': 'true', cls, tabindex: '-1' }, kids), s = h('div.shade', null, d); s.close = () => { if (s.classList.contains('bye')) return; closeMenu(); leave(s, 130); s.onclose && s.onclose(); }; s.addEventListener('pointerdown', (e) => { if (e.target === s && !s.stay) s.close(); }); d.addEventListener('keydown', (e) => { if (e.key !== 'Escape' || s.stay) return; e.stopPropagation(); if (!closeMenu()) s.close(); }, true); document.getElementById('layer').append(s); d.focus({ preventScroll: true }); return s; }
-export const closeTop = () => { if (closeMenu()) return true; const s = [...document.querySelectorAll('.shade:not(.bye)')].pop(); if (s) { if (!s.stay) s.close(); return true; } return false; };
+export const closeTop = () => { if (closeMenu()) return true; { const e = document.querySelector('.ed2'); if (e) { const b = e.querySelector('.edask .btn') || e.querySelector('header .ib'); if (b) b.click(); return true; } } const s = [...document.querySelectorAll('.shade:not(.bye)')].pop(); if (s) { if (!s.stay) s.close(); return true; } return false; };
 export const confirmBox = (title, text, yes, f) => { const d = dialog('', h('h2', null, title), h('p', null, text), h('div.foot', null, btn('Cancel', () => d.close(), 'ghost'), btn(yes, () => { d.close(); f(); }, 'key'))); };
 /** one pointer drag, on mouse, finger or pencil */
 const going = new Map(); /* what is being dragged, by pointer */
