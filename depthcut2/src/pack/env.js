@@ -35,6 +35,8 @@ export const total = () => st.total;
 export const homeIdx = (e) => host.home(proj, E_(e));
 export const elHalf = (e) => host.half(proj, E_(e), media);
 export const keySrc = (e, a) => { const it = E_(e); if (!a || !a.el) return null; const k = it.look && it.look.key, b = k ? media.key(a, k, a.kind === 'video') : null, c = host.cut(it, a, b || a.el); return c === a.el ? b : c; };
+/** where an item is on the screen: X, Y, rot, sc and its half width and height */
+export const placeOf = (e, t) => host.geom(proj, E_(e), t, media, st);
 export function elGeom(e, t) {
   const G = host.geom(proj, E_(e), t, media, st), r = (G.rot * Math.PI) / 180, c = Math.abs(Math.cos(r)), s = Math.abs(Math.sin(r));
   return { ...G, dz: 0, hw: G.hw * G.sc, hh: G.hh * G.sc, bw: (G.hw * c + G.hh * s) * G.sc, bh: (G.hw * s + G.hh * c) * G.sc };

@@ -18,7 +18,7 @@ import { heavyOn } from './lite.js';
 import { loopAt, along, reveal, goesOut } from './moves.js';
 import { drawLight } from './light.js';
 import { levelOf, between, starred } from '../core/timed.js';
-import { quadOn, want3, ready3, isReal, inReal, backdrop, drawReal, shotCam, project, placeOf, bodyOf, ballHalf, touch3, pointOn, turned } from './stage3.js';
+import { quadOn, want3, ready3, isReal, inReal, backdrop, drawReal, shotCam, project, placeOf, bodyOf, ballHalf, touch3, pointOn, turned, farOf } from './stage3.js';
 
 const io = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2), o3 = (x) => 1 - Math.pow(1 - x, 3), expo = (x) => (x >= 1 ? 1 : 1 - Math.pow(2, -10 * x)), back = (x) => 1 + 2.70158 * Math.pow(x - 1, 3) + 1.70158 * Math.pow(x - 1, 2);
 const R = Math.PI / 180, hash = (n) => { const x = Math.sin(n * 91.7 + 3.1) * 43758.5453; return x - Math.floor(x); };
@@ -74,6 +74,7 @@ function lens(s, c, z) { let b = c.blur + s.dof * Math.abs(z) * 3; if (c.k && s.
 
 /* ---- where an item is ---- */
 export function half(P, it, media) {
+  if (unit && it.id === unit.id) return [unit.G.hw, unit.G.hh];
   const [W, H] = P.size;
   switch (it.type) {
     case 'image': if (tiled(it)) return it.plate ? [(W * it.size) / 2, (H * it.size) / 2] : [it.size / 2, (it.size * (it.tile.asp || 0.5625)) / 2]; { const m = dimOf(it, media), a = m ? m[1] / m[0] : it.asp || 0.5625; if (it.plate) { const iw = m ? m[0] : W, ih = m ? m[1] : H, k = Math.max(W / iw, H / ih) * it.size; return [(iw * k) / 2, (ih * k) / 2]; } return [it.size / 2, (it.size * a) / 2]; }
@@ -102,6 +103,50 @@ export function lineOf(P, it, t) {
   const G = base(P, it, t), c = Math.cos(G.rot * R) * G.sc, s = Math.sin(G.rot * R) * G.sc; return L.map(([x, y]) => [G.X + x * G.kx * c - y * G.ky * s, G.Y + x * G.kx * s + y * G.ky * c]);
 }
 const loops = new Set();
+/* ---- a group drawn as one thing: its parts are drawn first, each at its own depth, and what the group has (effects, fading, coming in) is done to that finished view ---- */
+const whole = new Set(); let unit = null; /* the group that is being drawn: { id, G: its place on the screen, paint } */
+const upOf = (P, it) => (it.parent && P.items.find((q) => q.id === it.parent)) || null;
+/** a group inside another one moves with it. Groups from before did not */
+const inGroup = (P, g) => { const p = upOf(P, g); return !!(p && p.gw); };
+/** has this group anything, at time t, that has to be done to all of it at once? */
+export function asOne(P, g, t) {
+  const L = g.look || {}, u = t - g.start, e = g.end - t; if (L.glow > 0 || L.spill > 0 || L.half > 0 || L.shadow > 0 || L.edge > 0 || L.bw || L.tex || (L.rough && L.rough.on) || (L.blend && L.blend !== 'source-over') || active(g) || (g.rev && g.rev.k !== 'none')) return true;
+  if ((g.in.k !== 'none' && u < Math.max(0.05, g.in.d) + (g.in.k === 'slam' ? 0.3 : 0)) || (g.out.k !== 'none' && e < Math.max(0.05, g.out.d))) return true; if (!g.gw) return false; const v = valuesAt(g, clamp(t, g.start, g.end)); return v.op < 0.999 || v.blur > 0.05;
+}
+/** the outermost group around an item that has to be drawn as one, and is not being drawn already */
+function wholeOf(P, it, t, X, cut) { let r = null; for (let p = upOf(P, it), n = 0; p && n < 9; p = upOf(P, p), n++) if (!whole.has(p.id) && asOne(P, p, timeOf(p, t, cut).t)) r = p; return r; }
+/** on both sides of a scene change a group stays as it was at the cut */
+function timeOf(g, t, cut) { if (cut) { if (cut.before) { if (g.end >= cut.T - 0.1 && t > g.end - 2e-3) return { t: g.end - 2e-3, nx: true }; } else if (g.start <= cut.T + 0.05 && t < g.start + 2e-3) return { t: g.start + 2e-3, nx: false }; } return { t, nx: false }; }
+/** the corners of an item on the screen */
+const cornersOf = (G) => { const r = G.rot * R, c = Math.cos(r) * G.sc, s = Math.sin(r) * G.sc; return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [G.X + a * G.hw * c - b * G.hh * s, G.Y + a * G.hw * s + b * G.hh * c]); };
+const spread = (L) => { const k = L.look || {}; return Math.max(8, k.glow > 0 ? 160 : 0, L.layers && L.layers.length ? 160 : 0, k.shadow > 0 ? 60 : 0, L.hl && L.hl.length ? 90 : 0); };
+/** draws some parts of a group, L: [{ it, t, nx }], with everything the group has. paint(c, o) draws the parts */
+function drawWhole(g, P, grp, L, X, tm, paint) {
+  const B = base(P, grp, tm.t), b = [1e9, 1e9, -1e9, -1e9]; for (const q of L) { const p = spread(q.it); for (const [x, y] of cornersOf(geom(P, q.it, q.t, X.media, X.st))) { b[0] = Math.min(b[0], x - p); b[1] = Math.min(b[1], y - p); b[2] = Math.max(b[2], x + p); b[3] = Math.max(b[3], y + p); } } if (!(b[2] > b[0])) return;
+  const was = unit, on = whole.has(grp.id); whole.add(grp.id); unit = { id: grp.id, paint, G: { X: (b[0] + b[2]) / 2, Y: (b[1] + b[3]) / 2, sc: 1, rot: 0, hw: (b[2] - b[0]) / 2, hh: (b[3] - b[1]) / 2, kx: 1, ky: 1, rx: 0, ry: 0, dz: 0, op: grp.gw ? B.op : 1, blur: grp.gw ? B.blur : 0, bri: grp.gw ? B.bri : 1, scene: homeOf(P, grp) } }; try { drawItem(g, P, grp, tm.t, { ...X, nx: tm.nx || undefined, keep: true }); } finally { unit = was; if (!on) whole.delete(grp.id); }
+}
+/** draws items in their order. Where a group has to be drawn as one, its parts are taken together, as long as nothing else that shows stands between them */
+function inOrder(g, P, list, t, X, cut, one) {
+  const W = list.map((x) => (x.parent && !x.caps ? wholeOf(P, x, t, X, cut) : null)); if (!W.some(Boolean)) { list.forEach(one); return; } let run = null; const M = g.getTransform();
+  const flush = () => { if (!run) return; const { grp, L } = run; run = null; g.setTransform(X.k, 0, 0, X.k, X.ox || 0, X.oy || 0); drawWhole(g, P, grp, L, X, timeOf(grp, t, cut), (c, o) => parts(c, P, L, X, o)); };
+  list.forEach((x, i) => { const q = seenAt(P, x, t, X, cut); if (!q) return; const w = W[i]; if (!w) { flush(); return one(x); } if (!run || run.grp !== w) { flush(); run = { grp: w, L: [] }; } run.L.push(q); }); flush(); g.setTransform(M);
+}
+/** the parts of a group, one after the other, through whatever transform the canvas has. A group inside is again drawn as one */
+function parts(c, P, L, X, o) {
+  const M = c.getTransform(), Y = { ...X, plain: X.plain || (o && o.plain) || undefined, alpha: undefined }; let run = null; const flush = () => { if (!run) return; const { grp, L: K } = run; run = null; c.setTransform(M); drawWhole(c, P, grp, K, Y, { t: K[0].t, nx: K[0].nx }, (d, q) => parts(d, P, K, Y, q)); };
+  for (const q of L) { const w = q.it.parent ? wholeOf(P, q.it, q.t, X) : null; if (!w) { flush(); c.setTransform(M); drawItem(c, P, q.it, q.t, q.nx ? { ...Y, nx: q.nx } : Y); continue; } if (!run || run.grp !== w) { flush(); run = { grp: w, L: [] }; } run.L.push(q); } flush(); c.setTransform(M);
+}
+/** the same in a Real 3D scene: from far to near, so that whatever stands between the parts of a group stays between them */
+function realInOrder(g, P, L, X, cam) {
+  const plain = (K) => { if (!K.length || drawReal(g, P, K, X, cam)) return; for (const q of K) { g.setTransform(X.k, 0, 0, X.k, X.ox || 0, X.oy || 0); drawItem(g, P, q.it, q.t, X); } }, W = new Map(L.map((q) => [q, q.it.parent ? wholeOf(P, q.it, q.t, X) : null])); if (![...W.values()].some(Boolean)) return plain(L);
+  const S = L.map((q, n) => ({ q, n, z: farOf(P, q, X, cam) })).sort((a, b) => (Math.abs(b.z - a.z) > 0.01 ? b.z - a.z : a.n - b.n)), runs = []; for (const { q } of S) { const w = W.get(q), r = runs.at(-1); if (r && r.w === w) r.K.push(q); else runs.push({ w, K: [q] }); }
+  for (const { w, K } of runs) { if (!w) { plain(K); continue; } const c = tmp('u3' + whole.size, g.canvas.width, g.canvas.height), on = whole.has(w.id); whole.add(w.id); try { realInOrder(c.getContext('2d'), P, K, { ...X, dim: X.dim }, cam); } finally { if (!on) whole.delete(w.id); } g.setTransform(X.k, 0, 0, X.k, X.ox || 0, X.oy || 0); drawWhole(g, P, w, K, X, { t: K[0].t, nx: K[0].nx }, (d) => d.drawImage(c, -(X.ox || 0) / X.k, -(X.oy || 0) / X.k, c.width / X.k, c.height / X.k)); }
+}
+/** a group as it is seen now: the box around its parts, turned with the group */
+function groupSeen(P, g, t, media, st) {
+  const u = clamp(t, g.start, g.end - 1e-3), B = base(P, g, u), c = Math.cos(-B.rot * R), s = Math.sin(-B.rot * R), b = [1e9, 1e9, -1e9, -1e9]; let n = 0; const all = P.items.filter((k) => k.parent === g.id && !k.hidden && k.type !== 'fx'), now = all.filter((k) => u >= k.start - 1e-4 && u < k.end + 1e-4); for (const k of now.length ? now : all) for (const [x, y] of cornersOf(geom(P, k, u, media, st))) { const X = x * c - y * s, Y = x * s + y * c; n++; b[0] = Math.min(b[0], X); b[1] = Math.min(b[1], Y); b[2] = Math.max(b[2], X); b[3] = Math.max(b[3], Y); }
+  if (!n || !(b[2] - b[0] > 0.5) || B.sc < 1e-4) return null; const X = (b[0] + b[2]) / 2, Y = (b[1] + b[3]) / 2; return { X: X * c + Y * s, Y: -X * s + Y * c, sc: B.sc, rot: B.rot, op: B.op, blur: B.blur, bri: B.bri, rx: B.rx, ry: B.ry, hw: (b[2] - b[0]) / 2 / B.sc, hh: (b[3] - b[1]) / 2 / B.sc, kx: B.kx, ky: B.ky, dz: B.dz, scene: homeOf(P, g) };
+}
 /** where an item is before any camera looks at it: its own values, the path it goes along, its loop, its group and what it follows */
 export function base(P, it, t) {
   it = at(it, t); const [W, H] = P.size, v = valuesAt(it, clamp(t, it.start, it.end)); let X = v.x * W, Y = v.y * H, { sc, rot, op, blur, bri, rx, ry, dz, sx: kx, sy: ky } = v;
@@ -109,11 +154,12 @@ export function base(P, it, t) {
   if (it.lp && it.lp.k !== 'none') { const l = loopAt(it.lp, t - it.start); X += l.dx; Y += l.dy; rot += l.rot; sc *= l.sc; op *= l.op; }
   if (it.plate && it.drift) { const u = t - (starts(P)[homeOf(P, it)] || 0); X += it.drift[0] * u; Y += it.drift[1] * u; }
   const par = it.parent && P.items.find((p) => p.id === it.parent);
-  if (par) { const tp = clamp(t - (par.stagger || 0) * P.items.filter((k) => k.parent === par.id).indexOf(P.items.find((k) => k.id === it.id)), par.start, par.end), n = par.fo || par.lp || par.fp ? base(P, par, tp) : null, w = valuesAt(par, tp), N = n || { X: w.x * W, Y: w.y * H, ...w, kx: w.sx, ky: w.sy }, ax = par.pivot[0] * W, ay = par.pivot[1] * H, r = N.rot * R, dx = (X - ax) * N.kx, dy = (Y - ay) * N.ky; X = N.X + (dx * Math.cos(r) - dy * Math.sin(r)) * N.sc; Y = N.Y + (dx * Math.sin(r) + dy * Math.cos(r)) * N.sc; sc *= N.sc; kx *= N.kx; ky *= N.ky; rot += N.rot; op *= N.op; blur += N.blur; bri *= N.bri; rx += N.rx; ry += N.ry; dz += N.dz; }
+  if (par) { const tp = clamp(t - (par.stagger || 0) * P.items.filter((k) => k.parent === par.id).indexOf(P.items.find((k) => k.id === it.id)), par.start, par.end), n = par.fo || par.lp || par.fp || inGroup(P, par) ? base(P, par, tp) : null, w = valuesAt(par, tp), N = n || { X: w.x * W, Y: w.y * H, ...w, kx: w.sx, ky: w.sy }, ax = par.pivot[0] * W, ay = par.pivot[1] * H, r = N.rot * R, dx = (X - ax) * N.kx, dy = (Y - ay) * N.ky; X = N.X + (dx * Math.cos(r) - dy * Math.sin(r)) * N.sc; Y = N.Y + (dx * Math.sin(r) + dy * Math.cos(r)) * N.sc; sc *= N.sc; kx *= N.kx; ky *= N.ky; rot += N.rot; if (!whole.has(par.id)) { op *= N.op; blur += N.blur; bri *= N.bri; } rx += N.rx; ry += N.ry; dz += N.dz; }
   if (it.fo && it.fo.id && !loops.has(it.id)) { const o = P.items.find((x) => x.id === it.fo.id), f = it.fo, A = f.at; if (o && A) { loops.add(it.id); try { const N = base(P, o, clamp(t, o.start, o.end)), k = f.sc ? N.sc / Math.max(1e-4, A.sc) : 1, dr = f.rot ? N.rot - A.rot : 0, r = dr * R; if (f.pos) { const dx = (X - A.X) * k, dy = (Y - A.Y) * k; X = N.X + dx * Math.cos(r) - dy * Math.sin(r); Y = N.Y + dx * Math.sin(r) + dy * Math.cos(r); } sc *= k; rot += dr; if (f.rot) { rx += N.rx - (A.rx || 0); ry += N.ry - (A.ry || 0); } if (f.dep) dz += N.far - A.far; } finally { loops.delete(it.id); } } }
   return { it, X, Y, sc, rot, op, blur, bri, rx, ry, dz, kx, ky, far: dz + (it.depth || 0) * W * 1.3889 };
 }
 export function geom(P, it, t, media, st = starts(P)) {
+  if (it.type === 'group' && !it._raw) { if (unit && unit.id === it.id) return unit.G; const q = groupSeen(P, it, t, media, st); if (q) return q; }
   if (it.on) { const g = media && ready3() ? onObject(P, it, t, media, st) : null; if (g) return g; it = { ...it, on: null, space: 'screen' }; }
   if (it.who && !it.media) it = personOf(P, it) || it;
   if (it.caps) it = capAt(it, t) || { ...it, caps: null };
@@ -182,6 +228,7 @@ function body0(g, P, it, tt, media, o) {
   if (it.type === 'callout') return D.drawCallout(g, view(it), it._live ? 99 : tt, o);
   if (it.type === 'char') return D.charPaint(g, view(it), tt);
   if (it.type === 'shape') return it.dr ? D.drawDrawing(g, view(it), tt) : it.sh ? D.drawVShape(g, D.shpEl(view(it), it.start + tt), tt) : D.drawShape(g, view(it));
+  if (it.type === 'group') { if (unit && unit.id === it.id) { const u = unit; g.save(); g.translate(-u.G.X, -u.G.Y); try { u.paint(g, o); } finally { g.restore(); } } return; }
   if (it.type !== 'image') return;
   const [hw, hh] = half(P, it, media), w = hw * 2, h = hh * 2;
   if (it.look.card && !o.plain && !cutOut(it)) { g.save(); g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 30 * (o.k || 1); g.fillStyle = '#f4f1ea'; g.fillRect(-hw - 12, -hh - 12, w + 24, h + 24); g.restore(); }
@@ -208,7 +255,7 @@ const active = (it) => it.layers && it.layers.some((f) => f.on !== false);
 /** g carries the scale from project pixels to the picture; everything is drawn through it, so it works on cropped helper canvases too */
 export function drawItem(g, P, it, t, X) {
   if (it.caps) { it = capAt(it, t); if (!it) return; }
-  if (it.on || it.hidden || it.type === 'group' || it.type === 'nul' || it.type === 'fx' || it.type === 'legacy' || t < it.start - 1e-6 || t >= it.end - 1e-6 && !X.keep) return; /* what is written on an object is drawn together with it, in Real 3D */
+  if (it.on || it.hidden || (it.type === 'group' && !(unit && unit.id === it.id)) || it.type === 'nul' || it.type === 'fx' || it.type === 'legacy' || t < it.start - 1e-6 || t >= it.end - 1e-6 && !X.keep) return; /* what is written on an object is drawn together with it, in Real 3D */
   if (it.parent) { const p = P.items.find((q) => q.id === it.parent); if (p && (p.hidden || t < p.start - 1e-6 || t > p.end + 1e-6)) return; }
   if (it.stick && it.stick.line !== false && !X.plain && !X.fxNo && !X.fxIn && !X.hlIn && !X.mb && !X.glowIn) toPoint(g, P, it, t, X);
   if (it.main || it.pcs || it.who) { if (!clipTime(P, it, t)) return; }
@@ -240,7 +287,7 @@ function spillLight(g, P, it, t, X) {
 /* ---- for the 3D camera view: an item flat on its own sheet, and where that sheet stands ---- */
 export function sheet(P, it, t, media, px = 512, use = null) { if (it.type === 'nul' || it.type === 'light') return null; const st = starts(P); setEnv({ P, st }); it = at(it, clamp(t, it.start, it.end)); if (it.who && !it.media) { it = personOf(P, it); if (!it) return null; } if (it.type !== 'fx' && it.type !== 'group') { const [hw, hh] = half(P, it, media), pad = 1.08, k = Math.min(px / (hw * 2 * pad), px / (hh * 2 * pad), 2), c = use || document.createElement('canvas'); c.width = Math.max(4, Math.round(hw * 2 * pad * k)); c.height = Math.max(4, Math.round(hh * 2 * pad * k)); const g = c.getContext('2d'); g.translate(c.width / 2, c.height / 2); g.scale(k, k); try { body(g, P, it, clamp(t, it.start, it.end - 1e-3) - it.start + (it.trim || 0), media, { plain: false, k, sc: 1, final: false, sheet: true }); } catch (e) { console.warn(e); } return { c, w: hw * pad, h: hh * pad, hw, hh }; } return null; } /* w and h are without the stretch: the one who places the sheet adds it */
 /** place in the world: x, y from the middle of the frame in project pixels, d its distance from the resting camera (1 = as far as the frame itself) */
-export function stand(P, it, t, media) { if (it.who && !it.media) it = personOf(P, it) || it; it = at(it, t); const G = geom(P, { ...it, space: 'screen' }, t, media), F = P.size[0] * 1.3889, d = Math.max(0.1, 1 + it.depth + (it.plate ? 0 : G.dz / F)); return { x: (G.X - P.size[0] / 2) * d, y: (G.Y - P.size[1] / 2) * d, d, sc: G.sc * d, rot: G.rot, rx: G.rx, ry: G.ry, op: G.op, blur: G.blur, bri: G.bri, hw: G.hw, hh: G.hh, kx: G.kx, ky: G.ky }; }
+export function stand(P, it, t, media) { if (it.who && !it.media) it = personOf(P, it) || it; it = at(it, t); const G = geom(P, { ...it, space: 'screen', _raw: 1 }, t, media), F = P.size[0] * 1.3889, d = Math.max(0.1, 1 + it.depth + (it.plate ? 0 : G.dz / F)); return { x: (G.X - P.size[0] / 2) * d, y: (G.Y - P.size[1] / 2) * d, d, sc: G.sc * d, rot: G.rot, rx: G.rx, ry: G.ry, op: G.op, blur: G.blur, bri: G.bri, hw: G.hw, hh: G.hh, kx: G.kx, ky: G.ky }; }
 /* ---- motion blur: what an item does while the shutter is open ---- */
 /** how long the shutter is open for an item, in seconds. mbs is its own strength */
 export const openFor = (P, it) => (2 * P.shutter * (it.look.mbs ?? 1)) / P.fps;
@@ -277,7 +324,7 @@ function core(g, P, it, t, X, v) {
   if (hasFilter && !plain) { if (Math.abs(G.bri - 1) > 0.004) fx.push(`brightness(${G.bri.toFixed(3)})`); if (L.bw) fx.push('grayscale(1) contrast(1.12)'); if (L.edge > 0) { const e = L.edge; fx.push(sh(e, 0, 0, L.edgeC), sh(-e, 0, 0, L.edgeC), sh(0, e, 0, L.edgeC), sh(0, -e, 0, L.edgeC)); if (L.edgeDrop) fx.push(sh(5, 8, 9, 'rgba(0,0,0,.42)')); } if (L.shadow > 0) fx.push(sh(10, 14, 18, `rgba(0,0,0,${L.shadow})`)); }
   const own = !hasFilter && !plain && (L.bw || Math.abs(G.bri - 1) > 0.004 || L.edge > 0 || L.shadow > 0);
   g.save(); g.globalAlpha = a; if (!plain && L.blend !== 'source-over') g.globalCompositeOperation = L.blend;
-  if (it.type === 'callout' || (bl < 0.6 && !turn && !fx.length && !own && !lit && !rough && !tex)) { place(g); paint(g); g.restore(); return; }
+  if (it.type === 'callout' || (bl < 0.6 && !turn && !fx.length && !own && !lit && !rough && !tex && !(it.type === 'group' && (a < 0.999 || L.blend !== 'source-over')))) { place(g); paint(g); g.restore(); return; }
   const b = tmp('body' + nest, cw, ch), z = b.getContext('2d'); z.setTransform(M);
   if (turn) D.draw3D(z, v, elGeom(v, t), { ...I, wipe: 1 }, S, tt, bo, '');
   else if (rough && edges(z, cw, ch, v, Gl, I, S, tt, bo, M, t)) { /* drawn with its rough edge */ } else { z.save(); place(z); paint(z); z.restore(); }
@@ -303,17 +350,17 @@ function scenePic(g, P, i, t, X, pick, cut) { const s = P.scenes[i], [w, h] = P.
     if (cut) { if (cut.before) { if (it.end >= cut.T - 0.1 && t > it.end - 2e-3) { u2 = it.end - 2e-3; nx = true; } } else if (it.start <= cut.T + 0.05 && t < it.start + 2e-3) u2 = it.start + 2e-3; } // whatever stands at the cut stays through the transition
     g.setTransform(X.k, 0, 0, X.k, 0, 0); drawItem(g, P, it, u2, nx ? { ...X, nx } : X); }, B = backs(P, i);
   if (s.real && want3() && realScene(g, P, i, t, X, pick, cut, B, one)) return gradeOf(g, s, t - X.st[i]);
-  for (const it of B) { if (!it.plate) { if (pick(it)) one(it); continue; } g.setTransform(X.k, 0, 0, X.k, 0, 0); drawItem(g, P, it, t < X.st[i] ? it.start : Math.min(t, it.end - 1e-3), X); }
+  { let front = []; const flush = () => { if (front.length) inOrder(g, P, front, t, X, cut, one); front = []; }; for (const it of B) { if (!it.plate) { if (pick(it)) front.push(it); continue; } flush(); g.setTransform(X.k, 0, 0, X.k, 0, 0); drawItem(g, P, it, t < X.st[i] ? it.start : Math.min(t, it.end - 1e-3), X); } flush(); }
   gradeOf(g, s, t - X.st[i]);
-  for (const it of P.items) if (!it.plate && it.type !== 'fx' && !it.caps && pick(it) && !B.includes(it)) one(it); }
+  inOrder(g, P, P.items.filter((it) => !it.plate && it.type !== 'fx' && !it.caps && pick(it) && !B.includes(it)), t, X, cut, one); }
 function gradeOf(g, s, u) { const b = s.grade === 'bw' ? 1 : s.grade === 'bw2color' ? 1 - io(clamp(u / (s.dur * 0.6), 0, 1)) : 0; if (b > 0) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'saturation'; g.globalAlpha = b; g.fillStyle = '#808080'; g.fillRect(0, 0, g.canvas.width, g.canvas.height); g.restore(); } }
 /** what is on screen for item it at time t, on both sides of a scene change */
 const seenAt = (P, it, t, X, cut) => { let u = t, nx = false; if (cut) { if (cut.before) { if (it.end >= cut.T - 0.1 && t > it.end - 2e-3) { u = it.end - 2e-3; nx = true; } } else if (it.start <= cut.T + 0.05 && t < it.start + 2e-3) u = it.start + 2e-3; } if (it.plate) u = t < X.st[homeOf(P, it)] ? it.start : Math.min(t, it.end - 1e-3); if (it.hidden || it.type === 'group' || it.type === 'nul' || it.type === 'fx' || it.type === 'legacy' || u < it.start - 1e-6 || u >= it.end - 1e-6) return null; if (it.parent) { const p = P.items.find((q) => q.id === it.parent); if (p && (p.hidden || u < p.start - 1e-6 || u > p.end + 1e-6)) return null; } if (it.on) { const o = P.items.find((q) => q.id === it.on.id); if (!o || o.hidden || !isReal(o) || u < o.start - 1e-6 || u >= o.end - 1e-6) return null; } return { it, t: u, nx }; };
 /** a Real 3D scene: the backdrop, then everything with depth seen by one camera, then what is on the glass. Glass items that lie under all of it stay under it */
 function realScene(g, P, i, t, X, pick, cut, B, one, cam0) {
   const s = P.scenes[i], cam = cam0 || shotCam(P, i, t, X.k, g.canvas.width, g.canvas.height), F = P.size[0] * 1.3889, c = rigAt(P, s, t - X.st[i]).c; cam.blurAt = X.thumb ? null : (z) => { let b = c.blur + s.dof * Math.abs(z / F - 1) * 3; if (c.k && s.cam.dof) { const zm = cam.zm; b += Math.min(80, 24 * zm * zm * (2.8 / Math.max(0.7, c.k.fstop)) * Math.abs(1 / Math.max(0.05, 1 + c.k.focus - cam.p[2] / F) - 1 / Math.max(0.05, z / F))); } return b; }; const rest = P.items.filter((x) => !x.plate && x.type !== 'fx' && !x.caps && pick(x) && !B.includes(x)), deepOne = (x) => x.space === 'world' && x.type !== 'light', n = rest.findIndex(deepOne), under = rest.slice(0, n < 0 ? 0 : n), plates = B.filter((x) => x.plate || pick(x)), back = under.length ? plates : plates.filter((x) => x.plate && backdrop(P, x)), deep = [...(under.length ? [] : plates.filter((x) => !back.includes(x))), ...rest.filter(deepOne)], over = rest.filter((x) => !deepOne(x) && !under.includes(x));
-  for (const it of back) { g.setTransform(X.k, 0, 0, X.k, X.ox || 0, X.oy || 0); drawItem(g, P, it, it.plate ? (t < X.st[i] ? it.start : Math.min(t, it.end - 1e-3)) : t, X); } for (const it of under) one(it);
-  const L = deep.map((it) => seenAt(P, it, t, X, cut)).filter(Boolean); if (!drawReal(g, P, L, X, cam)) for (const q of L) { g.setTransform(X.k, 0, 0, X.k, X.ox || 0, X.oy || 0); drawItem(g, P, q.it, q.t, X); } for (const it of over) one(it); return true;
+  for (const it of back) { g.setTransform(X.k, 0, 0, X.k, X.ox || 0, X.oy || 0); drawItem(g, P, it, it.plate ? (t < X.st[i] ? it.start : Math.min(t, it.end - 1e-3)) : t, X); } inOrder(g, P, under, t, X, cut, one);
+  const L = deep.map((it) => seenAt(P, it, t, X, cut)).filter(Boolean); realInOrder(g, P, L, X, cam); inOrder(g, P, over, t, X, cut, one); return true;
 }
 export const TRANS = D.TRANS;
 const DV = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
@@ -327,7 +374,7 @@ function frame1(g, P, t, X) {
     const o = P.scenes[A].out, T = st[A + 1], over = (x) => (x.start < T - 0.02 && x.end > T + 0.02) || (o.type === 'object' && (x.id === o.el || x.id === o.el2)), side = (c, j, tt) => scenePic(c.getContext('2d'), P, j, tt, X, (x) => !over(x) && (j === A ? homeOf(P, x) <= A : homeOf(P, x) > A), { T, before: j === A });
     if (o.type === 'zoomarea') intoArea(g, P, A, t, p, o, X, side);
     else { setEnv({ t }); X.pics = (c, j, tt) => side(c, j, tt); D.transition(g, A, p, t); setEnv({ w: W, h: H }); }
-    for (const x of P.items) if (!x.plate && !x.caps && x.type !== 'fx' && over(x)) { base(); drawItem(g, P, x, t, X); }
+    inOrder(g, P, P.items.filter((x) => !x.plate && !x.caps && x.type !== 'fx' && over(x)), t, X, null, (x) => { base(); drawItem(g, P, x, t, X); });
   }
   base(); D.drawOvEls(g, t); for (const x of P.items) if (x.caps && !x.hidden) { base(); drawItem(g, P, x, t, X); } g.setTransform(1, 0, 0, 1, 0, 0);
 }
@@ -361,7 +408,7 @@ function sway(P, t, X) {
 }
 
 /** the same moment without the edges of the frame, for the work area: the frame's corner sits at ox, oy and is k times its size */
-export function renderAround(g, P, t, opt, ox, oy, k) { P = atAll(P, t); const st = starts(P), i = sceneAt(P, t), X = { media: opt.media, final: false, draft: true, dim: opt.dim || null, k, st, lite: +opt.lite || 0, marks: [] }; NOW = X; opt.media.P = P; setEnv({ P, st, X, k, w: g.canvas.width, h: g.canvas.height, t, final: false, draft: true, playing: false, fb: g.canvas }); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, g.canvas.width, g.canvas.height); g.imageSmoothingQuality = 'medium'; const B = backs(P, i); if (P.scenes[i].real && want3()) { X.ox = ox; X.oy = oy; const one = (it) => { if (t < it.start - 1e-6 || t >= it.end) return; g.setTransform(k, 0, 0, k, ox, oy); drawItem(g, P, it, t, X); }; realScene(g, P, i, t, X, () => true, null, B, one, shotCam(P, i, t, k, g.canvas.width, g.canvas.height, ox, oy)); g.setTransform(1, 0, 0, 1, 0, 0); return; } for (const it of [...B, ...P.items.filter((x) => !x.plate && x.type !== 'fx' && !B.includes(x))]) { if (t < it.start - 1e-6 || t >= it.end) continue; g.setTransform(k, 0, 0, k, ox, oy); drawItem(g, P, it, t, X); } g.setTransform(1, 0, 0, 1, 0, 0); }
+export function renderAround(g, P, t, opt, ox, oy, k) { P = atAll(P, t); const st = starts(P), i = sceneAt(P, t), X = { media: opt.media, final: false, draft: true, dim: opt.dim || null, k, st, lite: +opt.lite || 0, marks: [] }; NOW = X; opt.media.P = P; setEnv({ P, st, X, k, w: g.canvas.width, h: g.canvas.height, t, final: false, draft: true, playing: false, fb: g.canvas }); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, g.canvas.width, g.canvas.height); g.imageSmoothingQuality = 'medium'; const B = backs(P, i); if (P.scenes[i].real && want3()) { X.ox = ox; X.oy = oy; const one = (it) => { if (t < it.start - 1e-6 || t >= it.end) return; g.setTransform(k, 0, 0, k, ox, oy); drawItem(g, P, it, t, X); }; realScene(g, P, i, t, X, () => true, null, B, one, shotCam(P, i, t, k, g.canvas.width, g.canvas.height, ox, oy)); g.setTransform(1, 0, 0, 1, 0, 0); return; } X.ox = ox; X.oy = oy; const one = (it) => { if (t < it.start - 1e-6 || t >= it.end) return; g.setTransform(k, 0, 0, k, ox, oy); drawItem(g, P, it, t, X); }, plates = B.filter((x) => x.plate); if (plates.length === B.length) { plates.forEach(one); inOrder(g, P, P.items.filter((x) => !x.plate && x.type !== 'fx' && !x.caps && !B.includes(x)), t, X, null, one); P.items.filter((x) => x.caps).forEach(one); } else for (const it of [...B, ...P.items.filter((x) => !x.plate && x.type !== 'fx' && !B.includes(x))]) one(it); g.setTransform(1, 0, 0, 1, 0, 0); }
 
 const within = (L, x, y) => { let c = false; for (let i = 0, j = L.length - 1; i < L.length; j = i++) if (L[i][1] > y !== L[j][1] > y && x < ((L[j][0] - L[i][0]) * (y - L[i][1])) / (L[j][1] - L[i][1]) + L[i][0]) c = !c; return c; };
 const flatHit = (q) => q.space !== 'world' || q.type === 'light' || q.type === 'nul';

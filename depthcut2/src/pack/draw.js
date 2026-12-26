@@ -2,7 +2,7 @@
 // rough edges and cut-outs. Carried over from Depth Cut 1 so that every project looks the same here. Built by tools/pack.mjs.
 /* eslint-disable */
 import { FONTS, FONTMAP, ensureFont, nearW, onFonts, fontsFor } from './fonts.js';
-import { P, K, W, H, FW, FH, playhead, playing, exporting, draftQ, audio, hasFilter, boxes, focal, isL, isN, isO, elById, kids, starts, homeIdx, elHalf, keySrc, elGeom, elBox, inout, drawEl, paintBody, screenPic, evalCam, evalEl, camMat, assets, EDIT, mark, say, canvasSize, isLit, total } from './env.js';
+import { P, K, W, H, FW, FH, playhead, playing, exporting, draftQ, audio, hasFilter, boxes, focal, isL, isN, isO, elById, kids, starts, homeIdx, elHalf, keySrc, elGeom, elBox, inout, drawEl, paintBody, screenPic, evalCam, evalEl, camMat, assets, EDIT, mark, say, canvasSize, isLit, total, placeOf } from './env.js';
 let bA = document.createElement('canvas'), bB = document.createElement('canvas'), tmpC = document.createElement('canvas');
 const solo = new Set(), reportErr = (e) => console.warn(e), rigRest = (e) => !playing && !exporting && EDIT === e.id && e.rig && e.rig.mode === 'place';
 let $=s=>document.querySelector(s);
@@ -526,15 +526,17 @@ function drawHL(g,el,t,o){const list=el.fx.filter(h=>{const[a,b]=hlWin(el,h);ret
    if(hh.edge==='sticker'){oq.save();oq.globalCompositeOperation='source-over';const pc=fxTmp(20,w,h),pq=pc.getContext('2d');pq.clearRect(0,0,w,h);pq.drawImage(base,0,0);pq.globalCompositeOperation='destination-in';pq.drawImage(mk,0,0);oq.drawImage(pc,0,0);oq.restore()}}});
  g.save();g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.globalCompositeOperation='source-over';if(hasFilter)g.filter='none';g.drawImage(out,x0,y0);g.restore()}
 function hashId(s){let h=7;for(const ch of String(s))h=(h*31+ch.charCodeAt(0))%9973;return h}
-function fxElDraw(g,el,t,o){const tt=t-el.start,ed=Math.max(.05,el.enterD||.35),te=el.end-t,xd=Math.max(.05,el.exitD||.3);let ty=null,q=0,dur=ed;
+let fxN=0;
+function fxElDraw(g,el,t,o){fxN++;try{return fxElDraw0(g,el,t,o,fxN>1?fxN+'_':'')}finally{fxN--}}
+function fxElDraw0(g,el,t,o,Z){const tt=t-el.start,ed=Math.max(.05,el.enterD||.35),te=el.end-t,xd=Math.max(.05,el.exitD||.3);let ty=null,q=0,dur=ed;
  if(FXEL[el.enterT]&&tt>=0&&tt<ed){ty=el.enterT;q=tt/ed}else if(FXEL[el.exitT]&&!o.noExit&&te>=0&&te<xd){ty=el.exitT;q=te/xd;dur=xd}
  if(!ty)return false;
  const cv2=g.canvas,M=g.getTransform(),b=elBox(el,t),pad=Math.max(b.x1-b.x0,b.y1-b.y0)*.3+60,P4=[[b.x0-pad,b.y0-pad],[b.x1+pad,b.y0-pad],[b.x0-pad,b.y1+pad],[b.x1+pad,b.y1+pad]].map(([x,y])=>[M.a*x+M.c*y+M.e,M.b*x+M.d*y+M.f]);
  const[x0,y0,x1,y1]=qbox(Math.floor(Math.max(0,Math.min(...P4.map(p=>p[0])))),Math.floor(Math.max(0,Math.min(...P4.map(p=>p[1])))),Math.ceil(Math.min(cv2.width,Math.max(...P4.map(p=>p[0])))),Math.ceil(Math.min(cv2.height,Math.max(...P4.map(p=>p[1])))),cv2.width,cv2.height),w=x1-x0,h=y1-y0;
  if(o.record){const G=elGeom(el,t);boxes.push({id:el.id,x0:G.X-G.bw,x1:G.X+G.bw,y0:G.Y-G.bh,y1:G.Y+G.bh})}
  if(w<2||h<2)return true;
- const c=fxTmp(12,w,h),cq=c.getContext('2d');cq.clearRect(0,0,w,h);cq.setTransform(M.a,M.b,M.c,M.d,M.e-x0,M.f-y0);drawEl(cq,el,t,Object.assign({},o,{fxIn:true,record:false}));cq.setTransform(1,0,0,1,0,0);
- const e0=fxTmp(13,w,h);e0.getContext('2d').clearRect(0,0,w,h);const out=fxTmp(14,w,h),oq=out.getContext('2d');oq.clearRect(0,0,w,h);
+ const c=fxTmp(Z+12,w,h),cq=c.getContext('2d');cq.clearRect(0,0,w,h);cq.setTransform(M.a,M.b,M.c,M.d,M.e-x0,M.f-y0);drawEl(cq,el,t,Object.assign({},o,{fxIn:true,record:false}));cq.setTransform(1,0,0,1,0,0);
+ const e0=fxTmp(Z+13,w,h);e0.getContext('2d').clearRect(0,0,w,h);const out=fxTmp(Z+14,w,h),oq=out.getContext('2d');oq.clearRect(0,0,w,h);
  const p=FXHALF[ty]?.5+.5*q:q;FXCLR=true;try{fxComp(oq,e0,c,w,h,ty,{dur,tdir:el.fxDir||'left',zio:'in',n:6},clamp(p,0,1),hashId(el.id))}finally{FXCLR=false}
  g.save();g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.globalCompositeOperation='source-over';if(hasFilter)g.filter='none';g.drawImage(out,x0,y0);g.restore();return true}
 let BLENDS={'source-over':'Normal',multiply:'Multiply',screen:'Screen',overlay:'Overlay','soft-light':'Soft light','hard-light':'Hard light',darken:'Darken',lighten:'Lighten','color-burn':'Colour burn','color-dodge':'Colour dodge',lighter:'Add (light)',difference:'Difference',exclusion:'Exclusion',luminosity:'Luminosity',color:'Colour',saturation:'Saturation',hue:'Hue'};
@@ -1393,15 +1395,15 @@ function txBg(g,w,h,col){if(FXCLR)g.clearRect(0,0,w,h);else{g.fillStyle=col||'#0
 let outBounce=x=>{const n=7.5625,d=2.75;if(x<1/d)return n*x*x;if(x<2/d)return n*(x-=1.5/d)*x+.75;if(x<2.5/d)return n*(x-=2.25/d)*x+.9375;return n*(x-=2.625/d)*x+.984375};
 let outElastic=x=>x<=0?0:x>=1?1:Math.pow(2,-10*x)*Math.sin((x*10-.75)*(2*Math.PI)/3)+1;
 let sineIO=x=>.5-.5*Math.cos(Math.PI*clamp(x,0,1));
-function pplane(g,img,w,h,fn,o){o=o||{};const N=o.n||96,D=w*(o.dist||1.9),cx=w/2,cy=h/2,u0=o.u0||0,u1=o.u1==null?1:o.u1,iw=img.width,ih=img.height;
+function pplane(g,img,w,h,fn,o){o=o||{};const N=clamp(Math.round(w*(o.n?.5:1)/8),24,o.n?120:240),/* strips end on whole pixels, so that no line shows between two of them */D=w*(o.dist||1.9),cx=w/2,cy=h/2,u0=o.u0||0,u1=o.u1==null?1:o.u1,iw=img.width,ih=img.height;
  for(let i=0;i<N;i++){const a=u0+(u1-u0)*i/N,b=u0+(u1-u0)*(i+1)/N,[x0,z0]=fn(a),[x1,z1]=fn(b);if(D+z0<=1||D+z1<=1)continue;const k0=D/(D+z0),k1=D/(D+z1),sx0=cx+x0*k0,sx1=cx+x1*k1,front=sx1>sx0;
-  if(!front&&!o.back)continue;const km=(k0+k1)/2,hh=h*km,dy=cy-cy*km,x=Math.min(sx0,sx1),wd=Math.abs(sx1-sx0)+.8;
-  g.drawImage(front?img:o.back,a*iw,0,Math.max(.5,(b-a)*iw),ih,x-.4,dy,wd,hh);
-  if(o.shade){const al=o.shade((a+b)/2,front);if(al>.003){g.fillStyle=al>0?'#000':'#fff';g.globalAlpha=Math.min(1,Math.abs(al));g.fillRect(x-.4,dy,wd,hh);g.globalAlpha=1}}}}
-function pplaneRows(g,img,w,h,fn,o){o=o||{};const N=o.n||80,D=h*(o.dist||3.2),cx=w/2,cy=h/2,iw=img.width,ih=img.height;
+  if(!front&&!o.back)continue;const km=(k0+k1)/2,hh=h*km,dy=cy-cy*km,x=Math.round(Math.min(sx0,sx1)),wd=Math.round(Math.max(sx0,sx1))-x;if(wd<1)continue;
+  g.drawImage(front?img:o.back,a*iw,0,Math.max(.5,(b-a)*iw),ih,x,dy,wd,hh);
+  if(o.shade){const al=o.shade((a+b)/2,front);if(al>.003){g.fillStyle=al>0?'#000':'#fff';g.globalAlpha=Math.min(1,Math.abs(al));g.fillRect(x,dy,wd,hh);g.globalAlpha=1}}}}
+function pplaneRows(g,img,w,h,fn,o){o=o||{};const N=clamp(Math.round(h/6),24,200),D=h*(o.dist||3.2),cx=w/2,cy=h/2,iw=img.width,ih=img.height;
  for(let i=0;i<N;i++){const a=i/N,b=(i+1)/N,[y0,z0]=fn(a),[y1,z1]=fn(b);if(D+z0<=1||D+z1<=1)continue;const k0=D/(D+z0),k1=D/(D+z1),sy0=cy+y0*k0,sy1=cy+y1*k1;if(sy1<=sy0)continue;
-  const km=(k0+k1)/2,ww=w*km,dx=cx-cx*km;g.drawImage(img,0,a*ih,iw,Math.max(.5,(b-a)*ih),dx,sy0-.4,ww,sy1-sy0+.8);
-  if(o.shade){const al=o.shade((a+b)/2);if(al>.003){g.fillStyle='#000';g.globalAlpha=Math.min(1,al);g.fillRect(dx,sy0-.4,ww,sy1-sy0+.8);g.globalAlpha=1}}}}
+  const km=(k0+k1)/2,ww=w*km,dx=cx-cx*km,y=Math.round(sy0),hd=Math.round(sy1)-y;if(hd<1)continue;g.drawImage(img,0,a*ih,iw,Math.max(.5,(b-a)*ih),dx,y,ww,hd);
+  if(o.shade){const al=o.shade((a+b)/2);if(al>.003){g.fillStyle='#000';g.globalAlpha=Math.min(1,al);g.fillRect(dx,y,ww,hd);g.globalAlpha=1}}}}
 function pageTurn(g,A,B,w,h,o,p){const corner=TXP(o,'corner','br'),rad=+TXP(o,'rad',.11),back=TXP(o,'back','see'),bcol=TXP(o,'bcol','#f3eee3'),shd=+TXP(o,'shadow',.7),lit=+TXP(o,'light',.6),tilt0=+TXP(o,'tilt',10);
  const DIRS={br:[1,1],bl:[-1,1],tr:[1,-1],tl:[-1,-1],r:[1,0],l:[-1,0],t:[0,-1],b:[0,1]},[dx,dy]=DIRS[corner]||DIRS.br;
  let nx=dx*w,ny=dy*h;const L0=Math.hypot(nx,ny)||1;nx/=L0;ny/=L0;const tl=(dx&&dy?dx*dy:1)*tilt0*Math.PI/180,cs=Math.cos(tl),sn=Math.sin(tl);[nx,ny]=[nx*cs-ny*sn,nx*sn+ny*cs];const tx=-ny,ty=nx;
@@ -1470,12 +1472,14 @@ fxComp=function(g,A,B,w,h,ty,o,p,seed){if(!FXI2[ty])return _fxCompX.apply(this,a
  case 'additive':{txBg(g,w,h);draw(A,Math.min(1,2-2*p));g.globalCompositeOperation='lighter';draw(B,Math.min(1,2*p));break}
  case 'chromadissolve':{txBg(g,w,h);g.globalCompositeOperation='lighter';[['#f00',0],['#0f0',.18],['#00f',.36]].forEach(([c,off],k)=>{const q=clamp((p-off*.6)/.64,0,1),qq=E.io(q),ca=chanImg(A,w,h,c,7),cb=chanImg(B,w,h,c,8);const sh=(1-Math.abs(2*q-1))*u*.012*(k-1);g.globalAlpha=1-qq;g.drawImage(ca,sh,0);g.globalAlpha=qq;g.drawImage(cb,-sh,0)});break}
  case 'noisedissolve':{const gs=Math.max(2,Math.round(u/TXP(o,'grain',160))),W2=Math.ceil(w/gs),H2=Math.ceil(h/gs),c=fxTmp(17,W2,H2),q=c.getContext('2d'),id=q.createImageData(W2,H2),D=id.data;
-  for(let i=0;i<W2*H2;i++){const n=rnd(i*.731+seed*13.1);D[i*4+3]=n<io?255:0}q.putImageData(id,0,0);const m=fxTmp(5,w,h),mq=m.getContext('2d');mq.imageSmoothingEnabled=false;mq.drawImage(c,0,0,W2*gs,H2*gs);mq.imageSmoothingEnabled=true;mq.globalCompositeOperation='source-in';mq.drawImage(B,0,0);draw(A);g.drawImage(m,0,0);break}
+  for(let i=0;i<W2*H2;i++){const n=rnd(i*.731+seed*13.1);D[i*4+3]=n<io?255:0}q.putImageData(id,0,0);const m=fxTmp(5,w,h),mq=m.getContext('2d');mq.clearRect(0,0,w,h);mq.imageSmoothingEnabled=false;mq.drawImage(c,0,0,W2*gs,H2*gs);mq.imageSmoothingEnabled=true;mq.globalCompositeOperation='source-in';mq.drawImage(B,0,0);draw(A);g.drawImage(m,0,0);break}
  case 'strobe':{const n=Math.floor(p*Math.max(.1,o.dur||.6)*TXP(o,'rate',14)),sh=p<.2?false:p>.8?true:n%2===1;draw(sh?B:A);const fl=Math.pow(env,1.5)*(n%2?.55:.15);g.globalCompositeOperation='screen';g.fillStyle='#fff';g.globalAlpha=fl;g.fillRect(0,0,w,h);break}
  /* ----- motion ----- */
  case 'bounce':{draw(A);g.fillStyle='rgba(0,0,0,'+(.5*io).toFixed(3)+')';if(!FXCLR)g.fillRect(0,0,w,h);const e=outBounce(clamp(p*1.05,0,1)),ax=d==='left'||d==='right',dx=ax?-v[0]*w*(1-e):0,dy=ax?0:(d==='up'?-1:1)*-h*(1-e);
   g.save();if(!FXCLR){g.shadowColor='rgba(0,0,0,.5)';g.shadowBlur=u*.05;g.shadowOffsetY=u*.02}g.drawImage(B,dx,dy);g.restore();break}
- case 'elastic':{const e=outElastic(clamp(p*1.08,0,1)),bx=-v[0]*w*(1-e),by=-v[1]*h*(1-e);txBg(g,w,h);g.drawImage(A,bx+v[0]*w,by+v[1]*h);g.drawImage(B,bx,by);break}
+ case 'elastic':{const x=clamp(p*1.08,0,1),e0=outElastic(x),e=e0>1?1+(e0-1)*.45:e0,bx=-v[0]*w*(1-e),by=-v[1]*h*(1-e);txBg(g,w,h);
+  if(x<.075)g.drawImage(A,bx+v[0]*w,by+v[1]*h);else{/* it swings around its place: its own edge is pulled long to fill the gap */const n=2;if(bx>0)g.drawImage(B,0,0,n,h,0,0,bx+1,h);if(bx<0)g.drawImage(B,w-n,0,n,h,w+bx-1,0,1-bx,h);if(by>0)g.drawImage(B,0,0,w,n,0,0,w,by+1);if(by<0)g.drawImage(B,0,h-n,w,n,0,h+by-1,w,1-by)}
+  g.drawImage(B,bx,by);break}
  case 'rotatezoom':{const sg=d==='right'||d==='down'?-1:1;if(pre){const q=E.io(p*2);const c=smear(A,w,h,8,(qq,f)=>{qq.translate(w/2,h/2);qq.rotate(sg*PI/4*q+f*q*.25);qq.scale(1+2.2*q+f*q*.4,1+2.2*q+f*q*.4);qq.translate(-w/2,-h/2)});g.drawImage(c,0,0)}
   else{const q=1-E.io((p-.5)*2);const c=smear(B,w,h,8,(qq,f)=>{qq.translate(w/2,h/2);qq.rotate(-sg*PI/4*q+f*q*.25);qq.scale(1+2.2*q+f*q*.4,1+2.2*q+f*q*.4);qq.translate(-w/2,-h/2)});g.drawImage(c,0,0)}break}
  case 'stretch':{const hz=d==='left'||d==='right',q=pre?E.io(p*2):1-E.io((p-.5)*2),img=pre?A:B,sx=hz?1+3.5*q:1-.2*q,sy=hz?1-.2*q:1+3.5*q;txBg(g,w,h);
@@ -1600,8 +1604,12 @@ let FXT2={
  wave:{n:'Wave warp',b:'source-over',p:[['amp','Height','rng',0,80,.5,8,'px'],['len','Wavelength','rng',10,800,1,120,'px'],['sp','Speed','rng',0,10,.1,1],['dir','Direction','sel',{h:'Side to side',v:'Up and down'},'h']],
   run:(c)=>{const o=fxp(c.slot,c.w,c.h),q=fxClear(o),A=c.f.amp*c.K,L=Math.max(4,c.f.len*c.K),ph=c.t*c.f.sp*Math.PI*2,st=Math.max(2,Math.round(2*c.K));
    if(c.f.dir==='v'){for(let x=0;x<c.w;x+=st){const dy=Math.sin(x/L*Math.PI*2+ph)*A;q.drawImage(c.src,x,0,st,c.h,x,dy,st+.5,c.h)}}else{for(let y=0;y<c.h;y+=st){const dx=Math.sin(y/L*Math.PI*2+ph)*A;q.drawImage(c.src,0,y,c.w,st,dx,y,c.w,st+.5)}}return o},replace:true},
- tex:{n:'Texture',b:'multiply',p:[['k','Texture','sel',{'r:paper':'Paper (scan)','r:crumpled':'Crumpled paper (scan)','r:oldpaper':'Old paper (scan)','r:kraft':'Kraft paper (scan)','r:cardboard':'Cardboard (scan)','r:grunge':'Grunge stains (scan)','b:canvas':'Canvas weave','b:newsprint':'Newsprint','b:dots':'Dot pattern'},'r:paper'],['sc','Scale','rng',.2,4,.05,1]],
-  run:(c)=>{const o=fxp(c.slot,c.w,c.h),q=fxClear(o);let img=null;try{img=texSrc(c.f.k)}catch(e){}if(img&&(img.width||img.naturalWidth)){const pat=q.createPattern(img,'repeat');if(pat&&pat.setTransform)pat.setTransform(new DOMMatrix().scale(c.f.sc*c.K*2));q.fillStyle=pat||'#888'}else q.fillStyle='#c8bfae';q.fillRect(0,0,c.w,c.h);q.globalCompositeOperation='destination-in';q.drawImage(c.src,0,0);q.globalCompositeOperation='source-over';return o},mask:true}};
+ tex:{n:'Texture',b:'multiply',p:[['k','Texture','sel',{'r:paper':'Paper (scan)','r:crumpled':'Crumpled paper (scan)','r:oldpaper':'Old paper (scan)','r:kraft':'Kraft paper (scan)','r:cardboard':'Cardboard (scan)','r:grunge':'Grunge stains (scan)','b:canvas':'Canvas weave','b:newsprint':'Newsprint','b:dots':'Dot pattern'},'r:paper'],['sc','Size','rng',.1,4,.05,1,'×'],['boil','Boil','rng',0,24,1,0,'/s']],
+  run:(c)=>{const o=fxp(c.slot,c.w,c.h),q=fxClear(o);let img=null;try{img=texSrc(c.f.k)}catch(e){}if(c.f.fix&&c.at){/* it stays on the item: it moves, turns and grows with it */
+   if(!img)return null;const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height,a=c.at,step=c.f.boil>0?Math.floor(c.t*c.f.boil):0,r=k=>rnd(step*5.17+k+hashId(c.el.id)%101),fx=step&&r(1)>.5?-1:1,fy=step&&r(2)>.5?-1:1,sc=Math.max(.05,c.f.sc)*a.k;q.save();
+   if(String(c.f.k).startsWith('a:')){const w=Math.max(1,a.hw*2),h=Math.max(1,a.hh*2),s=Math.max(w/iw,h/ih)*Math.max(.05,c.f.sc)*1.08;q.translate(a.x,a.y);q.rotate(a.r);q.scale(a.k,a.k);if(step)q.translate((r(3)-.5)*w*.04,(r(4)-.5)*h*.04);q.scale(fx,fy);q.drawImage(img,-iw*s/2,-ih*s/2,iw*s,ih*s)}
+   else{const pat=q.createPattern(img,'repeat');try{pat.setTransform(new DOMMatrix().translate(a.x,a.y).rotate(a.r*180/Math.PI).translate(r(3)*iw*sc,r(4)*ih*sc).scale(sc*fx,sc*fy))}catch(e){}q.fillStyle=pat;q.fillRect(0,0,c.w,c.h)}q.restore();q.fillStyle='transparent'}
+   else if(img&&(img.width||img.naturalWidth)){const pat=q.createPattern(img,'repeat');if(pat&&pat.setTransform)pat.setTransform(new DOMMatrix().scale(c.f.sc*c.K*2));q.fillStyle=pat||'#888'}else q.fillStyle='#c8bfae';q.fillRect(0,0,c.w,c.h);q.globalCompositeOperation='destination-in';q.drawImage(c.src,0,0);q.globalCompositeOperation='source-over';return o},mask:true}};
 let GRT={tiles:[],sz:0};
 function grainTiles(){if(GRT.tiles.length)return GRT.tiles;const S=256;for(let k=0;k<6;k++){const c=document.createElement('canvas');c.width=c.height=S;const q=c.getContext('2d'),id=q.createImageData(S,S),D=id.data;let sd=k*9973+1;const r=()=>{sd=(sd*16807)%2147483647;return sd/2147483647};
   for(let i=0;i<S*S;i++){/* sum of 3 uniforms ≈ gaussian */const v=(r()+r()+r())/3,cv=[(r()-.5)*.35,(r()-.5)*.35,(r()-.5)*.35];const g=128+(v-.5)*255*1.6;D[i*4]=clamp(g+cv[0]*255,0,255);D[i*4+1]=clamp(g+cv[1]*255,0,255);D[i*4+2]=clamp(g+cv[2]*255,0,255);D[i*4+3]=255}
@@ -1747,10 +1755,10 @@ export function effectLayers(g, el, t, draw) {
   const lk = el.look, L0 = (el.fxs || []).filter((f) => f.on !== false && FXT2[f.type]), glow = lk.glow, L = lk.half > 0 ? L0.concat([{ id: '_ht', type: 'halftone', blend: 'source-over', amt: 1, f: { cell: lk.half, mode: 'own' } }]) : L0; if (deep > 2) return draw(g);
   const GW = g.canvas.width, GH = g.canvas.height, M = g.getTransform(), k = Math.hypot(M.a, M.b) || K, base = 50 * deep, b = elBox(el, t), xs = [], ys = []; for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) { xs.push(M.a * x + M.c * y + M.e); ys.push(M.b * x + M.d * y + M.f); }
   const bx = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) }; let reach = 8; L.forEach((f) => (reach = Math.max(reach, fxReach(f, k)))); if (glow) reach = Math.max(reach, (lk.glowSize || 18) * k * 5.8);
-  let x0 = clamp(Math.floor(bx.x0 - reach), 0, GW), y0 = clamp(Math.floor(bx.y0 - reach), 0, GH), x1 = clamp(Math.ceil(bx.x1 + reach), 0, GW), y1 = clamp(Math.ceil(bx.y1 + reach), 0, GH); if (!(x1 > x0 + 1 && y1 > y0 + 1)) { x0 = y0 = 0; x1 = GW; y1 = GH; } const w = x1 - x0, h = y1 - y0; deep++;
+  let x0 = clamp(Math.floor(bx.x0 - reach), 0, GW), y0 = clamp(Math.floor(bx.y0 - reach), 0, GH), x1 = clamp(Math.ceil(bx.x1 + reach), 0, GW), y1 = clamp(Math.ceil(bx.y1 + reach), 0, GH); if (!(x1 > x0 + 1 && y1 > y0 + 1)) { x0 = y0 = 0; x1 = GW; y1 = GH; } const w = x1 - x0, h = y1 - y0; deep++; let at = null; if (L.some((f) => f.type === 'tex' && f.f && f.f.fix)) { const G = placeOf(el, t); at = { x: M.a * G.X + M.c * G.Y + M.e - x0, y: M.b * G.X + M.d * G.Y + M.f - y0, r: (G.rot * Math.PI) / 180 + Math.atan2(M.b, M.a), k: G.sc * k, hw: G.hw, hh: G.hh }; }
   try { const lay = fxp(base, w, h), q = fxClear(lay); q.setTransform(M.a, M.b, M.c, M.d, M.e - x0, M.f - y0); draw(q); const box = { x0: bx.x0 - x0, y0: bx.y0 - y0, x1: bx.x1 - x0, y1: bx.y1 - y0 }; let acc = lay, flip = 1;
     const step = (img, blend, amt, full) => { const out = fxp(base + flip, w, h), o = fxClear(out); flip = flip === 1 ? 2 : 1; o.drawImage(acc, 0, 0); o.globalAlpha = clamp(amt, 0, 1); o.globalCompositeOperation = blend === 'behind' ? 'destination-over' : blend || 'source-over'; full ? o.drawImage(img, 0, 0, w, h) : o.drawImage(img, 0, 0); o.globalAlpha = 1; o.globalCompositeOperation = 'source-over'; acc = out; };
-    L.forEach((f, i) => { const T = FXT2[f.type], ff = Object.assign(fxDefaults(f.type), f.f || {}); let img; try { img = T.run({ src: acc, base: lay, w, h, K: k, t, el, f: ff, box, slot: base + 3 + (i % 3) * 4 }); } catch (e) { console.warn('effect', f.type, e); return; } if (!img) return; let amt = f.amt == null ? 1 : +f.amt; if (T.amtAlpha) amt *= clamp(+ff[T.amtAlpha], 0, 1); step(img, f.blend || T.b, amt, img.width !== w || img.height !== h); });
+    L.forEach((f, i) => { const T = FXT2[f.type], ff = Object.assign(fxDefaults(f.type), f.f || {}); let img; try { img = T.run({ src: acc, base: lay, w, h, K: k, t, el, at, f: ff, box, slot: base + 3 + (i % 3) * 4 }); } catch (e) { console.warn('effect', f.type, e); return; } if (!img) return; let amt = f.amt == null ? 1 : +f.amt; if (T.amtAlpha) amt *= clamp(+ff[T.amtAlpha], 0, 1); step(img, f.blend || T.b, amt, img.width !== w || img.height !== h); });
     if (glow) { const ga = lk.glowAmt == null ? 1 : +lk.glowAmt, img = deepGlow(acc, w, h, (lk.glowSize || 18) * k * 2.6, ga * 1.1, 0.62, lk.glowColor || null, 1.2, base + 30); step(img, 'screen', 1, true); if (ga > 1.3) step(img, 'lighter', Math.min(1, (ga - 1.3) * 0.6), true); }
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = lk.blend && BLENDS[lk.blend] ? lk.blend : 'source-over'; if (hasFilter) g.filter = 'none'; g.drawImage(acc, x0, y0); g.restore(); } finally { deep--; }
 }
@@ -1760,7 +1768,7 @@ export function lightItem(c, scene, u, z) { if (!isLit(scene)) return; canvasSiz
 export async function seekClips(t) { await Promise.all(P.els.map((e) => { if (!isO(e) || !e.ov || e.ov.kind !== 'clip' || e.hidden || t < e.start - 1e-6 || t > e.end + 1e-6) return null; const v = clipVidFor(e); if (!v) return null; return (async () => { if (!(v.duration > 0)) await new Promise((r) => { const z = setTimeout(r, 15000); v.addEventListener('loadeddata', () => { clearTimeout(z); r(); }, { once: true }); }); v.pause(); const u = clipU(e, t); if (Math.abs(v.currentTime - u) < 0.004) return; await new Promise((r) => { const z = setTimeout(r, 2500); v.addEventListener('seeked', () => { clearTimeout(z); r(); }, { once: true }); v.currentTime = u; }); })(); })); }
 export const wrapFx = (fn) => fn;
 /** textures and footage that still have to load before a frame is final */
-export async function ready() { await fontsFor(P.els.map((e) => ({ ...(e.it || e), type: (e.it || e).type }))); const L = [...document.fonts].filter((f) => f.status === 'loading').map((f) => f.loaded.catch(() => {})); for (const e of P.els) { const k = (e.ov && e.ov.kind === 'texture' && e.ov.tex) || e.look.tex; if (k) texSrc(k); if (e.type === 'overlay' && e.ov && e.ov.kind === 'dust') texSrc('r:dust'); } for (const k in rtxImg) { const i = rtxImg[k]; if (i && i.decode && !i.complete) L.push(i.decode().catch(() => {})); } await Promise.all(L); }
+export async function ready() { await fontsFor(P.els.map((e) => ({ ...(e.it || e), type: (e.it || e).type }))); const L = [...document.fonts].filter((f) => f.status === 'loading').map((f) => f.loaded.catch(() => {})); for (const e of P.els) { const k = (e.ov && e.ov.kind === 'texture' && e.ov.tex) || e.look.tex; if (k) texSrc(k); for (const f of e.fxs || []) if (f.type === 'tex' && f.f && f.f.k) texSrc(f.f.k); if (e.type === 'overlay' && e.ov && e.ov.kind === 'dust') texSrc('r:dust'); } for (const k in rtxImg) { const i = rtxImg[k]; if (i && i.decode && !i.complete) L.push(i.decode().catch(() => {})); } await Promise.all(L); }
 /** fonts finished loading: measure every text again */
 export const clearText = () => { txCache.clear(); shCache.clear(); };
 

@@ -30,7 +30,7 @@ function heavy(name) { const I = A.media.get(name)?.m3?.info; if (!I) return; co
 export function modelItem(name, m3 = {}) { heavy(name); const [a, b] = span(); return put(M.mkItem('image', a, b, { name: name.replace(/\.glb$/i, ''), media: name, size: A.P.size[0], m3: newModel(m3) }), 'Added a 3D model'); }
 export function animItem(name, title, meta = {}) { const a = A.media.get(name), t = M.frame(A.P, Math.min(A.t, M.total(A.P) - 0.1)), d = (a && a.dur) || 4, k = a && a.w ? Math.min(A.P.size[0], (A.P.size[1] * a.w) / a.h) : A.P.size[0]; return put(M.mkItem('image', t, M.r3(t + d), { name: title || 'Animation', media: name, size: Math.round(k), space: 'screen', ...meta }), 'Added an animation'); }
 export const highlight = (it, o) => { it.hl = [...(it.hl || []), mkHL(o)]; commit('Added a highlight'); };
-export const layer = (it, type) => { const T = D.FXT2[type]; it.layers = [...(it.layers || []), { id: D.uid('f'), type, on: true, blend: T.b || 'source-over', amt: 1, f: D.fxDefaults(type) }]; commit('Added ' + T.n.toLowerCase()); };
+export const layer = (it, type) => { const T = D.FXT2[type]; it.layers = [...(it.layers || []), { id: D.uid('f'), type, on: true, blend: T.b || 'source-over', amt: 1, f: { ...D.fxDefaults(type), ...(type === 'tex' ? { fix: 1 } : {}) } }]; commit('Added ' + T.n.toLowerCase()); };
 
 /* ---- the main video ---- */
 export function mainVideo(name) { const a = A.media.get(name); if (!a || a.kind !== 'video') return; A.P.main = { media: name, vol: 1, pcs: [{ t: 0, s: 0, d: M.r3(a.dur), r: 1, v: 1 }], off: {} }; A.P.items = A.P.items.filter((i) => !i.main); commit('Set the main video'); emit('rows'); }

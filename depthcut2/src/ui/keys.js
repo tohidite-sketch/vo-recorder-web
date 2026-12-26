@@ -3,7 +3,7 @@
 import { A, commit } from './state.js';
 import * as M from '../core/model.js';
 let it = null; /** the item whose panel is being made */
-export const bind = (x) => { it = x && x.k && !x.caps && !x.who && x.type !== 'group' ? x : null; }; export const bound = () => it;
+export const bind = (x) => { it = x && x.k && !x.caps && !x.who ? x : null; }; export const bound = () => it;
 const SKIP = new Set(['k', 'a', 'kn', 'id', 'type', 'name', 'start', 'end', 'trim', 'parent', 'space', 'in', 'out', 'caps', 'pcs', 'strokes', 'media', 'm3', 'map', 'rig', 'cb', 'who', 'clean', 'was', 'stick', 'on', 'fo', 'draw', 'shp', 'text', 'stagger', 'pivot', 'apSp', 'hiT', 'dr', 'crop', 'fr']), NOT = /(^|\.)(adur|odur|stag|sp|run|glowT|w|ps|spd|speed|dur|din|dout|at|outDur|seed|boil|n|weight|hiW)$/;
 function leaves(o, p, out, deep) { for (const k in o) { if (!p && SKIP.has(k)) continue; const v = o[k], q = p ? p + '.' + k : k; if (typeof v === 'number' || (typeof v === 'string' && v.length < 40)) out.set(q, v); else if (v && typeof v === 'object' && deep < 5 && !(Array.isArray(v) && v.length > 12)) leaves(v, q, out, deep + 1); } return out; }
 /** where a control keeps its value: 'look.glow', 'tx.track' … or null */

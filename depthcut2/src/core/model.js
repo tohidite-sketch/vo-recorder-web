@@ -51,7 +51,7 @@ export const TX = () => ({ font: 'Montserrat', weight: 800, italic: false, track
 /** how a scene leaves: a hard cut, until a transition is chosen */
 export const cutOut = () => ({ type: 'cut', dur: 0.6, tdir: '', ease: 'inout', str: 0.5, mblur: true, fill: 1, swap: 'hard', zdir: 'in', zio: 'in', soft: 6, edge: 'outline', dir: 'auto', fx: {} });
 export function mkScene(o = {}) {
-  return Object.assign({ id: uid('s'), name: 'Scene', dur: 4, note: '', bg: '#000000', dof: 0, drift: 0, grade: 'none', choppy: 0, moves: [], flow: true, lead: 0.35, c3: 1, cam: { on: true, dof: false, smooth: true, begin: false, end: 1, a: Object.fromEntries(CAMK.map((q) => [q, CAM[q].d])), k: {} }, blur: 'auto', lights: null, out: cutOut() }, o);
+  return Object.assign({ id: uid('s'), name: 'Scene', dur: 4, note: '', bg: '#000000', dof: 0, drift: 0, grade: 'none', choppy: 0, moves: [], flow: true, lead: 0.35, c3: 1, cam: { on: true, dof: false, smooth: true, begin: false, end: 0, a: Object.fromEntries(CAMK.map((q) => [q, CAM[q].d])), k: {} }, blur: 'auto', lights: null, out: cutOut() }, o);
 }
 /** a moment kept to thousandths, never later than the frame it belongs to, so an item is there from its very first frame */
 /** item times are kept to the microsecond, never past the frame they belong to */
@@ -161,7 +161,7 @@ function syncOn(P) { if (P.items.some((i) => i.on && !byId(P, i.on.id))) P.items
 /** the things written on an object */
 export const onIt = (P, id) => P.items.filter((x) => x.on && x.on.id === id);
 /** moves an item in time, and what is written on it */
-export function shiftAll(P, it, dt) { shiftItem(it, dt); if (it.m3) for (const k of onIt(P, it.id)) shiftItem(k, dt); }
+export function shiftAll(P, it, dt) { shiftItem(it, dt); if (it.type === 'group') for (const k of P.items) if (k.parent === it.id) shiftAll(P, k, dt); if (it.m3) for (const k of onIt(P, it.id)) shiftItem(k, dt); }
 /** a cut-out person stands right in front of its video. Only what is marked for it (bh) stands between the two; everything else is in front of the person */
 export function layWho(P) {
   const W = P.items.filter((i) => i.who); if (!W.length) return; const meets = (i, w) => i.start < w.end - 0.02 && i.end > w.start + 0.02, free = (i) => !i.who && !i.main && !i.plate && !i.caps && i.type !== 'fx', back = (i) => !!(i.bh || (i.parent && (byId(P, i.parent) || {}).bh));

@@ -6,6 +6,8 @@ import { view_, setEnv } from './env.js';
 const SH2 = { polygon: 'poly' }, OUT2 = { black: 'fadeblack', flash: 'fadewhite' };
 const HL = { region: null, edge: 'glow', edgeC: '#ffd21f', edgeW: 8, ov: 'shine', ovC: '#ffffff', spot: 'none', at: 0, dur: 0, speed: 1, din: 0, dout: 0 };
 export const mkHL = (o = {}) => ({ id: D.uid('h'), ...HL, ...o });
+/** print dots from before are the same thing as the halftone effect, so they join the list of effects */
+export function dotsToLayer(it) { const L = it.look; if (!L || !(L.half > 0) || (it.k && (it.k['~look.half'] || it.k['look.half']))) return; it.layers = [...(it.layers || []), { id: D.uid('f'), type: 'halftone', on: true, blend: 'source-over', amt: 1, f: { ...D.fxDefaults('halftone'), cell: L.half, mode: 'own' } }]; delete L.half; }
 export function fixItem(it) {
   it.look = Object.assign(LOOK(), it.look);
   if (it.type === 'text') it.tx = Object.assign(TX(), it.tx);
@@ -17,6 +19,7 @@ export function fixItem(it) {
   if (it.type === 'char') { it.cb = D.cleanCb(it.cb || {}); it.rig = D.cleanRig(it.rig || { kind: 'parts' }); }
   else if (it.rig) it.rig = D.cleanRig(it.rig);
   if (it.layers) it.layers = D.cleanFxs(it.layers);
+  dotsToLayer(it);
   if (it.look.rough) it.look.rough = D.cleanEdge(it.look.rough);
   if (it.m3) { const m = newModel(it.m3); m.v = { ...V0, ...m.v }; for (const k in m.pt || {}) m.pt[k] = { keys: [], ...m.pt[k], v: { ...P0, ...m.pt[k].v } }; it.m3 = m; }
   if (it.hl) it.hl = it.hl.map((h) => mkHL(h));

@@ -1,7 +1,7 @@
 // The controls every panel is made of: numbers, switches, colours, choices, folding sections.
 import { emit, commit, redraw } from './state.js';
 import * as M from '../core/model.js';
-import { h, icon, touch } from './dom.js';
+import { h, icon, touch, tapped } from './dom.js';
 import { track } from './keys.js';
 const L = { live: [] };
 export const live = () => L.live; export const resetLive = () => (L.live = []);
@@ -41,7 +41,7 @@ export const pickOne = (name, map, v, f, sub) => h('label.pk', null, h('span', n
 const open = {}; export function fold(key, title, on, ...k) { const d = h('details.sec.fold', { open: open[key] ?? on }, h('summary', null, h('span', null, title), icon('down')), k); d.addEventListener('toggle', () => { open[key] = d.open; }); return d; }
 export const unfold = (key) => { open[key] = true; };
 export const gap = (px = 8) => h('div', { style: { height: px + 'px' } });
-export const hint = (t) => h('p.hint', null, t);
+export const hint = (t) => h('p.hint', null, tapped(t));
 export const text = (name, v, f, rows) => { const e = rows ? h('textarea.ta', { 'aria-label': name }) : h('input.nf.wide', { type: 'text', 'aria-label': name }); e.value = v || ''; e.addEventListener('input', () => { f(e.value); redraw(); }); e.addEventListener('change', () => commit(name)); e.addEventListener('keydown', (q) => { q.stopPropagation(); if (!rows && q.key === 'Enter') e.blur(); }); return e; };
 /** a colour that can also be off */
 export const colorOff = (name, v, d, f) => h('div', null, tog(name, !!v, (x) => { f(x ? d : ''); commit(name); }), v ? color('Colour', v, f) : null);

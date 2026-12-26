@@ -96,6 +96,8 @@ export function drawReal(g, P, L, X, cam) {
   if (n < 2) { const r = draw0(g, P, L, X, cam); took3 = took3 * 0.8 + (performance.now() - T0) * 0.2; return r; }
   let fine = true; const c = meanOf('r3m', n, cam.W, cam.H, (k, i) => { const t1 = performance.now(); fine = draw0(k.getContext('2d'), P, go.map((q) => (q.sh ? { ...q, ps: q.sh.a + ((q.sh.b - q.sh.a) * (i + 0.5)) / n } : q)), X, cam) && fine; took3 = took3 * 0.8 + (performance.now() - t1) * 0.2; }); if (!fine) return false; g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.drawImage(c, 0, 0); g.restore(); return true;
 }
+/** how far an item stands from the camera, to put things in their order */
+export function farOf(P, q, X, cam) { if (isReal(q.it)) { const b = bodyFor(P, q.it, q.t, X.media, cam); return b ? project(cam, b.at)[2] : 0; } const p = placeOf(P, q.it, q.t, X.media, cam); return p ? project(cam, p.base || p.at)[2] : 0; }
 let took3 = 6; /** motion blur of an item. What is written on an object goes with the object */
 const blurs = (P, it) => { if (it.look.mblur) return true; const o = it.on && P.items.find((x) => x.id === it.on.id); return !!(o && o.look.mblur); };
 /** how far an item goes in the picture while the shutter is open, turning included */

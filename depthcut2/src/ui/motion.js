@@ -1,10 +1,10 @@
 // Movement: every way of coming in, going out and moving, each shown as a small moving picture with the person's own words or picture.
 import { KEY } from './look.js';
-import { A, on, emit, commit, select, items, redraw, seek } from './state.js';
+import { A, on, emit, commit, select, items, redraw, seek, inside, hooks } from './state.js';
 import * as M from '../core/model.js';
-import { h, fill, icon, btn, ib, calm, toast, menu } from './dom.js';
+import { h, fill, icon, shapeIcon, btn, ib, calm, toast, menu, pop } from './dom.js';
 import { sec, num, tog, seg, hint, gap, fold, pickOne, plain } from './controls.js';
-import { render } from '../render/frame.js';
+import { render, geom } from '../render/frame.js';
 import { setEnv } from '../pack/env.js';
 import { FXEL, FXINFO, SHAPELIB, mkSh } from '../pack/draw.js';
 import { TXANIM } from '../render/text.js';
@@ -13,15 +13,23 @@ import { ease } from '../core/ease.js';
 import { sweep } from './keys.js';
 import { nameOf, iconOf } from './panels.js';
 import { keepPlace } from './order.js';
-import { shapeIcon } from './toolicons.js';
 /* ---- the small moving pictures: only those in sight are drawn, a few in every frame ---- */
 const W = 480, H = 300, alive = new Set(); let raf = 0, turn = 0;
-function tick(now) { raf = 0; const L = [...alive].filter((x) => { if (!x.e.isConnected) { alive.delete(x); return false; } return x.on; }); if (!L.length) return; raf = requestAnimationFrame(tick); if (document.hidden || A.playing || A.scrub || A.hand || A.making || calm()) return; const t0 = performance.now(); let did = 0; for (let i = 0; i < L.length && performance.now() - t0 < 5; i++) { const x = L[(turn + i) % L.length]; if (now - x.at < 60) continue; x.at = now; paint(x, ((now - x.t0) / 1000) % x.len); did = i + 1; } turn = (turn + did) % L.length; if (did && A.P) setEnv({ P: A.P, st: M.starts(A.P) }); }
-function paint(x, t) { try { x.draw(x.g, t); } catch (e) { console.warn('preview', e); alive.delete(x); } }
+function tick(now) { raf = 0; const L = [...alive].filter((x) => { if (!x.e.isConnected) { alive.delete(x); return false; } return x.on; }); if (!L.length) return; raf = requestAnimationFrame(tick); if (document.hidden || A.playing || A.scrub || A.hand || A.making || calm()) return; const t0 = performance.now(); let did = 0; for (let i = 0; i < L.length && performance.now() - t0 < 5; i++) { const x = L[(turn + i) % L.length]; if (now - x.at < (x.gap || 60)) continue; x.at = now; paint(x, ((now - x.t0) / 1000) % x.len); did = i + 1; } turn = (turn + did) % L.length; if (did && A.P) setEnv({ P: A.P, st: M.starts(A.P) }); }
+/* on an iPad a small picture has to be finished before the next one is begun, because they share their drawing tables */
+const APPLE = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Android|Edg/.test(navigator.userAgent);
+function paint(x, t) { try { x.draw(x.g, t); if (APPLE) x.g.getImageData(0, 0, 1, 1); } catch (e) { console.warn('preview', e); alive.delete(x); } }
 const eye = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver((L) => { for (const q of L) { const x = q.target._x; if (!x) continue; x.on = q.isIntersecting; if (x.on) { paint(x, x.still); if (A.P) setEnv({ P: A.P, st: M.starts(A.P) }); if (!raf) raf = requestAnimationFrame(tick); } } }, { rootMargin: '30px' });
 export function moving(draw, len, still, w = 168, hh = 104) { const c = h('canvas', { width: w, height: hh, 'aria-hidden': 'true' }), x = { e: c, g: c.getContext('2d', { alpha: false }), draw, len, still, on: false, at: 0, t0: performance.now() }; c._x = x; alive.add(x); if (eye) eye.observe(c); return c; }
+/** a small copy of a group with all its parts */
+export function miniGroup(it, o, end) {
+  const K = inside(it.id).filter((k) => k.type !== 'fx' && k.type !== 'legacy' && !k.on && !k.hidden).slice(0, 16), [w, hh] = A.P.size, h1 = (w * H) / W, ky = hh / h1; if (!K.length) return null; const t = Math.max(it.start, Math.min(it.end - 1e-3, A.t)), now = K.filter((k) => t >= k.start && t < k.end), L = now.length ? now : K, mid = hooks.middle(L.filter((k) => k.type !== 'group')), id = (x) => (x === it.id ? 'mini' : 'm' + x);
+  const P = M.mkProject({ size: [w, h1], scenes: [M.mkScene({ dur: end + 0.5, bg: '#2b2d32' })] }), still = { start: 0, end, fo: null, fp: null, lp: null, k: {}, space: 'screen', in: { k: 'none', d: 0.3 }, out: { k: 'none', d: 0.3 } }; const kid = (k) => { const v = M.valuesAt(k, Math.max(k.start, Math.min(k.end, t))); return { ...k, ...still, trim: Math.max(0, t - k.start) + (k.trim || 0), id: id(k.id), parent: id(k.parent), a: { ...v, y: v.y * ky }, ...(k.pivot ? { pivot: [k.pivot[0], k.pivot[1] * ky] } : {}) }; };
+  const g = { ...it, ...still, stagger: 0, id: 'mini', parent: null, pivot: [mid[0], mid[1] * ky], a: { ...it.a, x: 0.5, y: 0.5, sc: 1, rot: 0, op: 1, blur: 0, rx: 0, ry: 0, dz: 0, sx: 1, sy: 1 } }; P.items = [...L.map(kid), g]; const G = geom(P, g, 1, A.media); if (G && G.hw > 1) { g.a.sc = Math.min((w * 0.4) / G.hw, (h1 * 0.38) / G.hh); } Object.assign(g, o(g), { id: 'mini' }); return P;
+}
 /** a small copy of the item, alone in the middle */
-function mini(it, o, end = 12) {
+export function mini(it, o, end = 12) {
+  if (it.type === 'group') { const P = miniGroup(it, o, end); if (P) return P; }
   const a = it.media && A.media.get(it.media), base = { fo: null, fp: null, parent: null, stick: null, on: null, lp: null, rev: null, mo: null, k: {}, a: {}, space: 'screen', depth: 0, start: 0, end, trim: 0, in: { k: 'none', d: 0.3 }, out: { k: 'none', d: 0.3 } }; let n;
   if (it.type === 'text' && !it.caps) { const t = (it.text || 'Your text').replace(/\*/g, '').trim().split(/\s+/).slice(0, 2).join(' ').slice(0, 14) || 'Text'; n = { ...it, ...base, text: t, tx: { ...it.tx, anim: 'none', out: 'none', curve: 0, box: it.tx.box }, size: Math.min(120, (W * 1.35) / Math.max(3, t.length)) }; }
   else if (it.type === 'image' && a && a.kind === 'image' && !it.m3) { const d = A.media.dims(it.media) || [16, 9], q = d[1] / d[0]; n = { ...it, ...base, tile: null, plate: false, main: false, size: q > 0.6 ? 190 / q : 300, look: { ...it.look, glow: 0, spill: 0, shadow: 0 }, layers: null, hl: null }; }
@@ -74,11 +82,16 @@ export function pathSec(it) {
   return sec('Goes along a line', num('Where on it', { min: 0, max: 1, step: 0.005, d: 0, pct: 1 }, () => it.fp.p, (v) => (it.fp.p = v)), tog('Turns with the line', !!f.turn, (v) => { f.turn = v ? 1 : 0; commit('Turns with the line'); }), tog('The other way round', !!f.rev, (v) => { f.rev = v ? 1 : 0; commit('The other way round'); }), tog('Show the line', !o.hidden, (v) => { o.hidden = !v; commit(v ? 'Showed the line' : 'Hid the line'); }), h('div.row', null, btn('Another line', (e) => wayMenu(e.currentTarget, it), 'ghost'), btn('Leave the line', () => { keepPlace(it, () => { delete it.fp; delete it.k['~fp.p']; }); commit('Left the line'); }, 'ghost')));
 }
 /* ---- one shape becomes another ---- */
-export function morphSec(it) {
-  if (it.type !== 'shape' || !it.sh || it.dr || ['pen', 'line', 'check'].includes(it.shape)) return null; const m = it.mo, room = it.end - it.start;
-  const pick = (k) => { const v = m ? m.v : 0; it.mo = { to: { shape: k, sh: mkSh(k, { rad: it.sh.rad }) }, v }; if (!m) { const t0 = A.t > it.start + 0.05 && A.t < it.end - 0.3 ? M.frame(A.P, A.t) : it.start + room * 0.25; sweep(it, 'mo.v', 'Change of shape', 0, 1, t0, Math.min(it.end, t0 + Math.min(0.8, room * 0.4))); } commit('Changes into another shape'); if (!m) { seek(it.k['~mo.v'][0].t - 0.2); emit('playfor', 1.4); } };
-  return fold('mvmorph', 'Changes into another shape', !!m, h('div.shpk', null, SHAPELIB.filter(([k]) => !['line', 'check'].includes(k) && k !== it.shape).map(([k, n]) => h('button', { type: 'button', title: n, 'aria-label': n, cls: m && m.to.shape === k ? 'on' : '', onclick: () => pick(k) }, shapeIcon(k)))),
-    m && [num('Changed', { min: 0, max: 1, step: 0.01, d: 0, pct: 1 }, () => it.mo.v, (v) => (it.mo.v = v)), num('Its size', { min: 0.2, max: 3, step: 0.05, d: 1, u: '×' }, () => it.mo.to.k || 1, (v) => (it.mo.to.k = v), { nk: 1 }), h('div.row', null, btn('And back again', () => { const tr = it.k['~mo.v']; if (!tr) return toast('Add keyframes to Changed first.'); const a = tr.at(-1).t, t = Math.min(it.end - 0.1, a + 0.6); tr.push({ t: M.r3(t), v: tr.at(-1).v, e: 'inout' }, { t: M.r3(Math.min(it.end, t + 0.8)), v: 0, e: 'inout' }); commit('And back again'); seek(a); emit('playfor', 1.8); }, 'ghost'), btn('Do not change', () => { delete it.mo; delete it.k['~mo.v']; commit('Keeps its shape'); }, 'ghost'))]);
+export const canMorph = (it) => !!it && it.type === 'shape' && !!it.sh && !it.dr && !['pen', 'line', 'check'].includes(it.shape);
+export const morphSec = (it) => (canMorph(it) ? fold('mvmorph', 'Changes into another shape', !!it.mo, morphBody(it)) : null);
+/** the same in a small window at the button in the bar near the shape */
+on('reshape', (at, it) => pop(at, 'Change shape', (redo) => { const q = byNow(it.id); return q ? [h('p.hint', null, 'Press a shape. This one turns into it, from the playhead on.'), morphBody(q, () => redo(redo))] : []; }));
+const byNow = (id) => { const x = M.byId(A.P, id); return canMorph(x) ? x : null; };
+function morphBody(it, again) {
+  const m = it.mo, room = it.end - it.start;
+  const pick = (k) => { const v = m ? m.v : 0; it.mo = { to: { shape: k, sh: mkSh(k, { rad: it.sh.rad }) }, v }; if (!m) { const t0 = A.t > it.start + 0.05 && A.t < it.end - 0.3 ? M.frame(A.P, A.t) : it.start + room * 0.25; sweep(it, 'mo.v', 'Change of shape', 0, 1, t0, Math.min(it.end, t0 + Math.min(0.8, room * 0.4))); } commit('Changes into another shape'); if (again) again(); if (!m) { seek(it.k['~mo.v'][0].t - 0.2); emit('playfor', 1.4); } };
+  return [h('div.shpk', null, SHAPELIB.filter(([k]) => !['line', 'check'].includes(k) && k !== it.shape).map(([k, n]) => h('button', { type: 'button', title: n, 'aria-label': n, cls: m && m.to.shape === k ? 'on' : '', onclick: () => pick(k) }, shapeIcon(k)))),
+    m && [num('Changed', { min: 0, max: 1, step: 0.01, d: 0, pct: 1 }, () => it.mo.v, (v) => (it.mo.v = v)), num('Its size', { min: 0.2, max: 3, step: 0.05, d: 1, u: '×' }, () => it.mo.to.k || 1, (v) => (it.mo.to.k = v), { nk: 1 }), h('div.row', null, btn('And back again', () => { const tr = it.k['~mo.v']; if (!tr) return toast('Add keyframes to Changed first.'); const a = tr.at(-1).t, t = Math.min(it.end - 0.1, a + 0.6); tr.push({ t: M.r3(t), v: tr.at(-1).v, e: 'inout' }, { t: M.r3(Math.min(it.end, t + 0.8)), v: 0, e: 'inout' }); commit('And back again'); seek(a); emit('playfor', 1.8); }, 'ghost'), btn('Do not change', () => { delete it.mo; delete it.k['~mo.v']; commit('Keeps its shape'); if (again) again(); }, 'ghost'))]];
 }
 /* ---- taking the movement of one item to others, and keeping it ---- */
 const WORDS = ['anim', 'adur', 'stag', 'out', 'odur'], cp = (v) => (v == null ? v : structuredClone(v)); let clip = null;

@@ -1,7 +1,7 @@
 // Hold or keep moving: what happens at each keyframe, and in each pause between two animations.
 //   k.g  the move flows through this key without stopping (on the first key: already moving; on the last: drifts on, 1–3 = how)
 //   k.z  this key only ended a pause; the pause is being glided through, so the key is passed over
-import { mix, progress, sortKeys } from './keys.js';
+import { mix, progress, sortKeys, felt, feltSlope } from './keys.js';
 export const GROUPS = { pos: ['Position', ['x', 'y']], sc: ['Scale', ['sc']], st: ['Width and height', ['sx', 'sy']], rot: ['Rotation', ['rot']], op: ['Opacity', ['op']], dz: ['Push back', ['dz']], tilt: ['3D turn', ['rx', 'ry']], blur: ['Blur', ['blur']], bri: ['Brightness', ['bri']] };
 export const CGROUPS = { move: ['Slide', ['x', 'y']], z: ['Travel', ['z']], lens: ['Lens', ['zoom']], turn: ['Pan and tilt', ['pan', 'tilt', 'roll']], focus: ['Focus', ['focus', 'fstop']] };
 /** the view of a map: where it looks, how close, how tilted and turned */
@@ -17,7 +17,7 @@ export function flowAt(tr, t, def) {
   const K = tr.filter((k) => !k.z), n = K.length - 1; if (n < 0) return def; if (n < 1 || t <= K[0].t) return K[0].v; const d = []; for (let i = 0; i < n; i++) d.push((K[i + 1].v - K[i].v) / Math.max(1e-4, K[i + 1].t - K[i].t));
   const slope = (i) => { if (!K[i].g || K[i].e === 'hold' || (K[i + 1] && K[i + 1].e === 'hold')) return 0; if (!i) return d[0] * 0.9; if (i === n) return d[n - 1] * (K[n].g === 3 ? 0.3 : K[n].g === 2 ? 0.45 : 0.35); const a = d[i - 1], b = d[i]; if (a * b <= 0) return 0; const h0 = K[i].t - K[i - 1].t, h1 = K[i + 1].t - K[i].t, w1 = 2 * h1 + h0, w2 = h1 + 2 * h0; return (w1 + w2) / (w1 / a + w2 / b); };
   if (t >= K[n].t) { const m = slope(n), u = t - K[n].t; if (!m) return K[n].v; if (K[n].g === 1) return K[n].v + m * u; const T = K[n].g === 3 ? 1.6 : 2.5; return K[n].v + m * T * (1 - Math.exp(-u / T)); }
-  let i = 0; while (i < n - 1 && t > K[i + 1].t) i++; const A = K[i], B = K[i + 1], m0 = slope(i), m1 = slope(i + 1); if ((!m0 && !m1) || B.e === 'hold') return mix(A.v, B.v, progress(A, B, t));
+  let i = 0; while (i < n - 1 && t > K[i + 1].t) i++; const A = K[i], B = K[i + 1], m0 = feltSlope(K, i, d, slope(i)), m1 = feltSlope(K, i + 1, d, slope(i + 1)); if ((!m0 && !m1) || B.e === 'hold' || felt(B)) return mix(A.v, B.v, progress(A, B, t));
   const h = B.t - A.t, s = (t - A.t) / h, s2 = s * s, s3 = s2 * s; return (2 * s3 - 3 * s2 + 1) * A.v + (s3 - 2 * s2 + s) * h * m0 + (-2 * s3 + 3 * s2) * B.v + (s3 - s2) * h * m1;
 }
 /* ---- the older switches (one for the whole item or camera) become a setting for each key ---- */
@@ -62,6 +62,8 @@ export function setAll(o, on) {
   if (on) for (const g of usedGroups(o)) for (const q of gapsOf(o, g)) if (q.kind === 'pause') setGap(o, g, q, true); if (b) setEnd(o, 'start', true); if (e) setEnd(o, 'end', true);
 }
 const ends = (o, kind) => usedGroups(o).flatMap((g) => gapsOf(o, g).filter((q) => q.kind === kind).map((q) => [g, q]));
+/** something in it can already move before the first keyframe, or go on after the last (a fade cannot) */
+export const hasEnds = (o) => ends(o, 'end').length > 0;
 /** already moving at the first keyframe, or drifting on after the last */
 export const endState = (o, kind) => { const L = ends(o, kind); return L.length > 0 && L.every(([, q]) => q.on); };
 export function setEnd(o, kind, on) { if (whole(o)) { const G = isCam(o) ? o : o.glide; if (kind === 'start') G.begin = on; else G.end = isCam(o) ? (on ? 2 : 0) : on; } else for (const [g, q] of ends(o, kind)) setGap(o, g, q, on); }
