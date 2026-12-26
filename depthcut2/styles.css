@@ -535,3 +535,4 @@ html:not([data-ui=touch]) .tools .ib{width:42px;height:auto;min-height:38px;flex
 .cl .kb{flex:none;width:22px}html[data-ui=touch] .cl .kb{width:30px}.sbt{flex:none}
 .stage.in3.slim .camb{max-width:calc(100% - 20px)}.stage.slim .glbx{top:66px;display:grid;grid-template-columns:auto auto;gap:5px 8px;align-items:center}.stage.slim .glbx .glb{grid-area:1/2/3/3}.stage.slim .space canvas.glb{width:104px;height:104px}html[data-ui=touch] .stage.slim .glbx{top:76px}.stage.slim .glbx .t3{align-self:end}.stage.slim .glbx .t3:last-child{align-self:start}
 .stage.slim .camb .capb{min-width:0;padding:4px 5px}.stage.slim .camb{gap:1px}.stage.slim .capk .ib{width:26px}.stage.slim .penb .pgr{flex-wrap:wrap;justify-content:center}.stage.slim .smb input{width:64px}
+.k.kc{background:#b9a1ff}.k.kc.on{background:#8e6bff;box-shadow:0 0 0 1.5px #fff}.kcb svg.i{color:#b9a1ff}.capb.kcb.hot{background:#8e6bff;color:#fff}.capb.kcb.hot svg.i{color:#fff}.kfb.none{opacity:.45}

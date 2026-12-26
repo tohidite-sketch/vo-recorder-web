@@ -29,7 +29,7 @@ let count = () => A.P.items.filter((x) => x.type === 'nul').length + 1;
 export function addNull(L = []) {
   L = L.filter((x) => !x.plate && !x.who && !x.caps && !x.on && !x.main && x.type !== 'fx' && x.type !== 'legacy'); let [a, b] = newSpan(), x = 0.5, y = 0.5, depth = 0, space = 'world'; const [W, H] = A.P.size;
   if (L.length) { a = Math.min(...L.map((i) => i.start)); b = Math.max(...L.map((i) => i.end)); const Q = L.map((i) => base(A.P, i, clampT(i))), mid = (q) => (Math.min(...Q.map((v) => v[q])) + Math.max(...Q.map((v) => v[q]))) / 2; x = M.r3(mid('X') / W); y = M.r3(mid('Y') / H); space = L.every((i) => i.space === 'world') ? 'world' : 'screen'; const D = L.map((i) => i.depth || 0); depth = D.every((d) => Math.abs(d - D[0]) < 1e-3) ? D[0] : 0; }
-  const n = M.mkItem('nul', a, b, { name: 'Null ' + count(), space, depth, size: Math.round(W * 0.055), a: { x, y } }); A.P.items.push(n); if (!L.length) { n.space = 'screen'; keepPlace(n, () => { n.space = 'world'; }); } if (L.length) follow(L, n.id, true); select([n.id]); commit(L.length ? 'Null for the selected items' : 'Added a null');
+  const n = M.mkItem('nul', a, b, { name: 'Null ' + count(), space, depth, size: Math.round(W * (finger() ? 0.085 : 0.055)), a: { x, y } }); A.P.items.push(n); if (!L.length) { n.space = 'screen'; keepPlace(n, () => { n.space = 'world'; }); } if (L.length) follow(L, n.id, true); select([n.id]); commit(L.length ? 'Null for the selected items' : 'Added a null');
   toast(L.length ? `${L.length} item${L.length > 1 ? 's follow' : ' follows'} this null. Move, turn or scale it, and they go along.` : 'A null: select anything else and press Follow to link it to this.'); emit('added'); return n;
 }
 
