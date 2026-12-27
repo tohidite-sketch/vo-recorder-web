@@ -1,7 +1,7 @@
 // The project model (format 6). Plain JSON, so it saves, undoes and travels between devices as is.
 //
 // item = { id, type, name, start, end, parent, space, plate, depth, a:{base values}, k:{prop:[keys]}, … }
-//   type   image | text | shape | ink | mark | callout | char | group | fx | nul (an invisible handle) | light | legacy
+//   type   image | text | shape | ink | mark | callout | char | group | fx | adj (an effect layer: changes every row under it) | part (particles) | nul (an invisible handle) | light | legacy
 //          image also holds videos, animations (.dcanim.html) and 3D models (.glb); m3 is the view of a model, ap the settings of an animation
 //   layers effect layers · hl highlights · erase cut-outs · rig pins and moves · pcs pieces of a cut-up clip
 //   space  'world' (the scene camera sees it) or 'screen' (fixed on the frame)
@@ -85,6 +85,10 @@ export const frame = (P, t) => Math.round(t * P.fps) / P.fps;
 
 /* ---- values ---- */
 export const byId = (P, id) => P.items.find((x) => x.id === id) || null;
+/** something that has other things in it: a group, or a thing with a picture or words inside */
+/** it lies over the whole picture, so there is nothing to take hold of */
+export const wide = (x) => x.type === 'fx' || (x.type === 'adj' && !(x.ar && x.ar.k)) || (x.type === 'part' && !!x.pt && x.pt.from !== 'point');
+export const isBox = (x) => !!x && (x.type === 'group' || !!x.hold);
 export const kids = (P, id) => P.items.filter((x) => x.parent === id);
 const FADES = { op: 1, bri: 1, blur: 1 };
 /** captions: one text item that says another line at every moment. it.caps = { list: [{ a, b, w: [[word, from, to], …] }] }, on the project's clock. Gives the line at time t as a plain text item */
@@ -177,7 +181,7 @@ function syncOn(P) { if (P.items.some((i) => i.on && !byId(P, i.on.id))) P.items
 /** the things written on an object */
 export const onIt = (P, id) => P.items.filter((x) => x.on && x.on.id === id);
 /** moves an item in time, and what is written on it */
-export function shiftAll(P, it, dt) { shiftItem(it, dt); if (it.type === 'group') for (const k of P.items) if (k.parent === it.id) shiftAll(P, k, dt); if (it.m3) for (const k of onIt(P, it.id)) shiftItem(k, dt); }
+export function shiftAll(P, it, dt) { shiftItem(it, dt); if (isBox(it)) for (const k of P.items) if (k.parent === it.id) shiftAll(P, k, dt); if (it.m3) for (const k of onIt(P, it.id)) shiftItem(k, dt); }
 /** a cut-out person stands right in front of its video. Only what is marked for it (bh) stands between the two; everything else is in front of the person */
 export function layWho(P) {
   const W = P.items.filter((i) => i.who && !i.who.bg); if (!W.length) return; const meets = (i, w) => i.start < w.end - 0.02 && i.end > w.start + 0.02, free = (i) => !(i.who && !i.who.bg) && !i.main && !i.plate && !i.caps && i.type !== 'fx', back = (i) => !!(i.bh || (i.parent && (byId(P, i.parent) || {}).bh));

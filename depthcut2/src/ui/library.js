@@ -15,6 +15,7 @@ import { STYLES, starredOnes } from './textstyles.js';
 import { LIGHTS } from '../render/light.js';
 import { addNull } from './link.js';
 import { addLand } from './motion.js';
+import { layerTiles, partTiles, repTiles } from './extras.js';
 import { TEMPLATES, useTemplate, myTemplates, keepScene, useMine, forget } from './templates.js';
 const box = document.createElement('div'); let cat = '', own = [], q = '', topAt = 0;
 /* small pictures of shapes and marks, drawn by the same code that draws them in the video */
@@ -28,7 +29,10 @@ const CATS = {
   shape: ['Shapes', 'shape', () => grid(D.SHAPELIB.map(([k, n]) => tile(n, () => K.shape(k, n), shapePic(k))))],
   mark: ['Marks', 'marks', () => [grid(Object.entries(D.MKN).map(([k, n]) => tile(n.replace(/^Pen (.)/, (z, c) => c.toUpperCase()), () => K.mark(k), markPic(k)))), h('p.hint', { style: { padding: '0 12px' } }, 'To draw one by hand, add it and press Draw it again. The Draw tool makes plain freehand strokes.'), head('Callouts'), grid(Object.entries({ contrast: 'Fade the rest', focus: 'Gliding focus', text: 'Marked text', rings: 'Signal rings', tape: 'Tape label', label: 'Pointing label' }).map(([k, n]) => tile(n, () => K.callout(k), pic('c' + k, (g, w, hh) => coPic(g, k, w, hh)))))]],
   person: ['Characters', 'body', () => [h('div.pad', null, btn('Build a character', () => K.character(), 'key full', 'body')), h('p.hint', { style: { padding: '0 12px 8px' } }, 'Made of separate pictures for the head, body, arms and legs. Any single picture of a person can become a character too: select it and open Make it a character.'), A.P.chars.length > 0 && [head('Saved in this project'), grid(A.P.chars.map((c) => { const a = c.cb.parts && c.cb.parts.find((p) => p.slot === 'head' && p.img), m = a && A.media.get(a.img); return tile(c.name, () => K.character({ name: c.name, size: c.size, cb: c.cb }), m && m.thumb, 'body'); }))]]],
-  air: ['Overlays', 'fx', () => overlays().map(([n, L], i) => [head(n), grid(L.map(([t, f, k, o]) => tile(t, f, airPic(k, o), 'fx')))])],
+  air: ['Overlays', 'sun', () => overlays().map(([n, L], i) => [head(n), grid(L.map(([t, f, k, o]) => tile(t, f, airPic(k, o), 'fx')))])],
+  adj: ['Effect layer', 'filter', () => [grid(layerTiles(tile)), h('p.hint', { style: { padding: '0 12px' } }, 'One bar on the timeline that changes everything on the rows under it. What is above its bar stays as it is.')]],
+  part: ['Particles', 'fx', () => [grid(partTiles(tile)), h('p.hint', { style: { padding: '0 12px' } }, 'They stand at different depths, so some pass in front of your things and some behind. They can also come out of an object and follow it.')]],
+  rep: ['Repeat', 'grid', () => [grid(repTiles(tile)), h('p.hint', { style: { padding: '0 12px' } }, 'Select something first to repeat that. With nothing selected you get an example to begin with.')]],
   light: ['Lights', 'bulb', () => [grid(Object.entries(LIGHTS).map(([k, [n, d]]) => { const t = tile(n, () => K.light(k), lightView(k)); t.title = n + ': ' + d; return t; })), h('p.hint', { style: { padding: '0 12px' } }, 'A light is an item like any other: it has a bar on the timeline, it can be moved, animated and linked, and it shines on everything under it.')]],
   nul: ['Null', 'nul', () => [grid([tile('Null', () => addNull(), pic('nul', (g) => { g.strokeStyle = '#ffb84d'; g.lineWidth = 6; g.strokeRect(-62, -62, 124, 124); g.beginPath(); g.moveTo(-30, 0); g.lineTo(30, 0); g.moveTo(0, -30); g.lineTo(0, 30); g.stroke(); }))]), h('p.hint', { style: { padding: '0 12px' } }, 'An invisible handle, like in After Effects. Other things follow it: move, turn or scale the null and they go along. It never shows in the video.')]],
   chart: ['Charts', 'bars', () => [grid(chartTiles((n, on, k) => tile(n, on, chartView(k)))), h('p.hint', { style: { padding: '0 12px' } }, 'Type your numbers, or paste them from Excel. Bars grow and lines draw themselves.')]],

@@ -49,6 +49,7 @@ export const colorOff = (name, v, d, f) => h('div', null, tog(name, !!v, (x) => 
 export function rows(T, o, label, redo) {
   return T.map((r) => { const [k, name, kind] = r, set = (v) => { o[k] = v; }, done = (v) => { set(v); commit(label || name); };
     if (kind === 'sel') return pickOne(name, r[3], o[k] ?? r[4], done);
+    if (kind === 'txt') return h('div.tl', null, h('span', null, name), text(name, o[k] ?? r[3], set));
     if (kind === 'col') return color(name, o[k] ?? (r.length > 5 ? r[7] : r[3]), set);
     if (kind === 'colopt') return colorOff(name, o[k], '#ffd27a', set);
     const [, , , a, b, st] = r, d = kind === 'n' ? r[7] : r[6], u = kind === 'n' ? r[6] : r[7]; return num(name, { min: a, max: b, step: st, d, u: (u || '').trim() }, () => +(o[k] ?? d), set, { label });

@@ -4,10 +4,12 @@ import * as M from '../core/model.js';
 import { geom, farNow, stackOf } from '../render/frame.js';
 import { h, toast, dialog, btn } from './dom.js';
 import { nameOf, rowsOf } from './panels.js';
-const kind = (it) => (it.caps || it.on ? '' : it.type === 'fx' ? 'fx' : it.plate ? 'plate' : 'front'), kidsOf = (g) => A.P.items.filter((k) => k.parent === g.id).flatMap((k) => (k.type === 'group' ? [k, ...kidsOf(k)] : [k])), home = (x) => x.parent || null, here = () => A.inG || null;
+const kind = (it) => (it.caps || it.on ? '' : it.type === 'fx' ? 'fx' : it.plate ? 'plate' : 'front'), kidsOf = (g) => A.P.items.filter((k) => k.parent === g.id).flatMap((k) => (M.isBox(k) ? [k, ...kidsOf(k)] : [k])), home = (x) => x.parent || null, here = () => A.inG || null;
 export const canMove = (it) => !!kind(it) && !it.locked;
 /** put an item in a group, or take it out, without it moving on the screen */
-export function rehome(it, pid) { if ((it.parent || null) === (pid || null)) return; keepPlace(it, () => { it.parent = pid || null; }); }
+/** filled in by extras.js: { putIn, takeOut } */
+export const into9 = {};
+export function rehome(it, pid) { if ((it.parent || null) === (pid || null)) return; const to9 = pid && M.byId(A.P, pid); if (it.ins) into9.takeOut(it, true); if (to9 && to9.type !== 'group') { if (into9.fits(it, to9)) into9.putIn(it, to9, false); return; } if ((it.parent || null) === (pid || null)) return; keepPlace(it, () => { it.parent = pid || null; }); }
 /** changes something about how an item stands, by f, and then puts it back where it was seen: place, size and turn */
 export function keepPlace(it, f) {
   const P = A.P, t = Math.max(it.start, Math.min(it.end - 1e-3, A.t)), see = () => geom(P, it, t, A.media), was = see(), r5 = (v) => Math.round(v * 1e6) / 1e6, add = (q, d) => { it.a[q] = (it.a[q] ?? M.PROPS[q].d) + d; for (const k of it.k[q] || []) k.v += d; }, mul = (q, f) => { it.a[q] = (it.a[q] ?? M.PROPS[q].d) * f; for (const k of it.k[q] || []) k.v *= f; };
@@ -16,7 +18,7 @@ export function keepPlace(it, f) {
   for (const q of ['x', 'y', 'sc', 'rot']) { if (it.a[q] != null) it.a[q] = r5(it.a[q]); for (const k of it.k[q] || []) k.v = r5(k.v); }
 }
 /* ---- nearer covers farther ---- */
-const meets = (a, b) => a.start < b.end - 0.02 && b.start < a.end - 0.02, inScene = (x) => x.space === 'world' && !x.caps && !x.on && !['fx', 'group', 'nul', 'light', 'legacy'].includes(x.type) && !x.who, z3 = (x) => farNow(A.P, x, Math.max(x.start, Math.min(x.end - 1e-3, A.t)));
+const meets = (a, b) => a.start < b.end - 0.02 && b.start < a.end - 0.02, inScene = (x) => x.space === 'world' && !x.caps && !x.on && !['fx', 'adj', 'part', 'group', 'nul', 'light', 'legacy'].includes(x.type) && !x.ins && !x.who, z3 = (x) => farNow(A.P, x, Math.max(x.start, Math.min(x.end - 1e-3, A.t)));
 const flesh = (it) => (it.type === 'group' ? kidsOf(it).filter((k) => k.type !== 'group') : [it]);
 /** gives it another distance; it stays as big and where it is on the screen */
 export function toFar(it, z) { for (const x of flesh(it)) { if (x.type === 'fx' || x.caps || x.who) continue; const d = z - z3(x); if (Math.abs(d) < 5e-4) continue; keepPlace(x, () => { x.depth = M.r3(Math.max(-0.85, (x.depth || 0) + d)); }); } }
@@ -43,7 +45,7 @@ export function reorder(ids, bid, mode) {
   const P = A.P, B = M.byId(P, bid), L = ids.map((id) => M.byId(P, id)).filter((x) => x && x !== B && kind(x) === kind(B) && canMove(x)); if (!B || !L.length) return false; const sig = () => P.items.map((x) => x.id + (x.parent || '') + x.depth).join(), before = sig();
   if (kind(B) === 'plate') for (const it of L) { const D = rowsOf(M.homeOf(P, B)).filter((x) => x.plate && !x.main && x !== it), n = D.indexOf(B) + (mode === 'above' ? 0 : 1), near = D[n - 1], far = D[n]; it.depth = M.r3(near && far ? (near.depth + far.depth) / 2 : near ? near.depth + 0.5 : Math.max(-0.8, far.depth - 0.25)); P.items = P.items.filter((x) => x !== it); P.items.splice(far ? P.items.indexOf(far) + 1 : P.items.indexOf(near), 0, it); }
   else {
-    const block = [...new Set(L.flatMap((x) => (x.type === 'group' ? [...kidsOf(x), x] : [x])))]; if (block.includes(B)) return false; const mv = P.items.filter((x) => block.includes(x)), grp = L.some((x) => x.type === 'group' || x.main), into = mode === 'into' && B.type === 'group' && !grp, T = grp && B.parent && home(B) !== here() ? M.byId(P, B.parent) || B : B;
+    const block = [...new Set(L.flatMap((x) => (M.isBox(x) ? [...kidsOf(x), x] : [x])))]; if (block.includes(B)) return false; const mv = P.items.filter((x) => block.includes(x)), grp = L.some((x) => x.type === 'group' || x.main), into = mode === 'into' && B.type === 'group' && !grp, T = grp && B.parent && home(B) !== here() ? M.byId(P, B.parent) || B : B;
     if (kind(B) === 'front') for (const x of L) if (x.type !== 'group' && !x.main) rehome(x, into ? T.id : T.parent || null); const rest = P.items.filter((x) => !block.includes(x)), own = T.type === 'group' ? rest.map((x, i) => (x === T || kidsOf(T).includes(x) ? i : -1)).filter((i) => i >= 0) : [rest.indexOf(T)]; rest.splice(mode === 'below' ? Math.min(...own) : Math.max(...own) + 1, 0, ...mv); P.items = rest;
   }
   if (sig() === before) return false; commit(mode === 'into' ? 'Moved into the group' : 'Changed the order'); if (kind(B) === 'front' && mode !== 'into') nearerSays(L, mode === 'above'); return true;
