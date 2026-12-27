@@ -4,7 +4,7 @@ import { nativeFilter } from './filters.js';
 import { clamp, ease } from '../core/ease.js';
 import { valueAt, glideAt } from '../core/keys.js';
 import { flowAt, flows } from '../core/flow.js';
-import { at, atAll, trackAt, valuesAt, starts, sceneAt, homeOf, clipTime, personOf, CAM, CAMK, capAt } from '../core/model.js';
+import { at, atAll, trackAt, valuesAt, starts, sceneAt, homeOf, clipTime, personOf, personFor, behindOf, videoOf, plainPart, backFor, CAM, CAMK, capAt } from '../core/model.js';
 import { drawText, textHalf, softAt } from './text.js';
 import { drawInk, inkHalf, smoothed } from './ink.js';
 import * as D from '../pack/draw.js';
@@ -161,7 +161,7 @@ export function base(P, it, t) {
 export function geom(P, it, t, media, st = starts(P)) {
   if (it.type === 'group' && !it._raw) { if (unit && unit.id === it.id) return unit.G; const q = groupSeen(P, it, t, media, st); if (q) return q; }
   if (it.on) { const g = media && ready3() ? onObject(P, it, t, media, st) : null; if (g) return g; it = { ...it, on: null, space: 'screen' }; }
-  if (it.who && !it.media) it = personOf(P, it) || it;
+  if (it.who && !it.media) it = personOf(P, it, t) || it;
   if (it.caps) it = capAt(it, t) || { ...it, caps: null };
   const [W, H] = P.size, tt = clamp(t, it.start, it.end), B = base(P, it, t); it = B.it; let { X, Y, sc, rot, op, blur, bri, rx, ry, dz } = B; const { kx, ky } = B, dz0 = dz;
   const i = homeOf(P, it), s = P.scenes[i], u = t - st[i];
@@ -215,7 +215,9 @@ export function pictureOf(P, it, tt, media, px = 1280) {
 }
 /** the picture as its own editor left it: cut out, cropped, with its light and colour */
 function cut(it, a, c, adj = it.adj) { if (!c) return c; const img = a.kind === 'image' && !(it.erase && it.erase.some((q) => q.gr != null)); if (it.erase && it.erase.some((q) => q.on && q.poly && q.poly.length > 2)) c = img ? D.eraseApply(view(it), c) : D.eraseLive(view(it), c); if (!it.fr && !adj) return c; const N = NOW || {}; return develop(it, c, null, { adj, still: img, max: N.final ? 4096 : img ? 2048 : N.lite ? 720 : N.fast ? 1280 : 1920 }); }
-const cutOut = (it) => it.who || it.look.key || (it.erase && it.erase.some((q) => q.on));
+/** a line or arrow on its way to another one */
+const markAt = (it) => { const m = it.mo; if (!m || !m.to || !(m.v > 0)) return it; const B = m.to.pts; if (!B || it.mk.pts.length < 2) return it; return { ...it, mk: { ...it.mk, pts: D.between(it.mk.pts.map((p) => [p[0], p[1]]), B, false, m.v, 'mk' + it.id + it.mk.pts.length + it.mk.pts[0] + it.mk.pts.at(-1) + '|' + m.to.id) } }; };
+const cutOut = (it) => it.who || (it.mo && it.mo.to) || it.look.key || (it.erase && it.erase.some((q) => q.on));
 function body(g, P, it, tt, media, o) { if (!it.flip) return body0(g, P, it, tt, media, o); g.save(); g.scale(-1, 1); try { return body0(g, P, it, tt, media, o); } finally { g.restore(); } }
 function body0(g, P, it, tt, media, o) {
   if (it.type === 'text' && it.tx && it.tx.out && it.tx.out !== 'none' && !it._live) { const q = goesOut(it, tt); if (q) { it = q.it; tt = q.tt; } }
@@ -224,7 +226,7 @@ function body0(g, P, it, tt, media, o) {
   if (it.type === 'chart') return drawChart(g, it.ch, it.size, it.size * (it.ch.asp || 0.5625), it._live ? 99 : tt);
   if (it.type === 'map') return drawMap(g, it.map, it.size, it.size * (it.map.asp || 0.5625), tt, { k: (o.k || 1) * (o.sc || 1), it, sheet: o.sheet, final: !o.sheet && NOW && NOW.final, fast: NOW && NOW.fast, thumb: !o.sheet && NOW && NOW.thumb });
   if (it.type === 'ink') return drawInk(g, it, tt, o);
-  if (it.type === 'mark') return D.drawMarkup(g, view(it), tt, !!it._live);
+  if (it.type === 'mark') return D.drawMarkup(g, view(markAt(it)), tt, !!it._live);
   if (it.type === 'callout') return D.drawCallout(g, view(it), it._live ? 99 : tt, o);
   if (it.type === 'char') return D.charPaint(g, view(it), tt);
   if (it.type === 'shape') return it.dr ? D.drawDrawing(g, view(it), tt) : it.sh ? D.drawVShape(g, D.shpEl(view(it), it.start + tt), tt) : D.drawShape(g, view(it));
@@ -232,6 +234,7 @@ function body0(g, P, it, tt, media, o) {
   if (it.type !== 'image') return;
   const [hw, hh] = half(P, it, media), w = hw * 2, h = hh * 2;
   if (it.look.card && !o.plain && !cutOut(it)) { g.save(); g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 30 * (o.k || 1); g.fillStyle = '#f4f1ea'; g.fillRect(-hw - 12, -hh - 12, w + 24, h + 24); g.restore(); }
+  if (it.mo && it.mo.to && it.mo.v > 0 && !o.noMo) { /* the frame turns into another shape, the picture in it stays where it is */ const F = D.shapeCS({ shape: 'rect', size: w, sh: D.mkSh('rect', { asp: h / w }), mo: it.mo }); g.save(); g.beginPath(); for (const c of F.cs) { c.p.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); } g.clip(F.eo ? 'evenodd' : 'nonzero'); try { return body0(g, P, it, tt, media, { ...o, noMo: true }); } finally { g.restore(); } }
   if (it.rig && !tiled(it) && D.rigPaint(g, view(it), tt, o)) return;
   const M = g.getTransform(), m = pictureOf(P, it, tt, media, clamp(Math.round((w * Math.hypot(M.a, M.b)) / 8) * 8, 16, o.final ? 4096 : 1920));
   if (m && tiled(it)) return drawTiles(g, m, it, w, h, tt, media);
@@ -255,6 +258,7 @@ const active = (it) => it.layers && it.layers.some((f) => f.on !== false);
 /** g carries the scale from project pixels to the picture; everything is drawn through it, so it works on cropped helper canvases too */
 export function drawItem(g, P, it, t, X) {
   if (it.caps) { it = capAt(it, t); if (!it) return; }
+  if (it.who && it.who.bg) return; if (it.type === 'image' && !it.who && !it.dressed && it.media) it = behindOf(P, it, t);
   if (it.on || it.hidden || (it.type === 'group' && !(unit && unit.id === it.id)) || it.type === 'nul' || it.type === 'fx' || it.type === 'legacy' || t < it.start - 1e-6 || t >= it.end - 1e-6 && !X.keep) return; /* what is written on an object is drawn together with it, in Real 3D */
   if (it.parent) { const p = P.items.find((q) => q.id === it.parent); if (p && (p.hidden || t < p.start - 1e-6 || t > p.end + 1e-6)) return; }
   if (it.stick && it.stick.line !== false && !X.plain && !X.fxNo && !X.fxIn && !X.hlIn && !X.mb && !X.glowIn) toPoint(g, P, it, t, X);
@@ -264,10 +268,11 @@ export function drawItem(g, P, it, t, X) {
   if (!X.bare && it.look.glowT && !X.glowIn && (it.look.glow > 0 || it.look.spill > 0)) { const L = it.look, f = levelOf(L.glowT, it.end - it.start, t - it.start); if (f < 0.999) { const was = [L.glow, L.glowAmt, L.spill]; if (f < 0.003) L.glow = L.spill = 0; else { L.glowAmt = (was[1] ?? 1) * f; L.spill = (was[2] || 0) * f; } try { return drawItem(g, P, it, t, { ...X, glowIn: true }); } finally { [L.glow, L.glowAmt, L.spill] = was; } } }
   if (!X.bare && it.layers && !X.fxIn && it.layers.some((x) => x.type === 'glow' && x.w && x.on !== false)) { const Q = it.layers.filter((x) => x.type === 'glow' && x.w && x.on !== false).map((x) => ({ x, f: x.f, on: x.on })); for (const q of Q) { const k = levelOf(q.x.w, it.end - it.start, t - it.start); if (k < 0.003) q.x.on = false; else if (k < 0.999) q.x.f = { ...q.f, i: (q.f && q.f.i != null ? q.f.i : 1.2) * k }; } try { return drawItem(g, P, it, t, { ...X, fxIn: true }); } finally { for (const q of Q) { q.x.f = q.f; if (q.on === undefined) delete q.x.on; else q.x.on = q.on; } } }
   if (it.type === 'light') { const G = geom(P, it, t, X.media, X.st), I = inout(it, t, X.nx); drawLight(g, P, at(it, t), t, G, clamp(G.op * I.a, 0, 1) * (X.alpha ?? 1), I.k, X); return; }
-  if (it.who && !it.media) { it = personOf(P, it); if (!it) return; }
+  if (it.who && !it.media) { it = personOf(P, it, t); if (!it) return; }
   const L = it.look, v = view(it), plain = X.plain;
   if (X.bare) { nest++; try { core(g, P, it, t, X, v); } finally { nest--; } return; }
   if (L.spill > 0 && !plain && !X.fxNo && !X.mb && !X.noSp) { spillLight(g, P, it, t, X); X = { ...X, noSp: true }; }
+  if (it.who && L.glow > 0 && !plain && !X.fxNo && !X.mb) { /* light around the body, not over it */ const W = g.canvas.width, H = g.canvas.height, was = L.glow, m = tmp('whg' + nest, W, H), q = m.getContext('2d'), M0 = g.getTransform(), k = Math.hypot(M0.a, M0.b) * (P.size[1] / 1080), amt = clamp((L.glowAmt ?? 1) * Math.min(1.4, 0.5 + was), 0, 3), lb = L.blend; q.setTransform(M0); L.glow = 0; L.blend = 'source-over'; try { drawItem(q, P, it, t, { ...X, fxNo: true }); q.setTransform(1, 0, 0, 1, 0, 0); q.globalAlpha = 1; q.globalCompositeOperation = 'source-in'; q.fillStyle = L.glowC || '#ffd21f'; q.fillRect(0, 0, W, H); const hh = tmp('whh' + nest, W, H), hg = hh.getContext('2d'); for (const [r, a] of [[90, 1], [40, 1.1], [14, 1.1]]) { const c = soften(m, r * Math.sqrt(was) * k, 'whs'); for (let left = a * amt; left > 0.01; left -= 1) { hg.globalAlpha = Math.min(1, left); hg.drawImage(c, 0, 0, W, H); } } /* nothing of it shines through a body that is half gone */ const op = Math.max(0.05, it.a.op ?? 1); if (op < 0.98) { hg.globalAlpha = 1; hg.globalCompositeOperation = 'destination-out'; for (let n = Math.min(14, Math.ceil(3 / op)); n > 0; n--) hg.drawImage(m, 0, 0); } g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'screen'; g.drawImage(hh, 0, 0); g.restore(); L.blend = lb; drawItem(g, P, it, t, X); } finally { L.glow = was; L.blend = lb; } return; }
   if (!plain && !X.fxNo && !X.mb && (L.glow > 0 || L.half > 0 || active(it))) { const lk = L.blend; D.effectLayers(g, v, t, (q) => { L.blend = 'source-over'; try { drawItem(q, P, it, t, { ...X, fxNo: true }); } finally { L.blend = lk; } }); return; }
   if (!X.fxIn && !X.mb && (D.FXEL[it.in.k] || D.FXEL[it.out.k]) && D.fxElDraw(g, v, t, {})) return;
   if (!X.hlIn && !X.mb && !plain && it.hl && it.hl.length && D.hlActive(v, t)) { D.drawHL(g, v, t, {}); return; }
@@ -343,22 +348,44 @@ export const FXN = D.OVN;
 
 /* ---- one scene, then transitions ---- */
 export const order = (P, i) => { const L = P.items.filter((x) => x.plate && homeOf(P, x) === i); return L.sort((a, b) => b.depth - a.depth); };
-/** the backdrops of a scene, far to near. A person cut out of one of them comes right after it, so that nearer ones stay in front */
-function backs(P, i) { const O = order(P, i); if (!P.items.some((q) => q.who)) return O; const o = []; O.forEach((p, n) => { o.push(p); const w = n < O.length - 1 && P.items.find((q) => q.who && q.who.of === p.id && !q.hidden); if (w) o.push(...P.items.filter((x) => !x.plate && !x.who && !x.caps && x.type !== 'fx' && (x.bh || (x.parent && P.items.some((q) => q.id === x.parent && q.bh))) && x.start < w.end && x.end > w.start), w); }); return o; }
+const nowIn = (x, t) => !x.hidden && t >= x.start - 1e-6 && t < x.end + 1e-6;
+/** the thing stands behind the cut-out person at this moment. The switch can change in the middle of a scene */
+export const behind = (P, x) => { const p = x.parent && P.items.find((q) => q.id === x.parent), b = x.bh ? x : p && p.bh ? p : null; return !!b && (b.bhv ?? 1) > 0.5; };
+const linked = (P, x) => !!(x.bh || (x.parent && (P.items.find((q) => q.id === x.parent) || {}).bh));
+/** how far away it is, counted like the Distance in its panel; 0 is the plane of the frame */
+export const farNow = (P, x, t) => (x.plate ? x.depth || 0 : base(P, x.who && !x.media ? personOf(P, x, t) || x : x, clamp(t, x.start, x.end)).far / (P.size[0] * 1.3889));
+/**
+ * Who stands in front of whom: what is nearer covers what is farther. At the same distance the upper row of the timeline is in front.
+ * What is fixed on the screen comes last, in the order of the timeline; only a fixed thing that lies under everything in the scene stays under it.
+ * L: the items in the order of the timeline
+ */
+export function stackOf(P, L, t, X, cut) {
+  const inW = (x) => x.space === 'world' && x.type !== 'nul' && x.type !== 'group', n0 = L.findIndex((x) => inW(x) && !x.plate && x.type !== 'light' && !(x.who && x.who.bg)), W = P.items.filter((w) => w.who && !w.who.bg && nowIn(w, t)).map((w) => { const v = videoOf(P, w); return v && { w, v, n: P.items.findIndex((q) => q.id === v.id), low: !v.plate && v.space !== 'world' && n0 >= 0 && L.findIndex((q) => q.id === v.id) >= 0 && L.findIndex((q) => q.id === v.id) < n0, z: Math.round(farNow(P, v, t) * 1000) }; }).filter(Boolean), G = new Map(), D = [];
+  L.forEach((x, n) => {
+    if (x.who && x.who.bg) return; const p = W.find((q) => q.w.id === x.id); if (x.who && !(p && shows(P, p, t))) return; const lk = !p && linked(P, x), me = p || W.find((q) => q.v.id === x.id) || (lk && W.find((q) => (q.v.space === 'world') === (x.space === 'world'))), under = me ? me.low : n0 >= 0 && n < n0 && x.space !== 'world' && !x.plate, layer = under ? 0 : (p ? p.v.space : x.space) === 'world' || x.plate ? 1 : 2, o = { x, n: P.items.indexOf(x), layer, z: 0, rank: 0, g: n, i: n };
+    if (layer === 1) { o.z = p ? p.z : Math.round(farNow(P, x, t) * 1000); const q = p || W.find((q) => (lk && q.v.space === 'world') || Math.abs(q.z - o.z) <= 4); if (q) { o.z = q.z; o.rank = p ? 2 : x.id === q.v.id ? 0 : lk ? (behind(P, x) ? 1 : 3) : o.n < q.n ? -1 : 3; } }
+    else { const q = p || (lk && W.find((q) => q.v.space !== 'world')); if (q) o.g = q.n + (p ? 0.5 : behind(P, x) ? 0.3 : 0.7); else o.g = o.n; }
+    const w = x.parent && !x.caps && X ? wholeOf(P, x, t, X, cut) : null; if (w) { const r = G.get(w.id); if (r) { r.z = Math.min(r.z, o.z); r.rank = Math.max(r.rank, o.rank); o.k = r; } else { G.set(w.id, (o.k = { z: o.z, rank: o.rank, g: o.g })); } } D.push(o);
+  });
+  const K = (o) => o.k || o; return D.sort((a, b) => a.layer - b.layer || (a.layer === 1 ? K(b).z - K(a).z || K(a).rank - K(b).rank : 0) || K(a).g - K(b).g || (a.layer === 1 ? b.z - a.z : 0) || a.i - b.i).map((o) => o.x);
+}
+/** the cut-out person has to be drawn on top of its video: something stands behind it, or only one of the two was changed */
+const shows = (P, { w, v }, t) => !plainPart(w) || !plainPart(backFor(P, v)) || P.items.some((x) => !x.who && linked(P, x) && nowIn(x, t) && behind(P, x));
+/** everything of one scene that is not laid over all of it, in the order it is drawn; the farthest backdrop comes first */
+export const sceneStack = (P, i, t, X, pick, cut) => { const B = order(P, i), far = B[0], L = stackOf(P, P.items.filter((x) => x !== far && (x.plate ? B.includes(x) : x.type !== 'fx' && !x.caps && pick(x))), t, X, cut); return far ? [far, ...L] : L; };
 function scenePic(g, P, i, t, X, pick, cut) { const s = P.scenes[i], [w, h] = P.size; g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; if (X.clear) g.clearRect(0, 0, g.canvas.width, g.canvas.height); else { g.fillStyle = s.bg || '#000'; g.fillRect(0, 0, g.canvas.width, g.canvas.height); }
-  const one = (it) => { let u2 = t, nx = false;
+  const one = (it) => { let u2 = t, nx = false; if (it.plate) { g.setTransform(X.k, 0, 0, X.k, 0, 0); return drawItem(g, P, it, t < X.st[i] ? it.start : Math.min(t, it.end - 1e-3), X); }
     if (cut) { if (cut.before) { if (it.end >= cut.T - 0.1 && t > it.end - 2e-3) { u2 = it.end - 2e-3; nx = true; } } else if (it.start <= cut.T + 0.05 && t < it.start + 2e-3) u2 = it.start + 2e-3; } // whatever stands at the cut stays through the transition
-    g.setTransform(X.k, 0, 0, X.k, 0, 0); drawItem(g, P, it, u2, nx ? { ...X, nx } : X); }, B = backs(P, i);
-  if (s.real && want3() && realScene(g, P, i, t, X, pick, cut, B, one)) return gradeOf(g, s, t - X.st[i]);
-  { let front = []; const flush = () => { if (front.length) inOrder(g, P, front, t, X, cut, one); front = []; }; for (const it of B) { if (!it.plate) { if (pick(it)) front.push(it); continue; } flush(); g.setTransform(X.k, 0, 0, X.k, 0, 0); drawItem(g, P, it, t < X.st[i] ? it.start : Math.min(t, it.end - 1e-3), X); } flush(); }
-  gradeOf(g, s, t - X.st[i]);
-  inOrder(g, P, P.items.filter((it) => !it.plate && it.type !== 'fx' && !it.caps && pick(it) && !B.includes(it)), t, X, cut, one); }
+    g.setTransform(X.k, 0, 0, X.k, 0, 0); drawItem(g, P, it, u2, nx ? { ...X, nx } : X); }, S = sceneStack(P, i, t, X, pick, cut);
+  if (s.real && want3() && realScene(g, P, i, t, X, S, cut, one)) return gradeOf(g, s, t - X.st[i]);
+  if (s.grade && s.grade !== 'none') { /* black and white belongs to the backdrops alone */ const plates = S.filter((x) => x.plate); plates.forEach(one); gradeOf(g, s, t - X.st[i]); return inOrder(g, P, S.filter((x) => !x.plate), t, X, cut, one); }
+  inOrder(g, P, S, t, X, cut, one); }
 function gradeOf(g, s, u) { const b = s.grade === 'bw' ? 1 : s.grade === 'bw2color' ? 1 - io(clamp(u / (s.dur * 0.6), 0, 1)) : 0; if (b > 0) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'saturation'; g.globalAlpha = b; g.fillStyle = '#808080'; g.fillRect(0, 0, g.canvas.width, g.canvas.height); g.restore(); } }
 /** what is on screen for item it at time t, on both sides of a scene change */
 const seenAt = (P, it, t, X, cut) => { let u = t, nx = false; if (cut) { if (cut.before) { if (it.end >= cut.T - 0.1 && t > it.end - 2e-3) { u = it.end - 2e-3; nx = true; } } else if (it.start <= cut.T + 0.05 && t < it.start + 2e-3) u = it.start + 2e-3; } if (it.plate) u = t < X.st[homeOf(P, it)] ? it.start : Math.min(t, it.end - 1e-3); if (it.hidden || it.type === 'group' || it.type === 'nul' || it.type === 'fx' || it.type === 'legacy' || u < it.start - 1e-6 || u >= it.end - 1e-6) return null; if (it.parent) { const p = P.items.find((q) => q.id === it.parent); if (p && (p.hidden || u < p.start - 1e-6 || u > p.end + 1e-6)) return null; } if (it.on) { const o = P.items.find((q) => q.id === it.on.id); if (!o || o.hidden || !isReal(o) || u < o.start - 1e-6 || u >= o.end - 1e-6) return null; } return { it, t: u, nx }; };
 /** a Real 3D scene: the backdrop, then everything with depth seen by one camera, then what is on the glass. Glass items that lie under all of it stay under it */
-function realScene(g, P, i, t, X, pick, cut, B, one, cam0) {
-  const s = P.scenes[i], cam = cam0 || shotCam(P, i, t, X.k, g.canvas.width, g.canvas.height), F = P.size[0] * 1.3889, c = rigAt(P, s, t - X.st[i]).c; cam.blurAt = X.thumb ? null : (z) => { let b = c.blur + s.dof * Math.abs(z / F - 1) * 3; if (c.k && s.cam.dof) { const zm = cam.zm; b += Math.min(80, 24 * zm * zm * (2.8 / Math.max(0.7, c.k.fstop)) * Math.abs(1 / Math.max(0.05, 1 + c.k.focus - cam.p[2] / F) - 1 / Math.max(0.05, z / F))); } return b; }; const rest = P.items.filter((x) => !x.plate && x.type !== 'fx' && !x.caps && pick(x) && !B.includes(x)), deepOne = (x) => x.space === 'world' && x.type !== 'light', n = rest.findIndex(deepOne), under = rest.slice(0, n < 0 ? 0 : n), plates = B.filter((x) => x.plate || pick(x)), back = under.length ? plates : plates.filter((x) => x.plate && backdrop(P, x)), deep = [...(under.length ? [] : plates.filter((x) => !back.includes(x))), ...rest.filter(deepOne)], over = rest.filter((x) => !deepOne(x) && !under.includes(x));
+function realScene(g, P, i, t, X, S, cut, one, cam0) {
+  const s = P.scenes[i], cam = cam0 || shotCam(P, i, t, X.k, g.canvas.width, g.canvas.height), F = P.size[0] * 1.3889, c = rigAt(P, s, t - X.st[i]).c; cam.blurAt = X.thumb ? null : (z) => { let b = c.blur + s.dof * Math.abs(z / F - 1) * 3; if (c.k && s.cam.dof) { const zm = cam.zm; b += Math.min(80, 24 * zm * zm * (2.8 / Math.max(0.7, c.k.fstop)) * Math.abs(1 / Math.max(0.05, 1 + c.k.focus - cam.p[2] / F) - 1 / Math.max(0.05, z / F))); } return b; }; const deepOne = (x) => (x.space === 'world' || x.plate || (x.who && (videoOf(P, x) || {}).space === 'world')) && x.type !== 'light', n = S.findIndex((x) => deepOne(x) && !x.plate), under = S.filter((x, k) => k < n && !deepOne(x)), back = under.length ? S.filter((x) => x.plate) : S.filter((x) => x.plate && backdrop(P, x)), deep = S.filter((x) => deepOne(x) && !back.includes(x)), over = S.filter((x) => !deepOne(x) && !under.includes(x));
   for (const it of back) { g.setTransform(X.k, 0, 0, X.k, X.ox || 0, X.oy || 0); drawItem(g, P, it, it.plate ? (t < X.st[i] ? it.start : Math.min(t, it.end - 1e-3)) : t, X); } inOrder(g, P, under, t, X, cut, one);
   const L = deep.map((it) => seenAt(P, it, t, X, cut)).filter(Boolean); realInOrder(g, P, L, X, cam); inOrder(g, P, over, t, X, cut, one); return true;
 }
@@ -374,7 +401,7 @@ function frame1(g, P, t, X) {
     const o = P.scenes[A].out, T = st[A + 1], over = (x) => (x.start < T - 0.02 && x.end > T + 0.02) || (o.type === 'object' && (x.id === o.el || x.id === o.el2)), side = (c, j, tt) => scenePic(c.getContext('2d'), P, j, tt, X, (x) => !over(x) && (j === A ? homeOf(P, x) <= A : homeOf(P, x) > A), { T, before: j === A });
     if (o.type === 'zoomarea') intoArea(g, P, A, t, p, o, X, side);
     else { setEnv({ t }); X.pics = (c, j, tt) => side(c, j, tt); D.transition(g, A, p, t); setEnv({ w: W, h: H }); }
-    inOrder(g, P, P.items.filter((x) => !x.plate && !x.caps && x.type !== 'fx' && over(x)), t, X, null, (x) => { base(); drawItem(g, P, x, t, X); });
+    inOrder(g, P, stackOf(P, P.items.filter((x) => !x.plate && !x.caps && x.type !== 'fx' && over(x)), t, X), t, X, null, (x) => { base(); drawItem(g, P, x, t, X); });
   }
   base(); D.drawOvEls(g, t); for (const x of P.items) if (x.caps && !x.hidden) { base(); drawItem(g, P, x, t, X); } g.setTransform(1, 0, 0, 1, 0, 0);
 }
@@ -408,10 +435,10 @@ function sway(P, t, X) {
 }
 
 /** the same moment without the edges of the frame, for the work area: the frame's corner sits at ox, oy and is k times its size */
-export function renderAround(g, P, t, opt, ox, oy, k) { P = atAll(P, t); const st = starts(P), i = sceneAt(P, t), X = { media: opt.media, final: false, draft: true, dim: opt.dim || null, k, st, lite: +opt.lite || 0, marks: [] }; NOW = X; opt.media.P = P; setEnv({ P, st, X, k, w: g.canvas.width, h: g.canvas.height, t, final: false, draft: true, playing: false, fb: g.canvas }); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, g.canvas.width, g.canvas.height); g.imageSmoothingQuality = 'medium'; const B = backs(P, i); if (P.scenes[i].real && want3()) { X.ox = ox; X.oy = oy; const one = (it) => { if (t < it.start - 1e-6 || t >= it.end) return; g.setTransform(k, 0, 0, k, ox, oy); drawItem(g, P, it, t, X); }; realScene(g, P, i, t, X, () => true, null, B, one, shotCam(P, i, t, k, g.canvas.width, g.canvas.height, ox, oy)); g.setTransform(1, 0, 0, 1, 0, 0); return; } X.ox = ox; X.oy = oy; const one = (it) => { if (t < it.start - 1e-6 || t >= it.end) return; g.setTransform(k, 0, 0, k, ox, oy); drawItem(g, P, it, t, X); }, plates = B.filter((x) => x.plate); if (plates.length === B.length) { plates.forEach(one); inOrder(g, P, P.items.filter((x) => !x.plate && x.type !== 'fx' && !x.caps && !B.includes(x)), t, X, null, one); P.items.filter((x) => x.caps).forEach(one); } else for (const it of [...B, ...P.items.filter((x) => !x.plate && x.type !== 'fx' && !B.includes(x))]) one(it); g.setTransform(1, 0, 0, 1, 0, 0); }
+export function renderAround(g, P, t, opt, ox, oy, k) { P = atAll(P, t); const st = starts(P), i = sceneAt(P, t), X = { media: opt.media, final: false, draft: true, dim: opt.dim || null, k, st, lite: +opt.lite || 0, marks: [] }; NOW = X; opt.media.P = P; setEnv({ P, st, X, k, w: g.canvas.width, h: g.canvas.height, t, final: false, draft: true, playing: false, fb: g.canvas }); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, g.canvas.width, g.canvas.height); g.imageSmoothingQuality = 'medium'; X.ox = ox; X.oy = oy; const S = sceneStack(P, i, t, X, () => true, null), one = (it) => { if (t < it.start - 1e-6 || t >= it.end) return; g.setTransform(k, 0, 0, k, ox, oy); drawItem(g, P, it, t, X); }; if (P.scenes[i].real && want3()) { realScene(g, P, i, t, X, S, null, one, shotCam(P, i, t, k, g.canvas.width, g.canvas.height, ox, oy)); g.setTransform(1, 0, 0, 1, 0, 0); return; } inOrder(g, P, S, t, X, null, one); P.items.filter((x) => x.caps).forEach(one); g.setTransform(1, 0, 0, 1, 0, 0); }
 
 const within = (L, x, y) => { let c = false; for (let i = 0, j = L.length - 1; i < L.length; j = i++) if (L[i][1] > y !== L[j][1] > y && x < ((L[j][0] - L[i][0]) * (y - L[i][1])) / (L[j][1] - L[i][1]) + L[i][0]) c = !c; return c; };
 const flatHit = (q) => q.space !== 'world' || q.type === 'light' || q.type === 'nul';
 /** which item is under a point (project pixels)? front first; again=skip past the given id */
-export function hit(P, t, x, y, media, after) { const st = starts(P), i = sceneAt(P, t), L = [...order(P, i), ...P.items.filter((q) => !q.plate && q.type !== 'fx' && q.type !== 'group')].filter((q) => !q.hidden && !q.locked && !q.who && !q.on && t >= q.start && t < q.end && (!q.caps || capAt(q, t))).reverse(), H = L.filter((q) => { const G = geom(P, q, t, media, st), r = -G.rot * R, dx = x - G.X, dy = y - G.Y, X = dx * Math.cos(r) - dy * Math.sin(r), Y = dx * Math.sin(r) + dy * Math.cos(r); return G.op > 0.02 && Math.abs(X) <= G.hw * G.sc + 6 && Math.abs(Y) <= G.hh * G.sc + 6; }); if (P.scenes[i].real && ready3()) { const cam = shotCam(P, i, t, 1, ...P.size), far = (q) => { if (flatHit(q)) return -1; if (isReal(q)) { const o = touch3(P, q, t, media, cam, x, y); return o ? o.dist : null; } return project(cam, placeOf(P, q, t, media, cam).at)[2]; }, D = H.map((q) => [q, far(q)]).filter((q) => q[1] != null), firstW = P.items.findIndex((q) => q.space === 'world' && !q.plate), under = (q) => q.space !== 'world' && P.items.indexOf(q) < firstW; /* a press on something written on an object means the object */ for (const q of P.items) { if (!q.on || q.hidden || t < q.start || t >= q.end || homeOf(P, q) !== i) continue; const o = P.items.find((z) => z.id === q.on.id); if (!o || o.locked || o.hidden || D.some((z) => z[0] === o)) continue; const c = quadOn(P, q, t, media, cam); if (c && c.every((z) => z[2] > 1) && within(c, x, y)) D.push([o, c[0][2]]); }
+export function hit(P, t, x, y, media, after) { const st = starts(P), i = sceneAt(P, t), L = [...sceneStack(P, i, t, { media, st, k: 1 }, (q) => q.type !== 'group', null), ...P.items.filter((q) => q.caps)].filter((q) => !q.hidden && !q.locked && !q.who && !q.on && t >= q.start && t < q.end && (!q.caps || capAt(q, t))).reverse(), H = L.filter((q) => { const G = geom(P, q, t, media, st), r = -G.rot * R, dx = x - G.X, dy = y - G.Y, X = dx * Math.cos(r) - dy * Math.sin(r), Y = dx * Math.sin(r) + dy * Math.cos(r); return G.op > 0.02 && Math.abs(X) <= G.hw * G.sc + 6 && Math.abs(Y) <= G.hh * G.sc + 6; }); if (P.scenes[i].real && ready3()) { const cam = shotCam(P, i, t, 1, ...P.size), far = (q) => { if (flatHit(q)) return -1; if (isReal(q)) { const o = touch3(P, q, t, media, cam, x, y); return o ? o.dist : null; } return project(cam, placeOf(P, q, t, media, cam).at)[2]; }, D = H.map((q) => [q, far(q)]).filter((q) => q[1] != null), firstW = P.items.findIndex((q) => q.space === 'world' && !q.plate), under = (q) => q.space !== 'world' && P.items.indexOf(q) < firstW; /* a press on something written on an object means the object */ for (const q of P.items) { if (!q.on || q.hidden || t < q.start || t >= q.end || homeOf(P, q) !== i) continue; const o = P.items.find((z) => z.id === q.on.id); if (!o || o.locked || o.hidden || D.some((z) => z[0] === o)) continue; const c = quadOn(P, q, t, media, cam); if (c && c.every((z) => z[2] > 1) && within(c, x, y)) D.push([o, c[0][2]]); }
     D.sort((a, b) => (under(a[0]) ? 1e9 : a[1]) - (under(b[0]) ? 1e9 : b[1])); H.splice(0, H.length, ...D.map((q) => q[0])); } if (!H.length) return null; const n = after ? H.findIndex((q) => q.id === after) : -1; return H[(n + 1) % H.length]; }

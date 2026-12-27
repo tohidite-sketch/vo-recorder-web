@@ -1,11 +1,11 @@
 // Working on things directly on the preview: 3D models, pins and body parts, callouts, cut-outs, highlighted parts, lights and zoom areas.
 import { KEY } from './look.js';
-import { A, on, emit, select, commit, item, redraw, sceneI, sceneU } from './state.js';
+import { A, on, emit, select, commit, item, redraw, sceneI } from './state.js';
 import * as M from '../core/model.js';
 import * as D from '../pack/draw.js';
 import * as T3 from '../pack/model.js';
 import { view_ as view, setEnv } from '../pack/env.js';
-import { geom, pictureOf, cameraAt } from '../render/frame.js';
+import { geom, pictureOf } from '../render/frame.js';
 import { h, ib, icon, drag, toast, finger, touch, tapped } from './dom.js';
 import { sync, mkHL } from './make.js';
 import * as Nodes from './nodes.js';
@@ -72,12 +72,12 @@ export function down(e, x, y, two) {
     if (['region', 'erase', 'part', 'redraw', 'co'].includes(m.k)) { line = [[x, y]]; drag(e, { slop: 0, move: (dx, dy, q) => { for (const c of q.getCoalescedEvents ? q.getCoalescedEvents() : [q]) line.push(V.toP(c)); redraw(); }, up: () => { const L = thin(line, 3 / V.S()); line = null; redraw(); if (L.length < 6) return; drawn(it, m, L); } }); return true; }
     if (m.k === 'pins') return pins(e, it, x, y); if (m.k === 'pose') return poseParts(e, it, x, y); if (m.k === 'build') return build(e, it, x, y);
   }
-  if (!it) return lights(e, x, y); if (it.locked || A.t < it.start || A.t > it.end) return false;
+  if (!it) return false; if (it.locked || A.t < it.start || A.t > it.end) return false;
   if (it.type === 'callout' && it.co) { const c = it.co, B = box(it), P = c.kind === 'label' ? [[c.tx, c.ty]] : c.kind === 'focus' ? c.pts : c.kind === 'contrast' && c.pts.length < 13 ? c.pts : []; const i = P.findIndex((p) => { const q = B.to(p[0], p[1]); return Math.hypot(q[0] - x, q[1] - y) < tolOf() * 1.3; }); if (i >= 0) { const p0 = [...P[i]]; drag(e, { move: (dx, dy) => { const s = V.S() * B.G.sc, a = -B.G.rot * R, X = dx / s, Y = dy / s, nx = r3(p0[0] + X * Math.cos(a) - Y * Math.sin(a)), ny = r3(p0[1] + X * Math.sin(a) + Y * Math.cos(a)); if (c.kind === 'label') { c.tx = nx; c.ty = ny; } else c.pts[i] = [nx, ny]; redraw(); }, up: (on) => on && commit('Moved a point') }); return true; } }
   if (isModel(it) && A.tool3 !== 'layer') return model(e, it, x, y, two);
   return false;
 }
-function part(it, m, region) { if (m.hl) { const q = (it.hl || []).find((z) => z.id === m.hl); if (q) q.region = region; } else it.hl = [...(it.hl || []), mkHL({ region, edge: 'trace', ov: 'none', spot: 'dim', din: 0.5 })]; setMode(null); commit('Highlighted a part'); }
+function part(it, m, region) { if (m.hl) { const q = (it.hl || []).find((z) => z.id === m.hl); if (q && m.to) { const t0 = Math.max(0, A.t - it.start - (q.at || 0)); q.to = { region, at: q.to ? q.to.at : r3(t0 > 0.2 ? t0 : 1), d: q.to ? q.to.d : 0.8 }; } else if (q) q.region = region; } else it.hl = [...(it.hl || []), mkHL({ region, edge: 'trace', ov: 'none', spot: 'dim', din: 0.5 })]; setMode(null); commit('Highlighted a part'); }
 function drawn(it, m, L) {
   const B = box(it, m.k === 'region' || m.k === 'co'), hh = B.G.hh, loc = L.map((p) => B.from(p[0], p[1]));
   if (m.k === 'redraw') { const c = [0, 1].map((k) => (Math.min(...L.map((p) => p[k])) + Math.max(...L.map((p) => p[k]))) / 2), o = B.from(c[0], c[1]); it.mk.pts = thin(loc, 4).map((p) => [r3(p[0] - o[0]), r3(p[1] - o[1])]); it.a.x = r3(it.a.x + (c[0] - B.G.X) / A.P.size[0]); it.a.y = r3(it.a.y + (c[1] - B.G.Y) / A.P.size[1]); setMode(null); commit('Drew the mark again'); return; }
@@ -147,17 +147,12 @@ export function pinch3(it, d0, k) { if (!isModel(it) || A.tool3 === 'layer') ret
 export const dist3 = (it) => T3.viewAt(it, T3.timeIn(it, A.t)).dist;
 export const turning = () => live3;
 
-/* ---- lights ---- */
-const lit = () => { const s = A.P.scenes[sceneI()]; return s.lights && s.lights.on && !A.sel.length ? s : null; };
-function lightPos(s, L) { setEnv({ P: A.P, st: M.starts(A.P) }); const c = cameraAt(A.P, s, sceneU()), d = 1 - 1 / c.s, den = Math.max(0.05, 1 + L.z - d), sl = (1 + L.z) / den, [w, hh] = A.P.size; let X = w / 2 - ((c.cx - 0.5) * w) / den + sl * (L.x * w - w / 2), Y = hh / 2 - ((c.cy - 0.5) * hh) / den + sl * (L.y * hh - hh / 2); if (c.M) { const x = c.M[0] * X + c.M[2] * Y + c.M[4]; Y = c.M[1] * X + c.M[3] * Y + c.M[5]; X = x; } return [X, Y, sl]; }
-function lights(e, x, y) { const s = lit(); if (!s) return false; for (const L of s.lights.list) { const [X, Y, k] = lightPos(s, L); if (Math.hypot(X - x, Y - y) > tolOf() * 1.4) continue; A.light = L.id; const a = [L.x, L.y]; emit('sel'); drag(e, { move: (dx, dy) => { const z = V.S() * k; L.x = r3(a[0] + dx / z / A.P.size[0]); L.y = r3(a[1] + dy / z / A.P.size[1]); redraw(); emit('live'); }, up: (on) => on && commit('Moved a light') }); return true; } return false; }
-
 /* ---- what is drawn over the preview ---- */
 export function overlay(g) { { const q = own(), t = q && q.overlay && (q.free || M.byId(A.P, A.mode.id)); if (t) q.overlay(g, t, V); }
   const P = (p) => V.px(p[0], p[1]), dot = (p, c = '#fff', r = 6, t) => { const q = P(p); g.beginPath(); g.arc(q[0], q[1], r, 0, 7); g.fillStyle = c; g.fill(); g.strokeStyle = '#16171a'; g.lineWidth = 1.5; g.stroke(); if (t != null) { g.fillStyle = '#16171a'; g.font = '700 11px "Hanken Grotesk",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, q[0], q[1] + 0.5); } }, path = (L, c = KEY, close, w = 2) => { g.beginPath(); L.forEach((p) => g.lineTo(...P(p))); if (close) g.closePath(); g.strokeStyle = '#000a'; g.lineWidth = w + 2.5; g.stroke(); g.strokeStyle = c; g.lineWidth = w; g.stroke(); };
   if (rect) { const q = [[rect.x, rect.y], [rect.x + rect.w, rect.y], [rect.x + rect.w, rect.y + rect.h], [rect.x, rect.y + rect.h]]; if (rect.oval) { const L = []; for (let i = 0; i < 40; i++) L.push([rect.x + rect.w / 2 + (Math.cos((i / 40) * 6.283) * rect.w) / 2, rect.y + rect.h / 2 + (Math.sin((i / 40) * 6.283) * rect.h) / 2]); path(L, KEY, true); } else path(q, KEY, true); }
   if (line) { path(line, KEY, A.mode && A.mode.k !== 'redraw', 2.5); if (outl(A.mode) && line.length > 5) { g.fillStyle = KEY + '2b'; g.fill(); } } const m = A.mode, it = m && m.id ? M.byId(A.P, m.id) : item(); if (m && m.k === 'area') { const s = A.P.scenes.find((z) => z.id === m.scene), a = s && s.out.area, [w, hh] = A.P.size; if (a && !rect) path([[a.x * w, a.y * hh], [(a.x + a.w) * w, a.y * hh], [(a.x + a.w) * w, (a.y + a.h) * hh], [a.x * w, (a.y + a.h) * hh]], KEY, true); }
-  Nodes.overlay(g); const s = lit(); if (s) for (const L of s.lights.list) { const [X, Y] = lightPos(s, L); dot([X, Y], L.c, A.light === L.id ? 11 : 8); if (A.light === L.id) { const q = P([X, Y]); g.beginPath(); g.arc(q[0], q[1], 16, 0, 7); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke(); } }
+  Nodes.overlay(g); 
   if (!it || A.t < it.start || A.t > it.end) return; setup();
   if (it.type === 'callout' && it.co) { const B = box(it), c = it.co; if (c.kind === 'label') dot(B.to(c.tx, c.ty), KEY, 7); if (c.kind === 'focus') { path(c.pts.map((p) => B.to(p[0], p[1])), KEY + '99'); c.pts.forEach((p, i) => dot(B.to(p[0], p[1]), KEY, 10, i + 1)); } if (c.kind === 'contrast' && c.pts.length < 13) c.pts.forEach((p) => dot(B.to(p[0], p[1]), '#fff', 5)); }
   if (!m || !it.rig) return; const B = box(it), hh = B.G.hh;

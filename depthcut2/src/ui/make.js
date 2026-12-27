@@ -15,6 +15,8 @@ export function put(it, label) { fixItem(it); it.start = M.t3(it.start); it.end 
 const span = (d) => { const [a, b] = newSpan(); return [a, d ? Math.min(b, a + d) : b]; };
 export const shape = (k, name) => { const [a, b] = span(); return put(M.mkItem('shape', a, b, { shape: k, name, space: 'screen', size: k === 'line' ? 700 : 420, ...(D.OPENSH.includes(k) ? { sh: D.mkSh(k, { sc: '#f2b705' }) } : {}) }), 'Added a shape'); };
 export function text(o = {}, tx = {}, look = {}) { const [a, b] = span(); return put(M.mkItem('text', a, b, { text: 'Your title', ...o, tx, look: { shadow: 0.4, ...look } }), 'Added text'); }
+/** a country or a state as a shape */
+export const land = (name, sh) => { const [a, b] = span(), [W, H] = A.P.size; return put(M.mkItem('shape', a, b, { shape: 'land', name, space: 'screen', size: Math.round(Math.min(W * 0.5, (H * 0.78) / sh.asp)), sh: D.mkSh('land', { ...sh, sw: 0 }) }), 'Added ' + name); };
 /** a light, at the playhead */
 export function light(k) { const [a, b] = span(k === 'flash' ? 1.2 : 0), [W, H] = A.P.size, d = LIGHTS[k][2], q = W / 1920, full = d.full; return put(M.mkItem('light', a, b, { name: LIGHTS[k][0], space: 'screen', size: Math.round(full ? W : d.size * q), lt: { ...mkLt(k), ...(full ? { asp: M.r3(H / W) } : {}) }, a: k === 'spot' ? { y: 0.52 } : {} }), 'Added a light'); }
 /** a hand-drawn mark; pts are around the item's own centre */

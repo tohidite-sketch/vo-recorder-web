@@ -14,8 +14,9 @@ export const flows = (tr) => tr.some((k) => k.g || k.z);
 /** value of a track whose keys can each stop or be passed through */
 export function flowAt(tr, t, def) {
   if (tr.length && typeof tr[0].v !== 'number') { const K = tr.filter((k) => !k.z); let i = 0; while (i < K.length - 1 && t > K[i + 1].t) i++; return t <= K[0].t ? K[0].v : i >= K.length - 1 ? K.at(-1).v : mix(K[i].v, K[i + 1].v, progress(K[i], K[i + 1], t)); }
-  const K = tr.filter((k) => !k.z), n = K.length - 1; if (n < 0) return def; if (n < 1 || t <= K[0].t) return K[0].v; const d = []; for (let i = 0; i < n; i++) d.push((K[i + 1].v - K[i].v) / Math.max(1e-4, K[i + 1].t - K[i].t));
-  const slope = (i) => { if (!K[i].g || K[i].e === 'hold' || (K[i + 1] && K[i + 1].e === 'hold')) return 0; if (!i) return d[0] * 0.9; if (i === n) return d[n - 1] * (K[n].g === 3 ? 0.3 : K[n].g === 2 ? 0.45 : 0.35); const a = d[i - 1], b = d[i]; if (a * b <= 0) return 0; const h0 = K[i].t - K[i - 1].t, h1 = K[i + 1].t - K[i].t, w1 = 2 * h1 + h0, w2 = h1 + 2 * h0; return (w1 + w2) / (w1 / a + w2 / b); };
+  const K = tr.filter((k) => !k.z), n = K.length - 1; if (n < 0) return def; if (n < 1 || (t <= K[0].t && K[0].g !== 2)) return K[0].v; const d = []; for (let i = 0; i < n; i++) d.push((K[i + 1].v - K[i].v) / Math.max(1e-4, K[i + 1].t - K[i].t));
+  const slope = (i) => { if (!K[i].g || K[i].e === 'hold' || (K[i + 1] && K[i + 1].e === 'hold')) return 0; if (!i) return d[0] * (K[0].g === 2 ? 0.35 : 0.9); if (i === n) return d[n - 1] * (K[n].g === 3 ? 0.3 : K[n].g === 2 ? 0.45 : 0.35); const a = d[i - 1], b = d[i]; if (a * b <= 0) return 0; const h0 = K[i].t - K[i - 1].t, h1 = K[i + 1].t - K[i].t, w1 = 2 * h1 + h0, w2 = h1 + 2 * h0; return (w1 + w2) / (w1 / a + w2 / b); };
+  if (t <= K[0].t) { /* coming in slowly: a fifth of the first move, no more */ const m = slope(0), T = 0.57 * (K[1].t - K[0].t); return K[0].v - m * T * (1 - Math.exp((t - K[0].t) / T)); }
   if (t >= K[n].t) { const m = slope(n), u = t - K[n].t; if (!m) return K[n].v; if (K[n].g === 1) return K[n].v + m * u; const T = K[n].g === 3 ? 1.6 : 2.5; return K[n].v + m * T * (1 - Math.exp(-u / T)); }
   let i = 0; while (i < n - 1 && t > K[i + 1].t) i++; const A = K[i], B = K[i + 1], m0 = feltSlope(K, i, d, slope(i)), m1 = feltSlope(K, i + 1, d, slope(i + 1)); if ((!m0 && !m1) || B.e === 'hold' || felt(B)) return mix(A.v, B.v, progress(A, B, t));
   const h = B.t - A.t, s = (t - A.t) / h, s2 = s * s, s3 = s2 * s; return (2 * s3 - 3 * s2 + 1) * A.v + (s3 - 2 * s2 + s) * h * m0 + (-2 * s3 + 3 * s2) * B.v + (s3 - s2) * h * m1;
@@ -39,43 +40,37 @@ export const keysOf = (o, g, t) => tracks(o, g).flatMap((tr) => tr.filter((k) =>
 export const waitFrom = (o, t) => { for (const g of usedGroups(o)) { const T = timesOf(o, g), i = T.findIndex((x) => Math.abs(x - t) < EPS); if (i > 0 && isPause(o, g, T[i - 1], T[i])) return T[i - 1]; } return t; };
 /** nothing changes between two neighbouring keyframes: a pause */
 export const isPause = (o, g, a, b) => tracks(o, g).every((tr) => { const A = tr.find((k) => Math.abs(k.t - a) < EPS), B = tr.find((k) => Math.abs(k.t - b) < EPS); return A && B ? same(A.v, B.v) : !A && !B ? true : false; }) && tracks(o, g).some((tr) => tr.some((k) => Math.abs(k.t - a) < EPS));
-/** the places where a track can stop or keep going: { kind: 'start' | 'key' | 'pause' | 'end', a, b, on: it keeps moving } */
-export function gapsOf(o, g) {
-  const T = timesOf(o, g), n = T.length - 1, out = []; if (n < 1) return out; const old = isCam(o) ? o.smooth : !!o.glide, P = groupsOf(o)[g][1], fade = P.every((q) => FADE[q]), any = (t, f) => keysOf(o, g, t).some(f), G = isCam(o) ? { begin: o.begin, end: (o.end ?? 1) > 0 } : o.glide || {};
-  let i0 = 0, i1 = n; if (!fade) out.push({ kind: 'start', a: T[0], b: T[0], on: old ? !!G.begin : any(T[0], (k) => k.g) });
-  for (let i = 0; i <= n; i++) { if (i < n && isPause(o, g, T[i], T[i + 1])) { if (i === 0) i0 = 1; const z = any(T[i + 1], (k) => k.z); if (i > 0 && i + 1 < n) out.push({ kind: 'pause', a: T[i], b: T[i + 1], on: z }); i++; continue; } if (i > i0 && i < i1) out.push({ kind: 'key', a: T[i], b: T[i], on: old ? !any(T[i], (k) => k.p) : any(T[i], (k) => k.g) }); }
-  if (!fade) out.push({ kind: 'end', a: T[n], b: T[n], on: old ? !!G.end : any(T[n], (k) => k.g) }); return out;
-}
 const whole = (o) => (isCam(o) ? o.smooth : !!o.glide);
-export function setGap(o, g, gap, on) {
-  const all = (t, f) => keysOf(o, g, t).forEach(f);
-  if (whole(o)) { // everything flows: only the exceptions are written down
-    if (gap.kind === 'key') return all(gap.a, (k) => { if (on) delete k.p; else k.p = 1; }); if (gap.kind === 'pause') { all(gap.a, (k) => { if (on) delete k.p; }); return all(gap.b, (k) => { if (on) k.z = 1; else delete k.z; }); }
-    if (usedGroups(o).length < 2) { const G = isCam(o) ? o : o.glide; if (gap.kind === 'start') G.begin = on; else G.end = isCam(o) ? (on ? 2 : 0) : on; return; } perKey(o); }
-  if (gap.kind === 'pause') { all(gap.b, (k) => { if (on) k.z = 1; else delete k.z; }); all(gap.a, (k) => { if (on) k.g = 1; else delete k.g; }); return; }
-  const v = gap.kind === 'end' ? (isCam(o) ? 2 : 3) : 1; all(gap.a, (k) => { if (on) k.g = v; else delete k.g; });
+/* ---- the switches on the timeline: one in every stretch where nothing moves ---- */
+const num = (o, L) => L.flatMap((g) => groupsOf(o)[g][1].map((q) => [q, o.k[q]])).filter(([, tr]) => tr && tr.length && typeof tr[0].v === 'number'), near = (a, b) => Math.abs(a - b) < EPS;
+/** the stretches where something changes, over all the animations in L together: [[from, to], …] */
+export function movesOf(o, L = usedGroups(o)) {
+  const S = []; for (const g of L) for (const tr of tracks(o, g)) for (let i = 0; i + 1 < tr.length; i++) if (!same(tr[i].v, tr[i + 1].v) && tr[i + 1].e !== 'hold') S.push([tr[i].t, tr[i + 1].t]); S.sort((a, b) => a[0] - b[0]); const out = []; for (const s of S) { const l = out.at(-1); if (l && s[0] <= l[1] + EPS) l[1] = Math.max(l[1], s[1]); else out.push([...s]); } return out;
 }
-/** every stop and pause at once; keyframes added later follow the same rule. The start and the end keep their own setting */
-export function setAll(o, on) {
-  const b = endState(o, 'start'), e = endState(o, 'end'); for (const q in o.k) for (const k of o.k[q]) { delete k.g; delete k.p; delete k.z; }
-  if (isCam(o)) { o.smooth = on; o.begin = false; o.end = 0; } else if (on) o.glide = { begin: false, end: false }; else delete o.glide;
-  if (on) for (const g of usedGroups(o)) for (const q of gapsOf(o, g)) if (q.kind === 'pause') setGap(o, g, q, true); if (b) setEnd(o, 'start', true); if (e) setEnd(o, 'end', true);
+/** what one track does around a stretch: the key where it starts to move at b, and the key where it stopped at a */
+const startsAt = (tr, b) => { const i = tr.findIndex((k) => near(k.t, b)); return i >= 0 && tr[i + 1] && !same(tr[i].v, tr[i + 1].v) && (!i || same(tr[i - 1].v, tr[i].v)) ? i : -1; }, stopsAt = (tr, a) => { const i = tr.findIndex((k) => near(k.t, a)); return i > 0 && !same(tr[i - 1].v, tr[i].v) && (!tr[i + 1] || same(tr[i].v, tr[i + 1].v)) ? i : -1; };
+/** older projects hold one switch for the whole item: read it as if each key had its own */
+const eachKey = (o) => { if (!whole(o)) return o; const c = { ...o, k: structuredClone(o.k), ...(o.glide ? { glide: { ...o.glide } } : {}) }; perKey(c); return c; };
+/** [{ kind: 'start' | 'mid' | 'end', a, b, on }]: the vacant parts, and whether it keeps moving through them. lo, hi: from where to where it is there */
+export function gaps(o0, lo, hi, L) {
+  const o = eachKey(o0), V = movesOf(o, L); if (!V.length) return []; const T = num(o, L || usedGroups(o)), out = [], a = V[0][0], z = V.at(-1)[1], firm = T.filter(([q]) => !FADE[q]);
+  if (a - lo > EPS && firm.some(([, tr]) => startsAt(tr, a) >= 0)) out.push({ kind: 'start', a: lo, b: a, on: firm.some(([, tr]) => { const i = startsAt(tr, a); return i >= 0 && !!tr[i].g; }) });
+  for (let i = 0; i + 1 < V.length; i++) { const p = V[i][1], q = V[i + 1][0]; out.push({ kind: 'mid', a: p, b: q, on: T.some(([, tr]) => { const n = startsAt(tr, q); return n >= 0 && !!tr[n].z; }) }); }
+  if (hi - z > EPS && firm.some(([, tr]) => stopsAt(tr, z) >= 0)) out.push({ kind: 'end', a: z, b: hi, on: firm.some(([, tr]) => { const i = stopsAt(tr, z); return i >= 0 && !!tr[i].g; }) }); return out;
 }
-const ends = (o, kind) => usedGroups(o).flatMap((g) => gapsOf(o, g).filter((q) => q.kind === kind).map((q) => [g, q]));
-/** something in it can already move before the first keyframe, or go on after the last (a fade cannot) */
-export const hasEnds = (o) => ends(o, 'end').length > 0;
-/** already moving at the first keyframe, or drifting on after the last */
-export const endState = (o, kind) => { const L = ends(o, kind); return L.length > 0 && L.every(([, q]) => q.on); };
-export function setEnd(o, kind, on) { if (whole(o)) { const G = isCam(o) ? o : o.glide; if (kind === 'start') G.begin = on; else G.end = isCam(o) ? (on ? 2 : 0) : on; } else for (const [g, q] of ends(o, kind)) setGap(o, g, q, on); }
-/** 'smooth', 'hold' or 'mixed' */
-export function stateAll(o) { const L = usedGroups(o).flatMap((g) => gapsOf(o, g)).filter((q) => q.kind === 'key' || q.kind === 'pause'), n = L.filter((q) => q.on).length; return !L.length ? (whole(o) ? 'smooth' : 'hold') : n === L.length ? 'smooth' : n ? 'mixed' : 'hold'; }
-/** the stops and pauses at one moment, over every animation */
-const midAt = (o, t) => usedGroups(o).flatMap((g) => gapsOf(o, g).filter((q) => (q.kind === 'key' || q.kind === 'pause') && (Math.abs(q.a - t) < EPS || Math.abs(q.b - t) < EPS)).map((q) => [g, q]));
-export const stateAt = (o, t) => { const L = midAt(o, t); return L.length ? (L.every(([, q]) => q.on) ? 'smooth' : 'hold') : null; };
-export const setAt = (o, t, on) => { for (const [g, q] of midAt(o, t)) setGap(o, g, q, on); };
-/** how long everything keyed at t waits there before it moves on */
-export function waitAt(o, t) { let w = 0; for (const g of usedGroups(o)) { const T = timesOf(o, g), i = T.findIndex((x) => Math.abs(x - t) < EPS); if (i >= 0 && i < T.length - 1 && isPause(o, g, T[i], T[i + 1])) w = Math.max(w, T[i + 1] - T[i]); } return w; }
-/** make it wait there for w seconds (0 = go on at once); max is where the item or scene ends */
-export function setWait(o, t, w, max = 1e9) {
-  const W = whole(o); for (const g of usedGroups(o)) for (const tr of tracks(o, g)) { const i = tr.findIndex((k) => Math.abs(k.t - t) < EPS); if (i < 0) continue; const A = tr[i]; let B = tr[i + 1]; const pause = B && same(A.v, B.v); if (pause && w < 0.02) { tr.splice(i + 1, 1); continue; } if (w < 0.02) continue; delete A.g; delete A.p; if (W) A.p = 1; const nx = pause ? tr[i + 2] : B, to = Math.min(max, nx ? nx.t - 0.05 : 1e9, A.t + w); if (to - A.t < 0.02) continue; if (pause) { B.t = to; delete B.z; if (W) B.p = 1; } else { B = { t: to, v: A.v, e: 'inout', ...(W ? { p: 1 } : {}) }; tr.splice(i + 1, 0, B); } }
+export function setGapAt(o, G, on, L) {
+  perKey(o); for (const [q, tr] of num(o, L || usedGroups(o))) {
+    if (G.kind === 'start') { const i = FADE[q] ? -1 : startsAt(tr, G.b); if (i < 0) continue; if (on) { tr[i].g = 2; for (let n = 0; n < i; n++) tr[n].z = 1; } else { delete tr[i].g; for (let n = 0; n < i; n++) delete tr[n].z; } continue; }
+    if (G.kind === 'end') { const i = FADE[q] ? -1 : stopsAt(tr, G.a); if (i < 0) continue; if (on) { tr[i].g = isCam(o) ? 2 : 3; for (let n = i + 1; n < tr.length; n++) tr[n].z = 1; } else { delete tr[i].g; for (let n = i + 1; n < tr.length; n++) delete tr[n].z; } continue; }
+    /* in the middle: whatever moves next sets off where the last movement ended, so that nothing stands still */
+    const n = startsAt(tr, G.b), b = tr[n]; if (!b) { if (!on) for (const k of tr) if (k.t > G.a + EPS && k.t < G.b + EPS) delete k.z; continue; }
+    if (on) { let k = tr.find((x) => near(x.t, G.a)); if (!k) { k = { t: G.a, v: b.v, e: 'inout', w: 1 }; tr.push(k); } if (stopsAt(tr, G.a) >= 0) k.g = 1; for (const x of tr) if (x.t > G.a + EPS && x.t < G.b + EPS) x.z = 1; sortKeys(tr); }
+    else { for (const x of tr) if (x.t > G.a + EPS && x.t < G.b + EPS) delete x.z; const i = tr.findIndex((x) => near(x.t, G.a)); if (i >= 0) { delete tr[i].g; if (tr[i].w) tr.splice(i, 1); } }
+  }
 }
+/** a keyframe where one movement goes straight over into the next: null when there is none, otherwise whether it flows through */
+const both = (o, t, L) => num(o, L || usedGroups(o)).map(([, tr]) => [tr, tr.findIndex((k) => near(k.t, t))]).filter(([tr, i]) => i > 0 && i < tr.length - 1 && !same(tr[i - 1].v, tr[i].v) && !same(tr[i].v, tr[i + 1].v));
+export function through(o0, t, L) { const o = eachKey(o0), B = both(o, t, L); return B.length ? B.some(([tr, i]) => tr[i].g) : null; }
+export function setThrough(o, t, on, L) { perKey(o); for (const [tr, i] of both(o, t, L)) if (on) tr[i].g = 1; else delete tr[i].g; }
+/** the first and the last keyframe when there is no vacant part next to them: { kind, on } */
+export function edgeAt(o0, t, lo, hi, L) { const o = eachKey(o0), V = movesOf(o, L); if (!V.length) return null; const firm = num(o, L || usedGroups(o)).filter(([q]) => !FADE[q]), one = (kind, f, x) => { const K = firm.map(([, tr]) => tr[f(tr, x)]).filter(Boolean); return K.length ? { kind, a: x, b: x, on: K.some((k) => k.g) } : null; }; return near(t, V[0][0]) && V[0][0] - lo <= EPS ? one('start', startsAt, V[0][0]) : near(t, V.at(-1)[1]) && hi - V.at(-1)[1] <= EPS ? one('end', stopsAt, V.at(-1)[1]) : null; }

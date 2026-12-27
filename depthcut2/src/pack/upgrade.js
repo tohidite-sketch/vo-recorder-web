@@ -1,7 +1,7 @@
 // Fills in and checks everything the drawing library reads, whether a project comes from Depth Cut 1, from version 2.0 or from this one.
 import * as D from './draw.js';
 import { newModel, V0, P0 } from './model.js';
-import { cutOut, syncMain, LOOK, TX } from '../core/model.js';
+import { cutOut, syncMain, LOOK, TX, mkItem, starts, t3 } from '../core/model.js';
 import { view_, setEnv } from './env.js';
 const SH2 = { polygon: 'poly' }, OUT2 = { black: 'fadeblack', flash: 'fadewhite' };
 const HL = { region: null, edge: 'glow', edgeC: '#ffd21f', edgeW: 8, ov: 'shine', ovC: '#ffffff', spot: 'none', at: 0, dur: 0, speed: 1, din: 0, dout: 0 };
@@ -25,8 +25,27 @@ export function fixItem(it) {
   if (it.hl) it.hl = it.hl.map((h) => mkHL(h));
   return it;
 }
+/** a scene used to have lights of its own. They are items now: a darker room, and a lamp or a spot for each light, so that every one can be moved and changed */
+function lampsOf(P) {
+  const a = starts(P), [W, H] = P.size; P.scenes.forEach((s, i) => {
+    const L = s.lights; s.lights = null; if (!L || !L.on || s.real) return; const A = a[i], B = t3(a[i] + s.dur), O = [], amb = Math.max(0.02, Math.min(1, L.amb)), put = (name, lt, o) => O.push(mkItem('light', A, B, { name, space: 'screen', lt, ...o }));
+    if (amb < 0.985 || L.ambC.toLowerCase() !== '#ffffff') put('Room light', { k: 'room', c: L.ambC, i: amb, full: 1, asp: Math.round((H / W) * 1000) / 1000 }, { size: W });
+    for (const q of L.list) {
+      const ch = (c) => [1, 3, 5].map((n) => parseInt(c.slice(n, n + 2), 16) / 255), dim = ch(L.ambC).map((v) => Math.max(0.03, v * amb)), up = (v) => ch(q.c).map((c, n) => (dim[n] + 0.85 * Math.min(1.5, Math.max(0, v)) * c) / dim[n]), /* how much brighter each colour gets there, as the strength and colour that do the same to a darkened picture */
+        mixd = (V) => { const m = Math.max(0.04, ...V); return { i: Math.round(m * 100) / 100, c: '#' + V.map((x) => Math.round((Math.max(0, x) / m) * 255).toString(16).padStart(2, '0')).join('') }; }, glow = (v) => mixd(up(v).map((r) => Math.min(0.92, 1 - 1 / r))), beam = (v) => mixd(up(v).map((r) => Math.min(2, Math.log(r)))), way = (x, y) => (q.type === 'spot' ? [x + (Math.cos((q.ang * Math.PI) / 180) * q.r) / 2, y + (Math.sin((q.ang * Math.PI) / 180) * q.r * W) / 2 / H] : [x, y]), p = way(q.x, q.y), it = { a: { x: p[0], y: p[1] }, k: {} }, move = q.anim && (q.x2 != null || q.y2 != null);
+      if (move) { const e = way(q.x2 ?? q.x, q.y2 ?? q.y); it.k = { x: [{ t: A, v: p[0] }, { t: B, v: e[0], e: 'inout' }], y: [{ t: A, v: p[1] }, { t: B, v: e[1], e: 'inout' }] }; }
+      if (q.type === 'spot') put(q.name || 'Spot', { k: 'spot', ...beam(q.i), ang: q.cone * 1.15, soft: q.soft, asp: 1, mul: 1 }, { size: Math.round(q.r * W), a: { ...it.a, rot: q.ang - 90 }, k: it.k });
+      else if (q.type === 'sun') put(q.name || 'Sun', { k: 'lamp', ...glow(q.i * 0.7), soft: Math.max(0.5, q.soft), asp: 1, mul: 1 }, { size: Math.round(W * 3.4), ...it });
+      else if (q.type === 'rim') put(q.name || 'Edge light', { k: 'lamp', ...glow(q.i * 0.16), soft: 0.8, asp: 1, mul: 1 }, { size: Math.round(q.r * W * 1.8), ...it });
+      else put(q.name || 'Lamp', { k: q.flick > 0.2 ? 'flicker' : 'lamp', ...glow(q.i * (L.list.filter((x) => x.type === 'point').length > 1 ? 0.42 : 0.72)), soft: Math.max(0.3, q.soft), asp: 1, mul: 1, ...(q.flick > 0.2 ? { sp: 1, hard: Math.min(0.5, q.flick * 0.25) } : {}) }, { size: Math.round(q.r * W * 2.5), ...it });
+    }
+    /* over everything that stands in the scene, under what is fixed on the screen */
+    const on = P.items.findIndex((x) => (x.space === 'screen' || x.caps) && x.type !== 'fx' && x.start < B && x.end > A); P.items.splice(on < 0 ? P.items.length : on, 0, ...O);
+  });
+}
 export function upgrade(P) {
   P.main = P.main || null; P.chars = P.chars || []; P.styles = P.styles || [];
   for (const s of P.scenes) { const o = s.out || {}; s.out = Object.assign(cutOut(), o, { type: OUT2[o.type] || o.type || 'cut' }); if (['left', 'right', 'up', 'down'].includes(o.dir) && !('edge' in o)) { s.out.tdir = o.dir; s.out.dir = 'auto'; } if (s.lights) s.lights = D.cleanLights(s.lights); }
+  lampsOf(P);
   P.items.forEach(fixItem); syncMain(P); setEnv({ P }); for (const it of P.items) if (it.type === 'char') D.charSync(view_(it)); return P;
 }

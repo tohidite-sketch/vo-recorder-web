@@ -17,7 +17,7 @@ let bar, more = false, box = null, V = null, chip = false, away = false;
 export function mountSel(o) { V = o; bar = h('div.selb', { style: { display: 'none' } }); return bar; }
 
 /* ---- fixed on the screen, or free in the scene ---- */
-const canFix = (i) => !i.caps && !i.who && !i.on && !i.plate && i.type !== 'fx' && i.type !== 'group' && i.type !== 'legacy' && !(i.lt && i.lt.full);
+const canFix = (i) => !i.bh && !i.caps && !i.who && !i.on && !i.plate && i.type !== 'fx' && i.type !== 'group' && i.type !== 'legacy' && !(i.lt && i.lt.full);
 export const fixable = (L) => L.flatMap((i) => (i.type === 'group' ? inside(i.id) : [i])).filter(canFix);
 export const isFixed = (L) => { const Q = fixable(L); return Q.length > 0 && Q.every((i) => i.space === 'screen'); };
 export function setFixed(L, v) { const Q = fixable(L); if (!Q.length) return; for (const i of Q) if ((i.space === 'screen') !== v) keepPlace(i, () => { i.space = v ? 'screen' : 'world'; if (v) i.depth = 0; }); commit(v ? 'Fixed on the screen' : 'Free in the scene'); toast(v ? 'Fixed on screen: the camera never moves it.' : 'Free: the camera can move past it.'); emit('sel'); }

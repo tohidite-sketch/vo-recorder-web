@@ -5,6 +5,7 @@ import { h, icon, btn, toast, touch } from './dom.js';
 import { num, plain, tog, color, chips, sec, fold, pickOne, hint } from './controls.js';
 import { CHARTS, CST, NUMS, mkChart, drawChart, lengthOf } from '../render/chart.js';
 import { put } from './make.js';
+import { moving } from './motion.js';
 const READY = {
   cols: ['Columns', {}], bars: ['Bars', { k: 'bars', title: 'Defence spending', sub: 'In billion US dollars, 2024', rows: [{ n: 'United States', v: [997] }, { n: 'China', v: [314] }, { n: 'Russia', v: [149] }, { n: 'Germany', v: [88.5] }, { n: 'India', v: [86.1] }], pre: '$', suf: 'B', dec: 0, hi: 4, src: 'SIPRI' }],
   line: ['Line', { k: 'line', d: 1.8 }], versus: ['Compare two', { k: 'cols', title: 'Then and now', sub: '', ser: ['2014', '2024'], pre: '', suf: '', rows: [{ n: 'First', v: [40, 75] }, { n: 'Second', v: [55, 62] }, { n: 'Third', v: [20, 58] }], dec: 0 }],
@@ -12,7 +13,8 @@ const READY = {
 };
 export function addChart(k = 'cols') { const st = M.starts(A.P), i = M.sceneAt(A.P, A.t), e = st[i] + A.P.scenes[i].dur, a = A.t >= e - 0.3 ? st[i] : M.frame(A.P, A.t), [W, H] = A.P.size, it = M.mkItem('chart', a, e, { name: READY[k][0] + ' chart', size: Math.round(W * 0.8), space: 'screen', ch: { ...mkChart(structuredClone(READY[k][1])), asp: M.r3(Math.max(0.56, Math.min(1.25, (H / W) * 0.9))) } }); const r = put(it, 'Added a chart'); emit('playfor', Math.min(e - a, lengthOf(it.ch) + 0.4)); return r; }
 export const chartTiles = (tile) => Object.entries(READY).map(([k, [n]]) => tile(n, () => addChart(k), k));
-export function chartPic(g, k, w, hh) { const c = mkChart({ ...structuredClone(READY[k][1]), title: '', sub: '', src: '', vals: false, grid: false }); c.rows.forEach((r) => (r.n = k === 'bars' || k === 'ring' ? '' : ' ')); if (k === 'bars') c.rows.forEach((r) => { r.n = ' '; r.v[0] = Math.sqrt(r.v[0]); }); g.save(); drawChart(g, c, w, hh, 9); g.restore(); }
+/** a ready-made chart as a small moving picture: it grows the way it does in the video */
+export function chartView(k) { const c = mkChart({ ...structuredClone(READY[k][1]), title: '', sub: '', src: '', vals: false, grid: false }); c.rows.forEach((r) => (r.n = k === 'bars' || k === 'ring' ? '' : ' ')); if (k === 'bars') c.rows.forEach((r) => { r.n = ' '; r.v[0] = Math.sqrt(r.v[0]); }); return moving((g, t) => { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.fillStyle = '#14191f'; g.fillRect(0, 0, 168, 104); g.save(); g.translate(84, 52); g.scale(0.8, 0.8); drawChart(g, c, 208, 129, t); g.restore(); }, 4.2, 9); }
 
 /* ---- the table ---- */
 const read = (s) => { const v = parseFloat(String(s).replace(/[,\s₹$€£%]/g, '')); return isFinite(v) ? v : 0; };

@@ -22,7 +22,8 @@ export const btn = (label, on, cls = '', ic) => h('button.btn', { type: 'button'
 export const touch = () => document.documentElement.dataset.ui === 'touch';
 /** worked with fingers, whichever look is chosen */
 export const finger = () => touch() || document.documentElement.dataset.os !== 'desktop';
-let tm = 0; export function toast(m, ms = 3400) { const t = document.getElementById('toast'); t.textContent = tapped(m); t.classList.add('on'); clearTimeout(tm); tm = setTimeout(() => t.classList.remove('on'), ms); }
+let tm = 0; /** act: { t: what the button says, f: what it does } */
+export function toast(m, ms = 3400, act = null) { const t = document.getElementById('toast'); t.textContent = tapped(m); t.classList.toggle('act', !!act); if (act) { const b = document.createElement('button'); b.type = 'button'; b.textContent = act.t; b.onclick = () => { t.classList.remove('on'); act.f(); }; t.append(b); } t.classList.add('on'); clearTimeout(tm); tm = setTimeout(() => t.classList.remove('on'), ms); }
 
 /* menus: [{t, k (shortcut), i (icon), f, bad, off}] or '-' */
 /** the person asked their device for less movement */

@@ -6,7 +6,7 @@ import { render } from '../render/frame.js';
 import { setEnv } from '../pack/env.js';
 import { setFree } from './selbar.js';
 import { SECTIONS, STYLES, ranked, topPicks, isStar, star, starredOnes, moveStar, usedStyle, buildStyle, fontsOf, wear, styleById, wordsOf, mainOf } from './textstyles.js';
-const none = { get: () => null, dims: () => null, list: () => [], small: () => null }, SIZE = [960, 400]; let cat = 'top';
+const none = { get: () => null, dims: () => null, list: () => [], small: () => null }, SIZE0 = [960, 400]; let cat = 'top';
 /* ---- the previews move; only those on the screen are drawn, a few in every frame ---- */
 const alive = new Set(); let raf = 0, turn = 0;
 function tick(now) {
@@ -16,7 +16,15 @@ function tick(now) {
 const settle = () => { if (A.P) setEnv({ P: A.P, st: M.starts(A.P) }); };
 function paint(x, t) { try { render(x.g, x.P, Math.min(3.95, t), { media: none, draft: false, playing: false, mbl: 0 }); } catch (e) { console.warn('style', x.s.id, e); alive.delete(x); } }
 const eye = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver((L) => { for (const q of L) { const x = q.target._x; if (!x) continue; x.on = q.isIntersecting; if (x.on) { wakeUp(x); if (!raf) raf = requestAnimationFrame(tick); } } }, { rootMargin: '60px' });
-async function wakeUp(x) { if (x.P || x.busy) return; x.busy = true; try { await fontsOf(x.s, x.words); const P = M.mkProject({ size: SIZE, scenes: [M.mkScene({ dur: 4, bg: x.s.bg || '#24272c' })] }); P.items = buildStyle(x.words ? { ...x.s, parts: [mainOf(x.s)], bar: null, card: null } : x.s, { size: SIZE, a: 0, b: 4, fill: [0.86, 0.74], words: x.words }).items; x.P = P; x.t0 = performance.now(); paint(x, calm() ? 2.6 : 0); settle(); } catch (e) { console.warn('style', x.s.id, e); } x.busy = false; }
+async function wakeUp(x) { if (x.P || x.busy) return; x.busy = true; const n = x.n, SIZE = x.size || SIZE0; try { await fontsOf(x.s, x.words); if (n !== x.n) return; const P = M.mkProject({ size: SIZE, scenes: [M.mkScene({ dur: 4, bg: x.s.bg || '#24272c' })] }); P.items = buildStyle(x.words ? { ...x.s, parts: [mainOf(x.s)], bar: null, card: null } : x.s, { size: SIZE, a: 0, b: 4, fill: [0.86, 0.74], words: x.words }).items; x.P = P; x.t0 = performance.now(); paint(x, calm() ? 2.6 : 0); settle(); } catch (e) { console.warn('style', x.s.id, e); } x.busy = false; }
+/* ---- the words the ready styles show, until one's own are typed ---- */
+let typed = ''; const boxes = new Set(), SECOND = 'Your second line';
+/** a style with these words in it: the same ones in every preview, and the ones that are added */
+export function dress(s) { const m = mainOf(s), own1 = typed.trim(); return { ...s, parts: s.parts.map((p) => (!p.text ? p : p === m ? { ...p, main: true, text: own1 || (/^count/.test((p.tx || {}).anim || '') ? '1,23,456' : /\*/.test(p.text) ? 'Your *text* here' : 'Your text here') } : { ...p, text: SECOND })) }; }
+/** the box to type them in */
+export function wordBox() { const e = h('input.nf.wide.wbx', { type: 'text', placeholder: 'Type your words', value: typed, maxlength: 120, 'aria-label': 'Your words, for every style', onkeydown: (q) => q.stopPropagation(), oninput: () => { typed = e.value; clearTimeout(e.t); e.t = setTimeout(() => { for (const b of boxes) if (b !== e && b.isConnected) b.value = typed; else if (!b.isConnected) boxes.delete(b); for (const x of alive) if (x.of) { x.s = dress(x.of); x.P = null; x.busy = false; x.n = (x.n || 0) + 1; if (x.on) wakeUp(x); } }, 180); } }); boxes.add(e); return e; }
+/** one style, small and moving, for lists of things to add */
+export function stylePic(s) { const c = h('canvas', { width: 264, height: 176, 'aria-hidden': 'true' }), x = { s: dress(s), of: s, e: c, g: c.getContext('2d', { alpha: false }), P: null, at: 0, t0: 0, on: false, words: '', size: [960, 640] }; x.g.fillStyle = s.bg || '#24272c'; x.g.fillRect(0, 0, 264, 176); c._x = x; alive.add(x); if (eye) eye.observe(c); return c; }
 /** what the person kept in this project, in the same shape as the ready ones */
 const mineOf = () => A.P.styles.map((s, i) => ({ id: 'my' + i, name: s.name, sec: 'my', rate: [5, 5, 5, 5], own: s, parts: [{ text: 'Your title', size: s.size || 110, color: s.color || '#ffffff', tx: s.tx, look: s.look }] }));
 /** o: { pick(style), words(): the words the previews show, tall } */
@@ -24,9 +32,9 @@ export function shelf(o) {
   if (o.brief) cat = starredOnes().length ? 'fav' : 'top';
   const side = h('div.tss'), list = h('div.tsl'), root = h('div.tshelf', { cls: o.brief ? 'brief' : '' }, !o.brief && side, list), words = (o.words && o.words()) || '';
   const tile = (s, i) => {
-    const c = h('canvas', { width: 384, height: 160, 'aria-hidden': 'true' }), x = { s, e: c, g: c.getContext('2d', { alpha: false }), P: null, at: 0, t0: 0, on: false, words }; x.g.fillStyle = s.bg || '#24272c'; x.g.fillRect(0, 0, 384, 160); c._x = x; alive.add(x); if (eye) eye.observe(c); else { x.on = true; wakeUp(x); }
+    const c = h('canvas', { width: 384, height: 160, 'aria-hidden': 'true' }), x = { s: o.whole ? dress(s) : s, of: o.whole ? s : null, e: c, g: c.getContext('2d', { alpha: false }), P: null, at: 0, t0: 0, on: false, words }; x.g.fillStyle = s.bg || '#24272c'; x.g.fillRect(0, 0, 384, 160); c._x = x; alive.add(x); if (eye) eye.observe(c); else { x.on = true; wakeUp(x); }
     const st = !s.own && h('button.tsx', { type: 'button', 'aria-label': 'Favourite', 'aria-pressed': String(isStar(s.id)), title: isStar(s.id) ? 'Take it out of Favourites' : 'Put it in Favourites', cls: isStar(s.id) ? 'on' : '', onclick: (e) => { e.stopPropagation(); const v = star(s.id); st.classList.toggle('on', v); st.setAttribute('aria-pressed', String(v)); if (cat === 'fav') draw(); else drawSide(); } }, icon('star'));
-    const e = h('div.tst', { data: { id: s.id } }, h('button.tsb', { type: 'button', title: s.name, 'aria-label': s.name, onclick: () => { if (!s.own) usedStyle(s.id); o.pick(s); } }, c), h('div.tsn', null, h('span', null, s.name), cat === 'fav' && h('i.tsg', { title: 'Drag to put it in another place' }, icon('grip')), st));
+    const e = h('div.tst', { data: { id: s.id } }, h('button.tsb', { type: 'button', title: s.name, 'aria-label': s.name, onclick: () => { if (!s.own) usedStyle(s.id); o.pick(o.whole ? dress(s) : s); } }, c), h('div.tsn', null, h('span', null, s.name), cat === 'fav' && h('i.tsg', { title: 'Drag to put it in another place' }, icon('grip')), st));
     if (cat === 'fav') { const g = e.querySelector('.tsg'); g.addEventListener('pointerdown', (q) => { if (q.button) return; q.stopPropagation(); q.preventDefault(); let to = i; drag(q, { move: (dx, dy) => { e.style.transform = `translateY(${dy}px)`; e.style.zIndex = 2; const L = [...list.querySelectorAll('.tst')].filter((z) => z !== e), y = e.getBoundingClientRect().top + e.offsetHeight / 2; to = L.filter((z) => z.getBoundingClientRect().top + z.offsetHeight / 2 < y).length; }, up: (on) => { e.style.transform = ''; if (on) { moveStar(s.id, to); draw(); } } }); }); }
     return e;
   };
@@ -44,10 +52,10 @@ export async function addStyle(s) {
   L.forEach(setFree); commit('Added text'); emit('added'); redraw();
 }
 /** all styles in a window of their own, to add one */
-export const allStyles = (at) => open(at, 'Add a text', () => '', (s) => { shut(); addStyle(s); });
+export const allStyles = (at) => open(at, 'Add a text', () => '', (s) => { shut(); addStyle(s); }, true);
 let pop = null; const shut = () => { if (!pop) return; const p = pop; pop = null; p.off(); leave(p); };
-function open(at, title, words, pick) {
-  if (pop) return shut(); if (cat === 'fav' && !starredOnes().length) cat = 'top'; pop = h('div.fpop.spop', { role: 'dialog', 'aria-label': title }, h('div.fhd', null, h('b', null, title), ib('x', 'Close', () => shut())), shelf({ words, pick }));
+function open(at, title, words, pick, whole) {
+  if (pop) return shut(); if (cat === 'fav' && !starredOnes().length) cat = 'top'; pop = h('div.fpop.spop', { role: 'dialog', 'aria-label': title }, h('div.fhd', null, h('b', null, title), ib('x', 'Close', () => shut())), whole && h('div.wbr', null, wordBox()), shelf({ words, pick, whole }));
   document.getElementById('layer').append(pop); const r = at.getBoundingClientRect(), W = pop.offsetWidth, H = pop.offsetHeight, side = r.left < innerWidth / 2 ? r.right + 14 : r.left - W - 14, x = side >= 8 && side + W <= innerWidth - 8 ? side : Math.max(8, Math.min(innerWidth - W - 8, side)); pop.style.left = x + 'px'; pop.style.top = Math.max(8, Math.min(innerHeight - H - 8, r.top - 60)) + 'px'; const out = (e) => { if (pop && !pop.contains(e.target) && !at.contains(e.target)) shut(); }, key = (e) => { if (e.key === 'Escape' && pop) { e.stopPropagation(); shut(); } }; addEventListener('pointerdown', out, true); addEventListener('keydown', key, true); pop.off = () => { removeEventListener('pointerdown', out, true); removeEventListener('keydown', key, true); };
 }
 export function restyle(at, get) {
