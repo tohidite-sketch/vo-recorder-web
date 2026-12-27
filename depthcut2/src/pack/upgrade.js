@@ -47,5 +47,5 @@ export function upgrade(P) {
   P.main = P.main || null; P.chars = P.chars || []; P.styles = P.styles || [];
   for (const s of P.scenes) { const o = s.out || {}; s.out = Object.assign(cutOut(), o, { type: OUT2[o.type] || o.type || 'cut' }); if (['left', 'right', 'up', 'down'].includes(o.dir) && !('edge' in o)) { s.out.tdir = o.dir; s.out.dir = 'auto'; } if (s.lights) s.lights = D.cleanLights(s.lights); }
   lampsOf(P);
-  P.items.forEach(fixItem); syncMain(P); setEnv({ P }); for (const it of P.items) if (it.type === 'char') D.charSync(view_(it)); return P;
+  P.items.forEach(fixItem); if (!P.ov2) { /* overlays used to lie over everything, on whichever row they were */ P.ov2 = 1; const F = (x) => x.type === 'fx'; P.items = [...P.items.filter((x) => !F(x) && !x.caps), ...P.items.filter(F), ...P.items.filter((x) => x.caps)]; } syncMain(P); setEnv({ P }); for (const it of P.items) if (it.type === 'char') D.charSync(view_(it)); return P;
 }

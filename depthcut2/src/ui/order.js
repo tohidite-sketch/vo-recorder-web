@@ -4,7 +4,7 @@ import * as M from '../core/model.js';
 import { geom, farNow, stackOf } from '../render/frame.js';
 import { h, toast, dialog, btn } from './dom.js';
 import { nameOf, rowsOf } from './panels.js';
-const kind = (it) => (it.caps || it.on ? '' : it.type === 'fx' ? 'fx' : it.plate ? 'plate' : 'front'), kidsOf = (g) => A.P.items.filter((k) => k.parent === g.id).flatMap((k) => (M.isBox(k) ? [k, ...kidsOf(k)] : [k])), home = (x) => x.parent || null, here = () => A.inG || null;
+const kind = (it) => (it.caps || it.on ? '' : it.plate ? 'plate' : 'front'), kidsOf = (g) => A.P.items.filter((k) => k.parent === g.id).flatMap((k) => (M.isBox(k) ? [k, ...kidsOf(k)] : [k])), home = (x) => x.parent || null, here = () => A.inG || null;
 export const canMove = (it) => !!kind(it) && !it.locked;
 /** put an item in a group, or take it out, without it moving on the screen */
 /** filled in by extras.js: { putIn, takeOut } */
@@ -45,8 +45,8 @@ export function reorder(ids, bid, mode) {
   const P = A.P, B = M.byId(P, bid), L = ids.map((id) => M.byId(P, id)).filter((x) => x && x !== B && kind(x) === kind(B) && canMove(x)); if (!B || !L.length) return false; const sig = () => P.items.map((x) => x.id + (x.parent || '') + x.depth).join(), before = sig();
   if (kind(B) === 'plate') for (const it of L) { const D = rowsOf(M.homeOf(P, B)).filter((x) => x.plate && !x.main && x !== it), n = D.indexOf(B) + (mode === 'above' ? 0 : 1), near = D[n - 1], far = D[n]; it.depth = M.r3(near && far ? (near.depth + far.depth) / 2 : near ? near.depth + 0.5 : Math.max(-0.8, far.depth - 0.25)); P.items = P.items.filter((x) => x !== it); P.items.splice(far ? P.items.indexOf(far) + 1 : P.items.indexOf(near), 0, it); }
   else {
-    const block = [...new Set(L.flatMap((x) => (M.isBox(x) ? [...kidsOf(x), x] : [x])))]; if (block.includes(B)) return false; const mv = P.items.filter((x) => block.includes(x)), grp = L.some((x) => x.type === 'group' || x.main), into = mode === 'into' && B.type === 'group' && !grp, T = grp && B.parent && home(B) !== here() ? M.byId(P, B.parent) || B : B;
-    if (kind(B) === 'front') for (const x of L) if (x.type !== 'group' && !x.main) rehome(x, into ? T.id : T.parent || null); const rest = P.items.filter((x) => !block.includes(x)), own = T.type === 'group' ? rest.map((x, i) => (x === T || kidsOf(T).includes(x) ? i : -1)).filter((i) => i >= 0) : [rest.indexOf(T)]; rest.splice(mode === 'below' ? Math.min(...own) : Math.max(...own) + 1, 0, ...mv); P.items = rest;
+    const block = [...new Set(L.flatMap((x) => (M.isBox(x) ? [...kidsOf(x), x] : [x])))]; if (block.includes(B)) return false; const mv = P.items.filter((x) => block.includes(x)), grp = L.some((x) => x.type === 'group' || x.main), flat = L.some((x) => x.type === 'fx'), into = mode === 'into' && B.type === 'group' && !grp && !flat, T = (grp || flat) && B.parent && home(B) !== here() ? M.byId(P, B.parent) || B : B;
+    if (kind(B) === 'front') for (const x of L) if (x.type !== 'group' && x.type !== 'fx' && !x.main) rehome(x, into ? T.id : T.parent || null); const rest = P.items.filter((x) => !block.includes(x)), own = T.type === 'group' ? rest.map((x, i) => (x === T || kidsOf(T).includes(x) ? i : -1)).filter((i) => i >= 0) : [rest.indexOf(T)]; rest.splice(mode === 'below' ? Math.min(...own) : Math.max(...own) + 1, 0, ...mv); P.items = rest;
   }
   if (sig() === before) return false; commit(mode === 'into' ? 'Moved into the group' : 'Changed the order'); if (kind(B) === 'front' && mode !== 'into') nearerSays(L, mode === 'above'); return true;
 }
@@ -57,7 +57,7 @@ export function rowDrag(row, grab, it, list) {
   row.dataset.rid = it.id; if (!canMove(it)) return; const grip = grab.querySelector('.grip'); if (grip) grip.addEventListener('pointerdown', (e) => { e.stopPropagation(); go(e); });
   grab.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch' || e.button || e.target.closest('button,input')) return; go(e); });
   function go(e) {
-    const x0 = e.clientX, y0 = e.clientY, id = e.pointerId, ids = A.sel.includes(it.id) ? A.sel.filter((q) => { const o = M.byId(A.P, q); return o && kind(o) === kind(it) && canMove(o); }) : [it.id], grp = ids.some((q) => { const o = M.byId(A.P, q); return o.type === 'group' || o.main; }); let on = false, line, ghost, to = null, X = 0, Y = 0, raf = 0;
+    const x0 = e.clientX, y0 = e.clientY, id = e.pointerId, ids = A.sel.includes(it.id) ? A.sel.filter((q) => { const o = M.byId(A.P, q); return o && kind(o) === kind(it) && canMove(o); }) : [it.id], grp = ids.some((q) => { const o = M.byId(A.P, q); return o.type === 'group' || o.type === 'fx' || o.main; }); let on = false, line, ghost, to = null, X = 0, Y = 0, raf = 0;
     const begin = () => { on = true; line = h('div.dropl'); ghost = h('div.dragg', null, ids.length > 1 ? `${ids.length} layers` : nameOf(it)); document.body.append(line, ghost); document.body.classList.add('ordering'); raf = requestAnimationFrame(roll); };
     const roll = () => { const b = list.getBoundingClientRect(), v = Y < b.top + 46 ? -(b.top + 46 - Y) / 6 : Y > b.bottom - 26 ? (Y - b.bottom + 26) / 6 : 0; if (v) { list.scrollTop += Math.max(-9, Math.min(9, v)); aim(); } raf = requestAnimationFrame(roll); };
     const aim = () => {

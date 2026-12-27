@@ -6,7 +6,7 @@ import { drag, finger } from './dom.js';
 const aid = (k) => finger() && A.aid && A.aid[k];
 /** once something moves, a new size belongs to its moment: width and height get keyframes of their own */
 const moving = (it) => A.auto || Object.keys(it.k).length > 0, hasSt = (it) => (it.a.sx ?? 1) !== 1 || (it.a.sy ?? 1) !== 1;
-export const canStretch = (it) => !['nul', 'fx', 'legacy', 'char', 'callout'].includes(it.type) && !(it.lt && it.lt.full) && !it.plate && !it.on && !it.who && !it.caps && !(it.m3 && it.m3.real);
+export const canStretch = (it) => !['nul', 'legacy', 'char', 'callout'].includes(it.type) && !(it.type === 'fx' && !(it.ar && it.ar.k)) && !(it.lt && it.lt.full) && !it.plate && !it.on && !it.who && !it.caps && !(it.m3 && it.m3.real);
 /** a stretch that does not move becomes the real size of a shape, a chart or a map */
 function bake(it) { const how = M.redrawn(it), n = how && M.at(it, A.t); if (n && n !== it) { it.size = r2(n.size); it[how].asp = Math.round(n[how].asp * 1e5) / 1e5; delete it.a.sx; delete it.a.sy; } }
 const R = Math.PI / 180, r2 = (v) => Math.round(v * 100) / 100, add = (it, q, d) => { it.a[q] = (it.a[q] ?? M.PROPS[q].d) + d; for (const k of it.k[q] || []) k.v += d; };
@@ -18,7 +18,7 @@ export function sizer(it) {
   if (it.type === 'shape') { if (!it.sh || it.dr || it.shape === 'pen' || it.shape === 'line') return null; const s = it.sh; return { w: it.size, h: it.size * s.asp, keep: KEEP.has(it.shape), set: (w, h) => { const f = it.size / w; for (const q of { arrow: ['headL'], darrow: ['headL'], chevron: ['headL'], para: ['skew'], trap: ['skew'] }[it.shape] || []) s[q] = Math.max(0.05, Math.min(q === 'skew' ? 0.9 : 0.95, s[q] * f)); it.size = r2(w); s.asp = Math.round((h / w) * 1e5) / 1e5; } }; }
   if (it.type === 'image' && it.tile && it.tile.on && !it.plate) { const T = it.tile, tw = it.size / T.n; return { w: it.size, h: it.size * (T.asp || 0.5625), set: (w, h) => { T.n = Math.round((w / tw) * 1e4) / 1e4; it.size = r2(w); T.asp = Math.round((h / w) * 1e5) / 1e5; } }; } // a bigger field shows more tiles of the same size
   if (it.type === 'map' || it.type === 'chart') { const c = it.map || it.ch; return { w: it.size, h: it.size * (c.asp || 0.5625), keep: true, set: (w, h) => { it.size = r2(w); c.asp = Math.round((h / w) * 1e5) / 1e5; } }; }
-  if (it.type === 'mark' && it.mk && it.mk.pts.length > 2) { const p0 = structuredClone(it.mk.pts), x = Math.max(...p0.map((p) => Math.abs(p[0])), 1), y = Math.max(...p0.map((p) => Math.abs(p[1])), 1); return { w: x * 2, h: y * 2, set: (w, h) => { it.mk.pts = p0.map((p) => [r2((p[0] * w) / (x * 2)), r2((p[1] * h) / (y * 2))]); } }; }
+  if (it.type === 'mark' && it.mk && it.mk.pts.length > 2) { const p0 = structuredClone(it.mk.pts), m0 = structuredClone(it.mk.more), all = [p0, ...(m0 || [])].flat(), x = Math.max(...all.map((p) => Math.abs(p[0])), 1), y = Math.max(...all.map((p) => Math.abs(p[1])), 1); return { w: x * 2, h: y * 2, set: (w, h) => { it.mk.pts = p0.map((p) => [r2((p[0] * w) / (x * 2)), r2((p[1] * h) / (y * 2))]); if (m0) it.mk.more = m0.map((s) => s.map((p) => [r2((p[0] * w) / (x * 2)), r2((p[1] * h) / (y * 2))])); } }; }
   return null;
 }
 /** both ends of a line, in project pixels */

@@ -1,7 +1,7 @@
 import '../render/filters.js';
 // What the drawing library (draw.js, pages.js) sees of the open project. It was written for Depth Cut 1, where an item was
 // called an element and had other field names, so this file shows each item in that shape and answers its questions about place and size.
-export let P = { size: [1920, 1080], fps: 30, shots: [], els: [] }, K = 1, FW = 1920, FH = 1080, playhead = 0, playing = false, exporting = false, draftQ = false, audio = null, fb = null, camRest = false, EDIT = null;
+export let P = { size: [1920, 1080], fps: 30, shots: [], els: [] }, K = 1, FW = 1920, FH = 1080, playhead = 0, playing = false, exporting = false, draftQ = false, liteQ = 0, audio = null, fb = null, camRest = false, EDIT = null;
 export const hasFilter = (() => { try { return 'filter' in document.createElement('canvas').getContext('2d'); } catch { return false; } })();
 export const W = () => P.size[0], H = () => P.size[1], boxes = [], sel = { ids: [] }, focal = () => W() * 1.3889, view = 'canvas', zoom = 1;
 let host = {}, media = null, proj = null, st = [], X = null, changed = () => {};
@@ -13,7 +13,7 @@ export const say = (t, ms) => (host.toast || console.info)(t, ms);
 /** which project, how large the picture is, and which moment */
 export function setEnv(o) {
   if (o.P && o.P !== proj) { proj = o.P; P = { get size() { return proj.size; }, get fps() { return proj.fps; }, get shots() { return proj.scenes; }, get els() { return proj.items.map(view_); } }; }
-  if (o.st) st = o.st; if (o.X) X = o.X; if (o.w) { FW = o.w; FH = o.h; } if (o.k) K = o.k; if ('t' in o) playhead = o.t; if ('playing' in o) playing = o.playing; if ('final' in o) exporting = o.final; if ('draft' in o) draftQ = o.draft; if ('audio' in o) audio = o.audio; if ('fb' in o) fb = o.fb; if ('edit' in o) EDIT = o.edit;
+  if (o.st) st = o.st; if (o.X) X = o.X; if (o.w) { FW = o.w; FH = o.h; } if (o.k) K = o.k; if ('t' in o) playhead = o.t; if ('playing' in o) playing = o.playing; if ('final' in o) exporting = o.final; if ('draft' in o) draftQ = o.draft; if ('lite' in o) liteQ = o.lite; if ('audio' in o) audio = o.audio; if ('fb' in o) fb = o.fb; if ('edit' in o) EDIT = o.edit;
 }
 export const canvasSize = (w, h) => { FW = w; FH = h; };
 const TY = { mark: 'markup', group: 'null', fx: 'overlay' };

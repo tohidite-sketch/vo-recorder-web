@@ -8,6 +8,7 @@ import { view_ as view, setEnv } from '../pack/env.js';
 import { geom, pictureOf } from '../render/frame.js';
 import { h, ib, icon, drag, toast, finger, touch, tapped } from './dom.js';
 import { sync, mkHL } from './make.js';
+import { maskTo } from './mask.js';
 import * as Nodes from './nodes.js';
 import { isReal, touch3, shotCam, ready3 } from '../render/stage3.js';
 let V = null; // { px(x,y) -> screen, toP(event) -> project, S() -> scale, drawBar() } from the stage
@@ -77,10 +78,10 @@ export function down(e, x, y, two) {
   if (isModel(it) && A.tool3 !== 'layer') return model(e, it, x, y, two);
   return false;
 }
-function part(it, m, region) { if (m.hl) { const q = (it.hl || []).find((z) => z.id === m.hl); if (q && m.to) { const t0 = Math.max(0, A.t - it.start - (q.at || 0)); q.to = { region, at: q.to ? q.to.at : r3(t0 > 0.2 ? t0 : 1), d: q.to ? q.to.d : 0.8 }; } else if (q) q.region = region; } else it.hl = [...(it.hl || []), mkHL({ region, edge: 'trace', ov: 'none', spot: 'dim', din: 0.5 })]; setMode(null); commit('Highlighted a part'); }
+function part(it, m, region) { if (m.ar) return maskTo(it, region, box(it, true)); if (m.hl) { const q = (it.hl || []).find((z) => z.id === m.hl); if (q && m.to) { const t0 = Math.max(0, A.t - it.start - (q.at || 0)); q.to = { region, at: q.to ? q.to.at : r3(t0 > 0.2 ? t0 : 1), d: q.to ? q.to.d : 0.8 }; } else if (q) q.region = region; } else it.hl = [...(it.hl || []), mkHL({ region, edge: 'trace', ov: 'none', spot: 'dim', din: 0.5 })]; setMode(null); commit('Highlighted a part'); }
 function drawn(it, m, L) {
   const B = box(it, m.k === 'region' || m.k === 'co'), hh = B.G.hh, loc = L.map((p) => B.from(p[0], p[1]));
-  if (m.k === 'redraw') { const c = [0, 1].map((k) => (Math.min(...L.map((p) => p[k])) + Math.max(...L.map((p) => p[k]))) / 2), o = B.from(c[0], c[1]); it.mk.pts = thin(loc, 4).map((p) => [r3(p[0] - o[0]), r3(p[1] - o[1])]); it.a.x = r3(it.a.x + (c[0] - B.G.X) / A.P.size[0]); it.a.y = r3(it.a.y + (c[1] - B.G.Y) / A.P.size[1]); setMode(null); commit('Drew the mark again'); return; }
+  if (m.k === 'redraw') { const c = [0, 1].map((k) => (Math.min(...L.map((p) => p[k])) + Math.max(...L.map((p) => p[k]))) / 2), o = B.from(c[0], c[1]); delete it.mk.more; if (!['arrow', 'curve', 'hl'].includes(it.mk.kind)) it.mk.kind = 'free'; it.mk.pts = thin(loc, 4).map((p) => [r3(p[0] - o[0]), r3(p[1] - o[1])]); it.a.x = r3(it.a.x + (c[0] - B.G.X) / A.P.size[0]); it.a.y = r3(it.a.y + (c[1] - B.G.Y) / A.P.size[1]); setMode(null); commit('Drew the mark again'); return; }
   if (outl(m)) return keepOutline(it, m, Nodes.smooth(loc, 1.6 / V.S() / B.G.sc));
   if (m.k === 'co') { it.co.pts = thin(loc, 14 / B.G.sc).map((p) => p.map(r3)); recentre(it); m.first = true; A.mode = null; emit('tools'); commit('Drew the callout'); }
 }

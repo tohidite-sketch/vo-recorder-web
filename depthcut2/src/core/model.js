@@ -7,6 +7,7 @@
 //   space  'world' (the scene camera sees it) or 'screen' (fixed on the frame)
 //   plate  true for a full-frame picture placed at a depth behind the items
 //   depth  0 = the subject plane, + farther, − nearer
+import { aim, keepOn, nowOn, settle } from './focus.js';
 import { clamp } from './ease.js';
 import { valueAt, keyTimes, changeAt, setKey, glideAt } from './keys.js';
 import { flowAt, flows } from './flow.js';
@@ -73,7 +74,7 @@ export function mkItem(type, start, end, o = {}) {
   return it;
 }
 export function mkProject(o = {}) {
-  return Object.assign({ app: 'Depth Cut', format: FORMAT, nz: 1, /* nearer things are in front */ name: 'Untitled', size: [1920, 1080], fps: 30, shutter: 0.5, camBlur: true, scenes: [mkScene({ name: 'Scene 1' })], items: [], markers: [], comments: [], voice: null, main: null, chars: [], styles: [] }, o);
+  return Object.assign({ app: 'Depth Cut', format: FORMAT, nz: 1, /* nearer things are in front */ ov2: 1, /* overlays keep to the order of the rows */ name: 'Untitled', size: [1920, 1080], fps: 30, shutter: 0.5, camBlur: true, scenes: [mkScene({ name: 'Scene 1' })], items: [], markers: [], comments: [], voice: null, main: null, chars: [], styles: [] }, o);
 }
 
 /* ---- time ---- */
@@ -87,7 +88,7 @@ export const frame = (P, t) => Math.round(t * P.fps) / P.fps;
 export const byId = (P, id) => P.items.find((x) => x.id === id) || null;
 /** something that has other things in it: a group, or a thing with a picture or words inside */
 /** it lies over the whole picture, so there is nothing to take hold of */
-export const wide = (x) => x.type === 'fx' || (x.type === 'adj' && !(x.ar && x.ar.k)) || (x.type === 'part' && !!x.pt && x.pt.from !== 'point');
+export const wide = (x) => ((x.type === 'fx' || x.type === 'adj') && !(x.ar && x.ar.k)) || (x.type === 'part' && !!x.pt && x.pt.from !== 'point');
 export const isBox = (x) => !!x && (x.type === 'group' || !!x.hold);
 export const kids = (P, id) => P.items.filter((x) => x.parent === id);
 const FADES = { op: 1, bri: 1, blur: 1 };
@@ -208,9 +209,9 @@ function shiftCam(s, dt, drop) { for (const q in s.cam.k) s.cam.k[q].forEach((k)
 export function splitScene(P, t) {
   const a = starts(P), i = sceneAt(P, t), s = P.scenes[i], u = frame(P, t - a[i]), min = 1 / P.fps;
   if (u < min || s.dur - u < min) return -1;
-  const n = structuredClone(s); n.id = uid('s'); n.dur = s.dur - u; s.dur = u; n.name = s.name; shiftCam(n, -u, true); s.out = cutOut();
+  const n = structuredClone(s); n.id = uid('s'); n.cont = s.id; n.dur = s.dur - u; s.dur = u; n.name = s.name; { const on = nowOn(s.cam, u); shiftCam(n, -u, true); if (on && on.id) { if (n.cam.k.focus) keepOn(n.cam, 0, on); else aim(n.cam, 0, n.cam.a.focus, on.id, on.n); } settle(n.cam); settle(s.cam); } s.out = cutOut();
   P.scenes.splice(i + 1, 0, n);
-  for (const it of [...P.items]) if (it.plate && it.start < a[i] + u - NEAR && it.end > a[i] + u + NEAR) { const c = structuredClone(it); c.id = uid('i'); c.start = t3(a[i] + u); it.end = t3(a[i] + u); P.items.splice(P.items.indexOf(it) + 1, 0, c); }
+  for (const it of [...P.items]) if (it.plate && it.start < a[i] + u - NEAR && it.end > a[i] + u + NEAR) { const c = structuredClone(it); c.id = uid('i'); c.start = t3(a[i] + u); it.end = t3(a[i] + u); for (const k of n.cam.k.focus || []) if (k.id === it.id) k.id = c.id; P.items.splice(P.items.indexOf(it) + 1, 0, c); }
   for (const it of [...P.items]) if (it.who && it.who.scene === s.id) { const c = structuredClone(it); c.id = uid('i'); c.who.scene = n.id; P.items.splice(P.items.indexOf(it) + 1, 0, c); }
   return i + 1;
 }
@@ -239,7 +240,7 @@ export function resizeScene(P, i, dur) {
 export function duplicateScene(P, i) {
   const a = starts(P)[i], s = P.scenes[i], n = structuredClone(s), end = a + s.dur, map = {}; n.id = uid('s'); n.name = s.name + ' copy'; const aim = n.moves;
   const cp = P.items.filter((x) => !x.caps && x.start >= a - NEAR && x.start < end - NEAR).map((x) => structuredClone(x)), sn = (P.sounds || []).filter((x) => x.kind === 'fx' && x.at >= a - NEAR && x.at < end - NEAR).map((x) => ({ ...x, id: uid('n'), at: r3(x.at + s.dur) })); ripple(P, end, s.dur); if (sn.length) P.sounds.push(...sn); P.scenes.splice(i + 1, 0, n);
-  cp.forEach((c) => { map[c.id] = uid('i'); }); aim.forEach((m) => { if (m.el) m.el = map[m.el] || m.el; }); cp.forEach((c) => { c.id = map[c.id]; if (c.who) { if (c.who.scene) c.who.scene = n.id; c.who.of = map[c.who.of] || c.who.of; } c.parent = map[c.parent] || c.parent; if (c.stick) c.stick = { ...c.stick, id: map[c.stick.id] || c.stick.id }; if (c.on) c.on = { ...c.on, id: map[c.on.id] || c.on.id }; for (const q of ['fo', 'fp']) if (c[q]) c[q] = { ...c[q], id: map[c[q].id] || c[q].id }; shiftItem(c, s.dur); P.items.push(c); }); if (n.cam.fo) n.cam.fo = { ...n.cam.fo, id: map[n.cam.fo.id] || n.cam.fo.id };
+  cp.forEach((c) => { map[c.id] = uid('i'); }); aim.forEach((m) => { if (m.el) m.el = map[m.el] || m.el; }); cp.forEach((c) => { c.id = map[c.id]; if (c.who) { if (c.who.scene) c.who.scene = n.id; c.who.of = map[c.who.of] || c.who.of; } c.parent = map[c.parent] || c.parent; if (c.stick) c.stick = { ...c.stick, id: map[c.stick.id] || c.stick.id }; if (c.on) c.on = { ...c.on, id: map[c.on.id] || c.on.id }; for (const q of ['fo', 'fp']) if (c[q]) c[q] = { ...c[q], id: map[c[q].id] || c[q].id }; shiftItem(c, s.dur); P.items.push(c); }); for (const k of n.cam.k.focus || []) if (k.id) k.id = map[k.id] || k.id; if (n.cam.fo) n.cam.fo = { ...n.cam.fo, id: map[n.cam.fo.id] || n.cam.fo.id };
 }
 /** depth 0..1 for the colour scale: 0 near, 1 far */
 export const depthN = (z) => clamp((Math.atan(z * 1.1) / Math.PI + 0.5 - 0.22) / 0.7, 0, 1);

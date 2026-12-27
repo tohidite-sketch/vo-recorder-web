@@ -4,6 +4,7 @@ import { toast } from './dom.js';
 import * as M from '../core/model.js';
 import * as D from '../pack/draw.js';
 import { view_ as view, setEnv } from '../pack/env.js';
+import { marksOf } from '../pack/marks.js';
 import { fixItem, mkHL } from '../pack/upgrade.js';
 import { newModel } from '../pack/model.js';
 import { setFree } from './selbar.js';
@@ -20,10 +21,12 @@ export const land = (name, sh) => { const [a, b] = span(), [W, H] = A.P.size; re
 /** a light, at the playhead */
 export function light(k) { const [a, b] = span(k === 'flash' ? 1.2 : 0), [W, H] = A.P.size, d = LIGHTS[k][2], q = W / 1920, full = d.full; return put(M.mkItem('light', a, b, { name: LIGHTS[k][0], space: 'screen', size: Math.round(full ? W : d.size * q), lt: { ...mkLt(k), ...(full ? { asp: M.r3(H / W) } : {}) }, a: k === 'spot' ? { y: 0.52 } : {} }), 'Added a light'); }
 /** a hand-drawn mark; pts are around the item's own centre */
-const MARKS = { line: [[-240, 6], [-120, -3], [0, 2], [120, -2], [240, 4]], hl: [[-240, 4], [0, 0], [240, -4]], arrow: [[-230, 90], [-120, 10], [20, -30], [210, -70]], circle: Array.from({ length: 33 }, (_, i) => { const t = -2.2 + (i / 32) * 6.75, r = 1 + i * 0.0022; return [Math.round(Math.cos(t) * 230 * r), Math.round(Math.sin(t) * 110 * r)]; }), free: [[-200, 0], [-100, -60], [0, 40], [100, -50], [200, 0]] };
-export function mark(kind, pts, at, name) { const [a, b] = span(), hl = kind === 'hl'; return put(M.mkItem('mark', a, b, { name: name || D.MKN[kind], mk: { kind, pts: pts || MARKS[kind], color: hl ? '#ffd21f' : A.pen.mark || '#e0322a', w: hl ? 34 : 9, din: kind === 'circle' ? 0.8 : 0.55 }, a: at || {}, look: hl ? { blend: 'multiply' } : {}, space: 'screen' }), 'Added a mark'); }
+const MKT = { circle: 0.8, circle2: 1.2, box: 0.9, brack: 0.7, star: 1, wave: 0.8, scrub: 0.8, line2: 0.7, cross: 0.5, tick: 0.45, rays: 0.5, strike: 0.35 };
+/** the strokes of a ready mark: the first one, and the others after it */
+export const strokes = (kind, hw) => { const [pts, ...more] = marksOf(kind, hw); return more.length ? { pts, more } : { pts }; };
+export function mark(kind, pts, at, name) { const [a, b] = span(), hl = kind === 'hl'; return put(M.mkItem('mark', a, b, { name: name || D.MKN[kind], mk: { kind, ...(pts ? { pts } : strokes(kind)), color: hl ? '#ffd21f' : A.pen.mark || '#e0322a', w: hl ? 34 : 10, ink: A.pen.mink || 'marker', din: MKT[kind] || 0.55 }, a: at || {}, look: hl ? { blend: 'multiply' } : {}, space: 'screen' }), 'Added a mark'); }
 export function callout(kind) { const [a, b] = span(), W = A.P.size[0], k = W / 1920, C = { contrast: { pts: [[-300, -170], [300, -170], [320, 0], [300, 170], [-300, 170], [-320, 0]].map((p) => p.map((v) => v * k)) }, focus: { pts: [[-420 * k, -60 * k], [420 * k, 60 * k]] }, text: { text: 'The court said the order was *not valid* and set it aside.', tw: 900 * k }, rings: {}, tape: { text: '12 June 1975' }, label: { text: 'What this is' } }; return put(M.mkItem('callout', a, b, { name: D.CON[kind], co: { kind, ...C[kind] }, space: 'screen', a: kind === 'tape' ? { x: 0.7, y: 0.75 } : {} }), 'Added a callout'); }
-export function atmosphere(kind, o = {}, name) { const i = M.sceneAt(A.P, A.t), a = M.starts(A.P)[i], P = A.P; const it = M.mkItem('fx', a, a + P.scenes[i].dur, { name: name || D.OVN[kind], ov: { kind, amt: (D.FXO[kind] || {}).amt ?? 1, fin: 0, fout: 0, ...o } }); return put(it, 'Added ' + it.name.toLowerCase()); }
+export function atmosphere(kind, o = {}, name) { const i = M.sceneAt(A.P, A.t), a = M.starts(A.P)[i], P = A.P; const it = M.mkItem('fx', a, a + P.scenes[i].dur, { name: name || D.OVN[kind], ov: { kind, amt: (D.FXO[kind] || {}).amt ?? 1, fin: 0, fout: 0, ...o } }); put(it, 'Added ' + it.name.toLowerCase()); if (P.items.some((x) => x.caps)) { P.items = [...P.items.filter((x) => !x.caps), ...P.items.filter((x) => x.caps)]; commit('Added ' + it.name.toLowerCase()); } return it; }
 export const preset = (id) => { const [, n, kind, o] = D.FXP.find((x) => x[0] === id); return atmosphere(kind, structuredClone(o), n); };
 export const footage = (k) => atmosphere('clip', { clip: k, blend: D.CLIPS[k][1], amt: k.startsWith('leak') ? 0.9 : 0.75, cspd: 1, coff: Math.round(Math.random() * 40) / 10 }, D.CLIPS[k][0]);
 export function character(o = {}) { const [a, b] = span(); return put(M.mkItem('char', a, b, { name: 'Character', size: Math.round(A.P.size[1] * 0.72), a: { x: 0.5, y: 0.54 }, cb: { parts: [] }, rig: { kind: 'parts', mode: 'place', show: true }, ...structuredClone(o) }), 'Added a character'); }

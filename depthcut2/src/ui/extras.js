@@ -16,6 +16,7 @@ import { nameOf, iconOf } from './panels.js';
 import { keepPlace, into9 } from './order.js';
 import * as K from './make.js';
 import { wayMenu } from './motion.js';
+import { shapeSec, toFree, maskTiles } from './mask.js';
 
 const alone = (g, P, t) => { own.P = P; render(g, P, t, { media: own, draft: false, thumb: true, mbl: 0 }); A.media.P = A.P; }, back = () => { own.pics['ov:bg'] = under(); return M.mkItem('image', 0, 9, { media: 'ov:bg', size: 964, space: 'screen', in: { k: 'none', d: 0.3 } }); };
 const small = () => M.mkProject({ size: [960, 595], scenes: [M.mkScene({ dur: 9, bg: '#23262c' })] });
@@ -37,12 +38,15 @@ export function addLayer(name, R) {
 }
 const lookPic = (R, L = make(R)) => { const P = small(); P.items = [null, M.mkItem('adj', 0, 9, { layers: L, space: 'screen' })]; return moving((g, t) => { P.items[0] = back(); alone(g, P, 1 + t); }, 6, 0.6); };
 export const layerTiles = (tile) => [['Empty effect layer', null], ...Object.entries(LOOKS), ...Object.entries(DIST)].map(([n, R]) => tile(n, () => addLayer(R ? n : '', R), R ? lookPic(R) : null, 'filter'));
+export const areaTiles = maskTiles;
+/** an effect layer or an overlay on the whole picture, or only in an oval or a box */
+export function whereSec(it) { const S = it.ar || {}, k = S.k || ''; return sec('Where', seg({ '': 'All', oval: 'Oval', box: 'Box', free: 'Own' }, k, (v) => { if (v === 'free') { if (!S.k) { if (it.type === 'fx') it.size = Math.round(A.P.size[1] * 0.7); } toFree(it); } else if (v) { if (!S.k && it.type === 'fx') it.size = Math.round(A.P.size[1] * 0.7); it.ar = { asp: v === 'box' ? 0.6 : 1, soft: 0.25, ...S, k: v }; } else it.ar = null; commit(it.type === 'fx' ? 'Where the overlay is' : 'Where the effect is'); }), k && [gap(), plain('Width', { min: 40, max: 3840, step: 5, d: 600, u: 'px' }, it, 'size'), plain('Height', { min: 0.1, max: 4, step: 0.01, d: 1, pct: 1 }, it.ar, 'asp'), plain('Soft edge', { min: 0, max: 1, step: 0.01, d: 0.25, pct: 1 }, it.ar, 'soft'), tog('Outside of it instead', !!S.inv, (v) => { it.ar.inv = v; commit('Outside'); }), k === 'free' && shapeSec(it), hint('Move it over the picture, or with Position on the Move tab. Every setting with a diamond can change in time.')]); }
 export function adjSec(it, prop) {
   const S = it.ar || {}, k = S.k || '', n = (it.layers || []).length;
   return [sec('What it changes', hint('Everything on the rows under its bar in the timeline. Drag the bar up or down to change more or less. What is above it stays as it is, in front.')),
     fold('adjlook', 'Ready looks', !n, h('div.mvg.tr', null, Object.entries({ ...LOOKS, ...DIST }).map(([nm, R]) => h('div.mvt', null, h('button', { type: 'button', title: nm, onclick: () => { it.layers = make(R); if (!it.name || it.name === 'Effect layer' || LOOKS[it.name] || DIST[it.name]) it.name = nm; commit(nm); } }, lookPic(R), h('span', null, nm)))), mine().map((p) => h('div.mvt', null, h('button', { type: 'button', title: p.name, onclick: () => { it.layers = p.L.map((x) => ({ ...structuredClone(x), id: D.uid('f') })); it.name = p.name; commit(p.name); } }, lookPic(null, p.L), h('span', null, p.name)))))),
     n > 0 && sec(null, btn('Its effects, one by one', () => emit('tab', 'fx'), 'full', 'tune'), h('div', { style: { height: '8px' } }), btn('Keep this look as my own', () => keepOwn(it.layers, () => emit('sel')), 'full ghost', 'star')),
-    sec('Where', seg({ '': 'Everywhere', oval: 'Circle', box: 'Box' }, k, (v) => { if (v) it.ar = { asp: v === 'box' ? 0.6 : 1, soft: 0.25, ...S, k: v }; else it.ar = null; commit('Where the effect is'); }), k && [gap(), plain('Width', { min: 40, max: 3840, step: 5, d: 600, u: 'px' }, it, 'size'), plain('Height', { min: 0.1, max: 4, step: 0.01, d: 1, pct: 1 }, it.ar, 'asp'), plain('Soft edge', { min: 0, max: 1, step: 0.01, d: 0.25, pct: 1 }, it.ar, 'soft'), tog('Outside of it instead', !!S.inv, (v) => { it.ar.inv = v; commit('Outside'); }), hint('Move it over the picture, or with Position on the Move tab.')]),
+    whereSec(it),
     sec('Strength', prop(it, 'op'), fadeRow(it, 'in', 'Fades in'), fadeRow(it, 'out', 'Fades out'))];
 }
 const fadeRow = (it, q, n) => num(n, { min: 0, max: 5, step: 0.05, d: 0, u: 's' }, () => (it[q].k === 'fade' ? it[q].d : 0), (v) => { it[q] = v > 0.01 ? { k: 'fade', d: v } : { k: 'none', d: 0 }; }, { nk: 1 });

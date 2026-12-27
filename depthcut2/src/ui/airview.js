@@ -7,9 +7,9 @@ import * as K from './make.js';
 import { snapshotTo } from './stage.js';
 import { moving } from './motion.js';
 import { own } from './transview.js';
-import { templateScene } from './templates.js';
+import { templateScene, likes } from './templates.js';
 import { LIGHTS, mkLt } from '../render/light.js';
-import { landPic } from './mapview.js';
+import { geo } from '../render/map.js';
 const preset = (id) => { const x = D.FXP.find((q) => q[0] === id); return [x[1], () => K.preset(id), x[2], x[3]]; }, plain = (k) => [D.OVN[k], () => K.atmosphere(k), k, {}], clip = (k) => [D.CLIPS[k][0], () => K.footage(k), 'clip', { clip: k }];
 /** [name of the group, [[name, add it, kind, settings], …]] */
 export const overlays = () => [['Weather and light', ['rain', 'leak', 'vignette'].map(plain)], ['Old film', [...['grain', 'dust', 'scratch', 'flicker'].map(plain), preset('fgrain')]], ['TV and VHS', ['scan', 'vhs'].map(plain)], ['Paper and textures', [plain('paper'), ...D.FXP.filter((x) => x[2] === 'texture' && x[0] !== 'fgrain' && x[0] !== 'paper').map((x) => preset(x[0]))]], ['Lines', ['lines', 'grid'].map(plain)], ['Real footage', Object.keys(D.CLIPS).map(clip)]];
@@ -40,7 +40,7 @@ export function lightView(k) {
 const SAMPLE = { 'tp:a': 'assets/waterfront.webp', 'tp:b': 'assets/dabbawala.webp', 'tp:c': 'assets/marine-drive.webp' }; let asked = false;
 const sample = () => { if (asked) return; asked = true; for (const [k, src] of Object.entries(SAMPLE)) { const i = new Image(); i.onload = () => { const c = document.createElement('canvas'); c.width = 520; c.height = Math.round((520 * i.naturalHeight) / i.naturalWidth); const g = c.getContext('2d'); g.fillStyle = '#6f8597'; g.fillRect(0, 0, c.width, c.height); g.drawImage(i, 0, 0, c.width, c.height); own.pics[k] = c; }; i.src = src; } };
 const crop = (k, asp) => { const id = k + asp, s = own.pics[k]; if (own.pics[id] || !s) return own.pics[id] ? id : k; const c = document.createElement('canvas'), w = Math.min(s.width, s.height / asp); c.height = s.height; c.width = Math.round(w); c.getContext('2d').drawImage(s, (s.width - w) / 2, 0, w, s.height, 0, 0, c.width, c.height); own.pics[id] = c; return id; };
-export function templateView(k) {
-  sample(); const W = 1120, H = 694, R = templateScene(k, 4, W, H), P = M.mkProject({ size: [W, H], scenes: [M.mkScene({ dur: 4, bg: '#1b1d21', ...R.scene })] }), S = R.items.filter((x) => x.type === 'image' && !x.media); if (R.keep) P.items = [M.mkItem('image', 0, 4, { slot: 'Backdrop', plate: true, size: 1.1 })]; P.items.push(...R.items); const holes = P.items.filter((x) => x.type === 'image' && !x.media); void S;
-  return moving((g, t) => { if (own.pics['tp:a'] && own.pics['tp:b']) holes.forEach((x, i) => { if (x.media && own.pics[x.media]) return; const n = x.plate ? 'tp:a' : k === 'photo' ? 'tp:c' : i % 2 ? 'tp:b' : 'tp:c'; if (/map/i.test(x.slot || '')) { own.pics['tp:map'] = landPic(); x.media = own.pics['tp:map'] ? 'tp:map' : null; } else x.media = x.asp && !x.plate ? crop(n, x.asp) : n; }); own.P = P; render(g, P, Math.min(3.95, t), { media: own, draft: false, thumb: true, mbl: 0 }); A.media.P = A.P; }, 4.6, 2.4);
+export function templateView(k, up, still) {
+  sample(); const W = up ? 694 : 1120, H = up ? 1120 : 694, d = Math.min(8, likes(k)); let R = null, P = null, holes = []; const make = () => { R = templateScene(k, d, W, H); P = M.mkProject({ size: [W, H], scenes: [M.mkScene({ dur: d, bg: '#1b1d21', ...R.scene })] }); if (R.keep) P.items = [M.mkItem('image', 0, d, { slot: 'Backdrop', plate: true, size: 1.1 })]; P.items.push(...R.items); holes = P.items.filter((x) => x.type === 'image' && !x.media); };
+  return moving((g, t) => { if (!P) { if (k === 'map' || k === 'route') geo(); make(); } if (own.pics['tp:a'] && own.pics['tp:b']) holes.forEach((x, i) => { if (x.media && own.pics[x.media]) return; const n = x.plate ? 'tp:a' : i % 2 ? 'tp:b' : 'tp:c'; x.media = x.asp && !x.plate ? crop(n, x.asp) : n; }); own.P = P; render(g, P, Math.min(d - 0.05, t), { media: own, draft: true, thumb: true, mbl: 0 }); A.media.P = A.P; }, d + 0.4, still ?? d * 0.6);
 }

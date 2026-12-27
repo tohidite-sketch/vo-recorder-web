@@ -10,6 +10,7 @@ import { view_ as view, setEnv } from '../pack/env.js';
 import { fill, h, ib, btn, icon, menu, dialog, toast, touch } from './dom.js';
 import { num, plain, tog, color, chips, seg, sec, put, pickOne, fold, gap, hint, text, colorOff, rows } from './controls.js';
 import * as K from './make.js';
+import { INKS } from '../pack/marks.js';
 import { mainSec } from './parent.js';
 import { editNodes } from './nodes.js';
 import { transPic } from './transview.js';
@@ -43,7 +44,7 @@ function changes(it, has) {
 }
 
 /* ---- hand-drawn marks and callouts ---- */
-export function markSec(it) { const m = it.mk; return [sec('Mark', pickOne('Kind', D.MKN, m.kind, (v) => { m.kind = v; commit('Mark'); }), color('Ink', m.color, (v) => (m.color = v)), plain('Thickness', { min: 1, max: 90, step: 0.5, u: 'px' }, m, 'w'), plain('Roughness', { min: 0, max: 10, step: 0.1, d: 3.5 }, m, 'rough'), btn(inMode(it, 'redraw') ? 'Draw it on the preview now' : 'Draw it again', () => mode({ k: 'redraw', id: it.id }), 'ghost full')), sec('Drawing speed', ...pace(() => m.din, (v) => (m.din = v), 0.6), tog('Steady speed', m.steady, put(m, 'steady', 'Steady speed'), 'Off: gentle at both ends'), tog('Living edge', m.boil, put(m, 'boil', 'Living edge'), 'The edge changes a few times a second, like stop-motion'), m.boil && plain('Changes', { min: 0.5, max: 24, step: 0.5, d: 4, u: '/s' }, m, 'hz'), tog('Draw it off again', m.off, put(m, 'off', 'Draw off')), m.off && [plain('Starts at', S(2, { min: 0, max: 20 }), m, 'offAt'), plain('Takes', S(0.4), m, 'offD')])]; }
+export function markSec(it) { const m = it.mk; return [sec('Mark', pickOne('Kind', D.MKN, m.kind, (v) => { const hw = Math.max(...[m.pts, ...(m.more || [])].flat().map((p) => Math.abs(p[0])), 40), S = K.strokes(v, hw); m.kind = v; m.pts = S.pts; delete m.more; if (S.more) m.more = S.more; commit('Mark'); }), m.kind !== 'hl' && pickOne('Pen', INKS, m.ink || 'marker', (v) => { m.ink = v; A.pen.mink = v; commit('Pen'); }), color('Ink', m.color, (v) => (m.color = v)), plain('Thickness', { min: 1, max: 90, step: 0.5, u: 'px' }, m, 'w'), plain('Roughness', { min: 0, max: 10, step: 0.1, d: 3.5 }, m, 'rough'), btn(inMode(it, 'redraw') ? 'Draw it on the preview now' : 'Draw it again', () => mode({ k: 'redraw', id: it.id }), 'ghost full')), sec('Drawing speed', ...pace(() => m.din, (v) => (m.din = v), 0.6), tog('Steady speed', m.steady, put(m, 'steady', 'Steady speed'), 'Off: gentle at both ends'), tog('Living edge', m.boil, put(m, 'boil', 'Living edge'), 'The edge changes a few times a second, like stop-motion'), m.boil && plain('Changes', { min: 0.5, max: 24, step: 0.5, d: 4, u: '/s' }, m, 'hz'), tog('Draw it off again', m.off, put(m, 'off', 'Draw off')), m.off && [plain('Starts at', S(2, { min: 0, max: 20 }), m, 'offAt'), plain('Takes', S(0.4), m, 'offD')])]; }
 export function calloutSec(it) {
   const c = it.co, P = (n, p, k) => plain(n, p, c, k), txt = () => [text('Text', c.text, (v) => (c.text = v), 1), pickOne('Font', D.COFN, c.font, put(c, 'font', 'Font')), P('Size', { min: 8, max: 200, step: 1, u: 'px' }, 'fs')], drawn = c.kind === 'contrast' || c.kind === 'focus' || (c.kind === 'text' && !c.text), out = [];
   if (c.kind === 'contrast') out.push(hint('Washes everything out except the part you draw around.'), P('Wash-out', { min: 0, max: 1, step: 0.01, pct: 1 }, 'amt'), P('Soft edge', { min: 0, max: 200, step: 1, u: 'px' }, 'feather'), color('Wash colour', c.color, (v) => (c.color = v)), tog('Hard cut, no fade', c.hard, put(c, 'hard', 'Hard cut')), !c.hard && P('Fades in', S(0.25, { min: 0, max: 5 }), 'fade'));
@@ -105,6 +106,7 @@ export const clipSec = (it) => { const a = A.media.get(it.media); return a && a.
 
 /* ---- characters: from separate pictures, or pins on one picture ---- */
 const PV = (it) => { setEnv({ P: A.P }); return view(it); }, ttOf = (it) => M.r3(Math.max(0, Math.min(A.t, it.end) - it.start + (it.trim || 0))), pics = () => A.media.list().filter((a) => a.kind === 'image');
+export const pickPicture = (at, f) => choose({ currentTarget: at }, f);
 function choose(e, f, clear) { menu(e.currentTarget, [...pics().slice(-40).reverse().map((a) => ({ t: a.name.replace(/\.\w+$/, '').slice(0, 34), pic: a.thumb, f: () => f(a.name) })), pics().length > 0 && '-', { t: 'Add pictures', i: 'plus', f: () => emit('pick') }, clear && { t: 'Take it off', i: 'trash', bad: true, f: clear }]); }
 export function charSec(it) {
   const cb = it.cb, rig = it.rig, place = rig.mode === 'place', cur = A.part && cb.parts.find((p) => p.id === A.part), done = (l) => { it.cb = D.cleanCb(cb); K.sync(it); commit(l); };
