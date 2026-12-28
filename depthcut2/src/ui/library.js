@@ -2,7 +2,7 @@
 import { A, emit } from './state.js';
 import * as D from '../pack/draw.js';
 import * as M from '../core/model.js';
-import { fill, h, icon, btn, ib, menu, dialog, toast, confirmBox, hold } from './dom.js';
+import { fill, h, icon, btn, ib, menu, dialog, toast, confirmBox, hold, finger, touch } from './dom.js';
 import * as K from './make.js';
 import { animateBox, pageBox } from './claude.js';
 import { mapTiles } from './maps.js';
@@ -60,7 +60,8 @@ function draw() {
 }
 /** everything that can be added, for the search box */
 export const everyTile = () => Object.values(CATS).flatMap(([n, ic, f, plain]) => [...fill(h('div'), (plain || f)()).querySelectorAll('.tile')].map((e) => ({ t: e.title || e.textContent, w: n, i: ic, f: () => e.click() })));
-export function libraryView(k) { if (k && CATS[k]) { cat = k; q = ''; } draw(); if (cat === 'scene') load(); return box; }
+let was = ''; /** made again only when something it shows has changed, so that its moving pictures go on */
+export function libraryView(k) { if (k && CATS[k]) { cat = k; q = ''; } const s = [cat, q, A.id, finger(), touch(), A.P.styles.length, JSON.stringify(A.P.chars), cat === 'person' ? A.media.list().length : 0, starredOnes().join(), own.length, cat === 'scene' ? JSON.stringify(A.P.tst || 0) : '', cat === 'sound' ? A.media.list().length : 0].join('|'); if (!k && s === was && box.isConnected && box.childElementCount) return box; was = s; draw(); if (cat === 'scene') load(); return box; }
 
 /** the look of all templates: three sets and one colour of your own */
 function lookBar() { const L = tlook(), acc = L.acc || LOOKS3[L.k].acc, set = (o) => { setLook(o); draw(); }; return h('div.pad.tlk', null, h('div.seg', null, Object.entries(LOOKS3).map(([k, s]) => h('button', { type: 'button', cls: k === L.k ? 'on' : '', onclick: () => set({ k }) }, s.n))), h('div.cl', null, h('span', null, 'Colour'), h('input', { type: 'color', value: acc, 'aria-label': 'Colour of the templates', onchange: (e) => set({ acc: e.target.value }) })), h('p.hint', null, 'Changes every template in this video at once.')); }

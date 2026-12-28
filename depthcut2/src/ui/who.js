@@ -20,7 +20,7 @@ export const partHere = (v) => A.sel.length === 1 && A.P.items.find((i) => i.id 
 export const whoWith = (it) => (it.who || A.P.items.some((w) => w.who && w.who.of === it.id) || it.main || it.plate || it.caps || it.type === 'fx' ? null : A.P.items.find((i) => i.who && !i.who.bg && !i.hidden && i.start < it.end - 0.02 && i.end > it.start + 0.02) || null);
 /** moments of the file that this video shows here and that are not worked out yet */
 function missing(v, all) { const a = vid(v); if (!a) return []; const L = all ? [] : A.media.mattes(a.name), f = A.P.fps, o = new Map(), near = 0.05; /* a picture of the file may stay for that long */ for (let k = Math.round(v.start * f), e = Math.round(v.end * f); k < e; k++) { const m = M.clipTime(A.P, v, k / f + 1e-4); if (!m || m.s > a.dur + 0.05) continue; const s = Math.min(m.s, Math.max(0, a.dur - 0.02)); if (!matteAt(L, s, near)) o.set(Math.round(s * 500), s); } return [...o.values()].sort((x, y) => x - y); }
-let memo = {}; const left = (v) => { const k = [A.hi, v.id, A.P.masks && A.P.masks.length, v.start, v.end].join(); if (memo.k !== k) memo = { k, n: missing(v).length }; return memo.n; };
+let memo = {}; const left = (v) => { const k = [A.ver, v.id, A.P.masks && A.P.masks.length, v.start, v.end].join(); if (memo.k !== k) memo = { k, n: missing(v).length }; return memo.n; };
 const secs = (s) => (s > 90 ? `about ${Math.round(s / 60)} minutes left` : s > 1.5 ? `about ${Math.max(2, Math.round(s))} seconds left` : 'nearly done');
 /** the cut-outs of this video were made with the closer look along the edge */
 const fine = (v) => { const a = vid(v); return !a || A.media.mattes(a.name).every((m) => m.fine) || missing(v).length > 0; };

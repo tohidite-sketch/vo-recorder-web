@@ -1,8 +1,11 @@
 // The controls every panel is made of: numbers, switches, colours, choices, folding sections.
-import { emit, commit, redraw } from './state.js';
+import { A, emit, commit, redraw } from './state.js';
 import * as M from '../core/model.js';
 import { h, icon, touch, tapped } from './dom.js';
 import { track } from './keys.js';
+import { waits } from '../render/parts.js';
+/* while a slider is pulled the picture may be drawn lighter, and the small moving pictures wait */
+addEventListener('pointerdown', (e) => { if (!e.target.matches || !e.target.matches('input[type=range]')) return; A.slide = waits.hold = true; const off = () => { A.slide = waits.hold = false; for (const n of ['pointerup', 'pointercancel', 'blur']) removeEventListener(n, off, true); redraw(); }; for (const n of ['pointerup', 'pointercancel', 'blur']) addEventListener(n, off, true); }, true);
 const L = { live: [] };
 export const live = () => L.live; export const resetLive = () => (L.live = []);
 /** press on a number box and pull sideways to change it; a plain click still lets you type */

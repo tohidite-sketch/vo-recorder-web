@@ -32,7 +32,7 @@ export const isReady = (media, p) => have.get(media.path(p.key)) === p.sig;
 export const keepPart = async (media, p, r) => { const ok = await store.put('files', media.path(p.key), { sig: p.sig, ...r }); if (ok) have.set(media.path(p.key), p.sig); return ok; };
 export const noteParts = (media, p) => have.set(media.path(p.key), p.sig);
 /** '' nothing made yet, 'old' changed since, 'ok' ready */
-export function sceneState(P, media, i, height = outHeight(P)) { const L = parts(P, media, height, [i]); return L.every((p) => isReady(media, p)) ? 'ok' : L.some((p) => have.has(media.path(p.key))) ? 'old' : ''; }
+export function sceneState(P, media, i, height = outHeight(P)) { const pre = media.path(`~r/${P.scenes[i].id}/`); let any = false; for (const k of have.keys()) if (String(k).startsWith(pre)) { any = true; break; } if (!any) return ''; const L = parts(P, media, height, [i]); return L.every((p) => isReady(media, p)) ? 'ok' : L.some((p) => have.has(media.path(p.key))) ? 'old' : ''; }
 export async function clearParts(media) { for (const k of [...have.keys()]) await store.del('files', k); have.clear(); }
 /** make every part that is missing or out of date. onProgress(share, frames done, frames in all, canvas) */
 export async function makeParts(P, media, L, { height, onProgress = () => {}, signal } = {}) {

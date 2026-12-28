@@ -1,8 +1,9 @@
 // Hold or keep moving: what happens at each keyframe, and in each pause between two animations.
 //   k.g  the move flows through this key without stopping (on the first key: already moving; on the last: drifts on, 1–3 = how)
+//   k.gs how much of its speed the move keeps at this key, 0 to 1 (1 when it is not there)
 //   k.z  this key only ended a pause; the pause is being glided through, so the key is passed over
 import { mix, progress, sortKeys, felt, feltSlope } from './keys.js';
-export const GROUPS = { pos: ['Position', ['x', 'y']], sc: ['Scale', ['sc']], st: ['Width and height', ['sx', 'sy']], rot: ['Rotation', ['rot']], op: ['Opacity', ['op']], dz: ['Push back', ['dz']], tilt: ['3D turn', ['rx', 'ry']], blur: ['Blur', ['blur']], bri: ['Brightness', ['bri']] };
+export const GROUPS = { pos: ['Position', ['x', 'y']], sc: ['Scale', ['sc']], st: ['Width and height', ['sx', 'sy']], rot: ['Rotation', ['rot']], op: ['Opacity', ['op']], dz: ['Depth (Z)', ['dz']], tilt: ['3D turn', ['rx', 'ry']], blur: ['Blur', ['blur']], bri: ['Brightness', ['bri']] };
 export const CGROUPS = { move: ['Slide', ['x', 'y']], z: ['Travel', ['z']], lens: ['Lens', ['zoom']], turn: ['Pan and tilt', ['pan', 'tilt', 'roll']], focus: ['Focus', ['focus', 'fstop']] };
 /** the view of a map: where it looks, how close, how tilted and turned */
 export const MGROUPS = { place: ['Place', ['lon', 'lat']], zm: ['Zoom', ['zm']], tl: ['Tilt', ['tl']], tn: ['Turn', ['tn']] };
@@ -15,7 +16,7 @@ export const flows = (tr) => tr.some((k) => k.g || k.z);
 export function flowAt(tr, t, def) {
   if (tr.length && typeof tr[0].v !== 'number') { const K = tr.filter((k) => !k.z); let i = 0; while (i < K.length - 1 && t > K[i + 1].t) i++; return t <= K[0].t ? K[0].v : i >= K.length - 1 ? K.at(-1).v : mix(K[i].v, K[i + 1].v, progress(K[i], K[i + 1], t)); }
   const K = tr.filter((k) => !k.z), n = K.length - 1; if (n < 0) return def; if (n < 1 || (t <= K[0].t && K[0].g !== 2)) return K[0].v; const d = []; for (let i = 0; i < n; i++) d.push((K[i + 1].v - K[i].v) / Math.max(1e-4, K[i + 1].t - K[i].t));
-  const slope = (i) => { if (!K[i].g || K[i].e === 'hold' || (K[i + 1] && K[i + 1].e === 'hold')) return 0; if (!i) return d[0] * (K[0].g === 2 ? 0.35 : 0.9); if (i === n) return d[n - 1] * (K[n].g === 3 ? 0.3 : K[n].g === 2 ? 0.45 : 0.35); const a = d[i - 1], b = d[i]; if (a * b <= 0) return 0; const h0 = K[i].t - K[i - 1].t, h1 = K[i + 1].t - K[i].t, w1 = 2 * h1 + h0, w2 = h1 + 2 * h0; return (w1 + w2) / (w1 / a + w2 / b); };
+  const slope = (i) => { if (!K[i].g || K[i].e === 'hold' || (K[i + 1] && K[i + 1].e === 'hold')) return 0; if (!i) return d[0] * (K[0].g === 2 ? 0.35 : 0.9); if (i === n) return d[n - 1] * (K[n].g === 3 ? 0.3 : K[n].g === 2 ? 0.45 : 0.35); const a = d[i - 1], b = d[i]; if (a * b <= 0) return 0; const h0 = K[i].t - K[i - 1].t, h1 = K[i + 1].t - K[i].t, w1 = 2 * h1 + h0, w2 = h1 + 2 * h0; return ((w1 + w2) / (w1 / a + w2 / b)) * (K[i].gs ?? 1); };
   if (t <= K[0].t) { /* coming in slowly: a fifth of the first move, no more */ const m = slope(0), T = 0.57 * (K[1].t - K[0].t); return K[0].v - m * T * (1 - Math.exp((t - K[0].t) / T)); }
   if (t >= K[n].t) { const m = slope(n), u = t - K[n].t; if (!m) return K[n].v; if (K[n].g === 1) return K[n].v + m * u; const T = K[n].g === 3 ? 1.6 : 2.5; return K[n].v + m * T * (1 - Math.exp(-u / T)); }
   let i = 0; while (i < n - 1 && t > K[i + 1].t) i++; const A = K[i], B = K[i + 1], m0 = feltSlope(K, i, d, slope(i)), m1 = feltSlope(K, i + 1, d, slope(i + 1)); if ((!m0 && !m1) || B.e === 'hold' || felt(B)) return mix(A.v, B.v, progress(A, B, t));
@@ -71,6 +72,9 @@ export function setGapAt(o, G, on, L) {
 /** a keyframe where one movement goes straight over into the next: null when there is none, otherwise whether it flows through */
 const both = (o, t, L) => num(o, L || usedGroups(o)).map(([, tr]) => [tr, tr.findIndex((k) => near(k.t, t))]).filter(([tr, i]) => i > 0 && i < tr.length - 1 && !same(tr[i - 1].v, tr[i].v) && !same(tr[i].v, tr[i + 1].v));
 export function through(o0, t, L) { const o = eachKey(o0), B = both(o, t, L); return B.length ? B.some(([tr, i]) => tr[i].g) : null; }
-export function setThrough(o, t, on, L) { perKey(o); for (const [tr, i] of both(o, t, L)) if (on) tr[i].g = 1; else delete tr[i].g; }
+export function setThrough(o, t, on, L) { perKey(o); for (const [tr, i] of both(o, t, L)) { delete tr[i].gs; if (on) tr[i].g = 1; else delete tr[i].g; } }
+/** how much of its speed it keeps at a keyframe between two movements: 0 a full stop, 1 it passes at full speed; null when there are not two movements */
+export function share(o0, t, L) { const o = eachKey(o0), B = both(o, t, L); return B.length ? Math.max(...B.map(([tr, i]) => (tr[i].g ? tr[i].gs ?? 1 : 0))) : null; }
+export function setShare(o, t, v, L) { perKey(o); for (const [tr, i] of both(o, t, L)) { delete tr[i].gs; if (v < 0.005) delete tr[i].g; else { tr[i].g = 1; if (v < 0.995) tr[i].gs = Math.round(v * 100) / 100; } } }
 /** the first and the last keyframe when there is no vacant part next to them: { kind, on } */
 export function edgeAt(o0, t, lo, hi, L) { const o = eachKey(o0), V = movesOf(o, L); if (!V.length) return null; const firm = num(o, L || usedGroups(o)).filter(([q]) => !FADE[q]), one = (kind, f, x) => { const K = firm.map(([, tr]) => tr[f(tr, x)]).filter(Boolean); return K.length ? { kind, a: x, b: x, on: K.some((k) => k.g) } : null; }; return near(t, V[0][0]) && V[0][0] - lo <= EPS ? one('start', startsAt, V[0][0]) : near(t, V.at(-1)[1]) && hi - V.at(-1)[1] <= EPS ? one('end', stopsAt, V.at(-1)[1]) : null; }

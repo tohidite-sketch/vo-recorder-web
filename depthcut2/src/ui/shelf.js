@@ -5,13 +5,14 @@ import { h, fill, icon, calm, ib, leave, drag } from './dom.js';
 import { render } from '../render/frame.js';
 import { setEnv } from '../pack/env.js';
 import { setFree } from './selbar.js';
+import { rolling, quiet } from './motion.js';
 import { SECTIONS, STYLES, ranked, topPicks, isStar, star, starredOnes, moveStar, usedStyle, buildStyle, fontsOf, wear, styleById, wordsOf, mainOf } from './textstyles.js';
 const none = { get: () => null, dims: () => null, list: () => [], small: () => null }, SIZE0 = [960, 400]; let cat = 'top';
 /* ---- the previews move; only those on the screen are drawn, a few in every frame ---- */
-const alive = new Set(); let raf = 0, turn = 0;
+const alive = new Set(); let raf = 0, turn = 0, rest1 = 0;
 function tick(now) {
-  raf = 0; const L = [...alive].filter((x) => x.on && x.e.isConnected); if (!L.length) return; raf = requestAnimationFrame(tick); const N = L.filter((x) => x.fresh && x.P); if (N.length) { const t1 = performance.now(); for (const x of N) { x.fresh = false; paint(x, calm() ? 2.6 : 0); if (performance.now() - t1 > 7) break; } settle(); return; } if (document.hidden || A.playing || A.scrub || A.hand || A.making) return; const t0 = performance.now(); let did = 0;
-  for (let i = 0; i < L.length && performance.now() - t0 < 6; i++) { const x = L[(turn + i) % L.length]; if (!x.P || now - x.at < 62) continue; paint(x, calm() ? 2.6 : ((now - x.t0) / 1000) % 4.4); x.at = now; did = i + 1; } turn = (turn + did) % Math.max(1, L.length); if (did) settle();
+  raf = 0; const L = [...alive].filter((x) => x.on && x.e.isConnected); if (!L.length) return; raf = requestAnimationFrame(tick); const roll = rolling(), N = L.filter((x) => x.fresh && x.P); if (N.length) { const t1 = performance.now(); if (roll && t1 < rest1) return; for (const x of N) { x.fresh = false; paint(x, calm() ? 2.6 : 0); const took = performance.now() - t1; if (took > (roll ? 3 : 7)) { rest1 = t1 + took * 3.5; break; } } settle(); return; } if (roll || quiet()) return; const t0 = performance.now(); let did = 0;
+  for (let i = 0; i < L.length && performance.now() - t0 < 5; i++) { const x = L[(turn + i) % L.length]; if (!x.P || now - x.at < 62) continue; paint(x, calm() ? 2.6 : ((now - x.t0) / 1000) % 4.4); x.at = now; did = i + 1; } turn = (turn + did) % Math.max(1, L.length); if (did) settle();
 }
 const settle = () => { if (A.P) setEnv({ P: A.P, st: M.starts(A.P) }); };
 function paint(x, t) { try { render(x.g, x.P, Math.min(3.95, t), { media: none, draft: false, playing: false, mbl: 0 }); } catch (e) { console.warn('style', x.s.id, e); alive.delete(x); } }

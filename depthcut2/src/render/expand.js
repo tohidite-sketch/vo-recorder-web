@@ -10,14 +10,18 @@ const back = (x) => 1 + 2.70158 * Math.pow(x - 1, 3) + 1.70158 * Math.pow(x - 1,
  * A long video: only what can be seen around time t. That is what runs then, the backdrops of the scenes on both sides,
  * and everything these belong to, follow, go along or are taken from. The order stays as it is on the timeline.
  */
-export function narrow(P, t) {
-  const L = P.items; if (L.length < 48) return P; const st = starts(P), i = sceneAt(P, t), S = P.scenes, wide = 0.7 + Math.max(...[i - 1, i].map((j) => (S[j] && S[j].out && S[j].out.type !== 'cut' ? S[j].out.dur || 0 : 0))), a = t - wide, b = t + wide, p0 = st[Math.max(0, i - 1)] - 0.01, p1 = (st[Math.min(S.length - 1, i + 1)] ?? 0) + 0.02;
+export function narrow(P, t, span) {
+  const L = P.items; if (L.length < 48) return P; const st = starts(P), i = sceneAt(P, t), S = P.scenes, wide = 0.7 + Math.max(...[i - 1, i].map((j) => (S[j] && S[j].out && S[j].out.type !== 'cut' ? S[j].out.dur || 0 : 0))), a = (span ? st[i] : t) - wide, b = (span ? st[i] + S[i].dur : t) + wide, p0 = st[Math.max(0, i - 1)] - 0.01, p1 = (st[Math.min(S.length - 1, i + 1)] ?? 0) + 0.02;
   const want = new Set(), ask = (id) => { if (id && !want.has(id)) want.add(id); }; for (let j = Math.max(0, i - 1); j <= Math.min(S.length - 1, i + 1); j++) { const s = S[j], o = s.out || {}; ask(o.el); ask(o.el2); ask(o.objA && o.objA.el); ask(o.objB && o.objB.el); if (s.cam && s.cam.fo) ask(s.cam.fo.id); for (const m of s.moves || []) ask(m.el); }
   const keep = new Set(), box = new Set(); const take = (x) => { keep.add(x.id); if (x.type === 'group' || x.hold) box.add(x.id); ask(x.parent); if (x.fo) ask(x.fo.id); if (x.fp) ask(x.fp.id); if (x.stick) ask(x.stick.id); if (x.on) ask(x.on.id); if (x.who) ask(x.who.of); if (x.pt) ask(x.pt.obj); if (x.rep) ask(x.rep.line); if (x.mo && x.mo.to) ask(x.mo.to.id); };
   for (const x of L) if ((x.start <= b && x.end >= a) || (x.plate && x.start >= p0 && x.start <= p1)) take(x);
   for (let n = 0; n < 12; n++) { let more = false; for (const x of L) if (!keep.has(x.id) && (want.has(x.id) || (x.parent && box.has(x.parent)))) { take(x); more = true; } if (!more) break; }
   return keep.size === L.length ? P : { ...P, items: L.filter((x) => keep.has(x.id)) };
 }
+
+const kept1 = { P: null, i: -1, ver: -1, n: 0, R: null };
+/** the same for a whole scene, worked out once: while it plays, no picture has to look through the whole video */
+export function sceneOnly(P, t, ver) { if (!P || P.items.length < 48) return P; const i = sceneAt(P, t), k = kept1; if (k.P === P && k.i === i && k.ver === ver && k.n === P.items.length) return k.R; Object.assign(k, { P, i, ver, n: P.items.length, R: narrow(P, t, true) }); return k.R; }
 
 /* ---- the repeater: it.rep = { k, n, … } ---- */
 export const REPK = { row: 'Row', grid: 'Grid', circle: 'Circle', path: 'Along a line' };

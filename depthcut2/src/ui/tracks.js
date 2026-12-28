@@ -4,9 +4,10 @@ import * as M from '../core/model.js';
 import { valueAt } from '../core/keys.js';
 import { camValues } from '../render/frame.js';
 import { VQ, viewVals, setView, hasView, stepsToKeys } from '../render/map.js';
-import { groupsOf, usedGroups, timesOf, keysOf, isPause, gaps, setGapAt, movesOf, through, setThrough, edgeAt } from '../core/flow.js';
+import { groupsOf, usedGroups, timesOf, keysOf, isPause, gaps, setGapAt, movesOf, through, setThrough, edgeAt, share, setShare } from '../core/flow.js';
 import { points, LONG } from '../core/focus.js';
 import { h, icon, drag, hold, menu, toast, touch } from './dom.js';
+import { num } from './controls.js';
 import { happens, happenRows, timeGlow, addHighlight } from './happens.js';
 A.open = A.open || new Set(); export const isOpen = (id) => A.open.has(id);
 export const toggleOpen = (id) => { A.open.has(id) ? A.open.delete(id) : A.open.add(id); fresh = A.open.has(id) ? id : null; emit('rows'); fresh = null; }; let fresh = null;
@@ -49,8 +50,10 @@ export function marks(o, off, lo, hi, T, L) {
 }
 /** a line from keyframe to keyframe wherever something moves; without a line the part is vacant */
 export const lines = (o, off, T) => movesOf(o).map(([a, b]) => { const x = T.X(off + a), w = (b - a) * A.zoom; return w < 2 ? null : h('i.jl', { cls: cam(o) ? 'c' : '', style: { left: x + 'px', width: w + 'px' } }); });
+/** at a keyframe between two movements: how much it slows down there, from a full stop to not at all */
+export function slowRow(o, t, L) { if (share(o, t, L) == null) return null; return h('div.slowr', null, num('Slow down here', { min: 0, max: 1, step: 0.01, d: 1, pct: 1, hard: true }, () => share(o, t, L) ?? 1, (v) => setShare(o, t, v, L), { nk: 1 }), h('div.slowe', null, h('span', null, 'Full stop'), h('span', null, 'Full speed'))); }
 /** in the menu of a keyframe with no vacant part next to it: stop there or not */
 export function passMenu(o, t, lo, hi, L) {
-  const on = through(o, t, L), E = edgeAt(o, t, lo, hi, L), pick = (n, is, f) => ({ t: n, on: is, f: () => { f(); commit(n); } }), R = []; if (on != null) R.push(pick('Stop here', !on, () => setThrough(o, t, false, L)), pick('Flow through', on, () => setThrough(o, t, true, L)));
+  const on = through(o, t, L), E = edgeAt(o, t, lo, hi, L), pick = (n, is, f) => ({ t: n, on: is, f: () => { f(); commit(n); } }), R = []; if (on != null) R.push({ node: slowRow(o, t, L) }, pick('Stop here', !on, () => setThrough(o, t, false, L)), pick('Flow through', on && share(o, t, L) > 0.995, () => setThrough(o, t, true, L)));
   if (E) { const S = E.kind === 'start' ? ['Start gently', 'Already moving at the start'] : ['Stop at the end', 'Keep moving at the end']; R.push(pick(S[0], !E.on, () => setGapAt(o, E, false, L)), pick(S[1], E.on, () => setGapAt(o, E, true, L))); } return R.length ? [...R, '-'] : R;
 }

@@ -22,7 +22,7 @@ export const PROPS = {
   sx: { d: 1, n: 'Width', g: 'st', min: 0, max: 4, step: 0.01, pct: 1 },
   sy: { d: 1, n: 'Height', g: 'st', min: 0, max: 4, step: 0.01, pct: 1 },
   op: { d: 1, n: 'Opacity', g: 'op', min: 0, max: 1, step: 0.01, pct: 1 },
-  dz: { d: 0, n: 'Push back', g: 'dz', min: -2000, max: 6000, step: 10, u: 'px' },
+  dz: { d: 0, n: 'Depth (Z)', g: 'dz', min: -2000, max: 6000, step: 10, u: 'px' },
   rx: { d: 0, n: 'Tilt up', g: 'tilt', min: -85, max: 85, step: 1, u: '°' },
   ry: { d: 0, n: 'Turn', g: 'tilt', min: -85, max: 85, step: 1, u: '°' },
   blur: { d: 0, n: 'Blur', g: 'blur', min: 0, max: 80, step: 0.5, u: 'px' },
@@ -30,13 +30,13 @@ export const PROPS = {
 };
 export const KEYS = Object.keys(PROPS);
 export const CAM = {
-  x: { d: 0, n: 'Slide', min: -1200, max: 1200, step: 5, u: 'px' },
-  y: { d: 0, n: 'Rise', min: -800, max: 800, step: 5, u: 'px' },
-  z: { d: 0, n: 'Travel in', min: -3, max: 3, step: 0.01 },
+  x: { d: 0, n: 'Slide', min: -3000, max: 3000, step: 5, u: 'px' },
+  y: { d: 0, n: 'Rise', min: -2000, max: 2000, step: 5, u: 'px' },
+  z: { d: 0, n: 'Travel in', min: -5, max: 5, step: 0.01 },
   zoom: { d: 50, n: 'Lens', min: 14, max: 200, step: 1, u: 'mm' },
-  pan: { d: 0, n: 'Pan', min: -40, max: 40, step: 0.5, u: '°' },
-  tilt: { d: 0, n: 'Tilt', min: -40, max: 40, step: 0.5, u: '°' },
-  roll: { d: 0, n: 'Roll', min: -90, max: 90, step: 0.5, u: '°' },
+  pan: { d: 0, n: 'Pan', min: -180, max: 180, step: 0.5, u: '°' },
+  tilt: { d: 0, n: 'Tilt', min: -89, max: 89, step: 0.5, u: '°' },
+  roll: { d: 0, n: 'Roll', min: -180, max: 180, step: 0.5, u: '°' },
   focus: { d: 0, n: 'Focus on depth', min: -1, max: 5, step: 0.01 },
   fstop: { d: 4, n: 'Aperture f/', min: 0.7, max: 22, step: 0.1 },
 };

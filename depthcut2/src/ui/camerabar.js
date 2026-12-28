@@ -8,15 +8,16 @@ import { cameraAt as camAt } from '../render/frame.js';
 import { camFollow } from './link.js';
 import { nameOf } from './panels.js';
 import { addMode } from './hands.js';
+import { SHOT, freeHere, saveShot } from './drive.js';
 import { hit, farNow } from '../render/frame.js';
 import { aim as aimAt, keepOn, nowOn, points, settle, LONG } from '../core/focus.js';
 let bar, set = null; const sc = () => A.P.scenes[sceneI()], a0 = () => M.starts(A.P)[sceneI()];
 export function mountCam(o) { set = o.setCam; bar = h('div.camb', { role: 'toolbar', 'aria-label': 'Camera', style: { display: 'none' } }); return bar; }
 export const camOpen = () => !!A.P && !A.deck && (A.tool === 'cam' || !!A.space) && !A.mode;
 /** a slider of the camera, with its keyframe button */
-export function camNum(q, name) { const s = sc(), c = s.cam, a = a0(), P = M.CAM[q]; return num(name || P.n, P, () => camValues(s, A.t - a)[q], (v) => set(q, v), { key: () => { const u = A.t - a; return !c.k[q] ? 0 : c.k[q].some((k) => Math.abs(k.t - u) < 1 / 120) ? 2 : 1; }, toggle: () => { const u = M.frame(A.P, A.t - a), tr = c.k[q] || (c.k[q] = []), k = tr.find((k) => Math.abs(k.t - u) < 1 / 120); c.on = true; if (k) { tr.splice(tr.indexOf(k), 1); if (!tr.length) { c.a[q] = k.v; delete c.k[q]; } } else { tr.push({ t: u, v: tr.length ? camValues(s, u)[q] : c.a[q] ?? P.d, e: 'inout' }); tr.sort((x, y) => x.t - y.t); } } }); }
+export function camNum(q, name) { const s = sc(), c = s.cam, a = a0(), P = M.CAM[q]; return num(name || P.n, P, () => (SHOT.includes(q) && freeHere() ? freeHere().v[q] : camValues(s, A.t - a)[q]), (v) => set(q, v), { key: () => { const u = A.t - a; return !c.k[q] ? 0 : c.k[q].some((k) => Math.abs(k.t - u) < 1 / 120) ? 2 : 1; }, toggle: () => { const u = M.frame(A.P, A.t - a), tr = c.k[q] || (c.k[q] = []), k = tr.find((k) => Math.abs(k.t - u) < 1 / 120); c.on = true; if (k) { tr.splice(tr.indexOf(k), 1); if (!tr.length) { c.a[q] = k.v; delete c.k[q]; } } else { tr.push({ t: u, v: tr.length ? camValues(s, u)[q] : c.a[q] ?? P.d, e: 'inout' }); tr.sort((x, y) => x.t - y.t); } } }); }
 /** the keyframe of the whole camera at the playhead */
-export function camKey() { const c = sc().cam, u = M.frame(A.P, sceneU()); c.on = true; if (M.keysAt(c, u).length) M.removePose(c, u); else { const on = nowOn(c, u); M.addPose(c, u, M.CAM); keepOn(c, u, on); } settle(c); commit('Camera keyframe'); }
+export function camKey() { if (freeHere()) return saveShot(); const c = sc().cam, u = M.frame(A.P, sceneU()); c.on = true; if (M.keysAt(c, u).length) M.removePose(c, u); else { const on = nowOn(c, u); M.addPose(c, u, M.CAM); keepOn(c, u, on); } settle(c); commit('Camera keyframe'); }
 const jump = (d) => { const c = sc().cam, u = sceneU(), T = M.poseTimes(c), t = d < 0 ? [...T].reverse().find((x) => x < u - 1 / 120) : T.find((x) => x > u + 1 / 120); if (t != null) seek(a0() + t, false); };
 export const MOV = { push: ['Push in', 3, 8], pullback: ['Pull back', 1.1, -78], punch: ['Punch in', 0.4, 30], slide: ['Slide', 0.7, 110], tilt: ['Tilt', 2.5, 500] };
 /** from the playhead on, this is what is sharp. Every place in time keeps its own, and the camera goes over from one to the next */

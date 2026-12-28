@@ -1,6 +1,6 @@
 // The inspector: what the selected item, scene or project can do.
 import { KEY } from './look.js';
-import { A, on, emit, select, commit, item, items, seek, redraw, sceneI, sceneU, pose, removeSel, groupSel, duplicate, inside } from './state.js';
+import { A, on, emit, select, commit, item, items, seek, redraw, sceneI, sceneU, pose, removeSel, groupSel, duplicate, inside, farOf, setFar } from './state.js';
 import { openGroup } from './groups.js';
 import * as M from '../core/model.js';
 import { quickDepth } from './depth.js';
@@ -14,6 +14,7 @@ import { nearW } from '../pack/fonts.js';
 import { fontButton, weightNames } from './fonts.js';
 import * as K from './make.js';
 import { restyle } from './shelf.js';
+import { slowRow } from './tracks.js';
 import { canEdit, editMedia, editName, mirrorRegion } from './editor.js';
 import { FXEL, FXINFO, BLENDS, RIGT } from '../pack/draw.js';
 import { camValues } from '../render/frame.js';
@@ -43,7 +44,7 @@ import { toGround } from './ground.js';
 import { isReal } from '../render/stage3.js';
 import { camNum } from './camerabar.js';
 let el, scr; const tabMem = { item: 'look', scene: 'scene' };
-export function mountInsp() { scr = h('div.scr'); el = h('aside.insp', { 'aria-label': 'Inspector' }, h('div'), scr); return el; }
+let rolled = 0; export function mountInsp() { rolled = 0; scr = h('div.scr'); scr.addEventListener('scroll', () => (rolled = scr.scrollTop), { passive: true }); el = h('aside.insp', { 'aria-label': 'Inspector' }, h('div'), scr); return el; }
 
 /* ---- easing: every choice shows its own curve ---- */
 const curveSvg = (n, s = 0.5) => { const g = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); g.setAttribute('viewBox', '0 0 60 34'); let d = ''; for (let i = 0; i <= 30; i++) d += (i ? 'L' : 'M') + (4 + (i / 30) * 52).toFixed(1) + ' ' + (28 - ease(n, i / 30, s) * 22).toFixed(1); p.setAttribute('d', d); g.append(p); return g; };
@@ -56,7 +57,7 @@ function curveBox(cur, done) { let p = (bezier(cur) || bezier('bz(0.42,0,0.58,1)
 /* ---- keyframes ---- */
 function poseBox(o, off, table, what) {
   void table; const u = A.t - off, ts = M.poseTimes(o), here = M.keysAt(o, u), near = ts.length > 1 ? (here.length && ts[0] < u - 1 / 120 ? here : M.keysAt(o, ts.find((t) => t > u + 1 / 120) ?? ts.at(-1))) : [];
-  if (!ts.length) return sec('Movement', hint(`Press Keyframe under the picture: it keeps how ${what} looks now. Then move the playhead and change something. The move between the two is made for you.`)); return sec('Movement', ts.length < 2 ? hint('One keyframe so far. Move the playhead and change something: that makes the next one.') : [h('p.hint', { style: { margin: '0 0 8px' } }, 'How it moves here'), near.length > 0 && feel(near)]);
+  if (!ts.length) return sec('Movement', hint(`Press Keyframe under the picture: it keeps how ${what} looks now. Then move the playhead and change something. The move between the two is made for you.`)); return sec('Movement', ts.length < 2 ? hint('One keyframe so far. Move the playhead and change something: that makes the next one.') : [h('p.hint', { style: { margin: '0 0 8px' } }, 'How it moves here'), near.length > 0 && feel(near), slowRow(o, u)]);
 }
 /* ---- one item ---- */
 const keyed = (it, q) => { const tr = it.k[q]; return { key: () => (!it.k[q] ? 0 : it.k[q].some((k) => Math.abs(k.t - A.t) < 1 / 120) ? 2 : 1), toggle: () => { const tr = it.k[q] || (it.k[q] = []), k = tr.find((k) => Math.abs(k.t - A.t) < 1 / 120); if (k) { const v = k.v; tr.splice(tr.indexOf(k), 1); if (!tr.length) { it.a[q] = v; delete it.k[q]; } } else { tr.push({ t: M.frame(A.P, A.t), v: valueAt(tr, A.t, it.a[q]), e: 'inout' }); tr.sort((a, b) => a.t - b.t); } } }; };
@@ -105,7 +106,7 @@ function look(it) { if (it.type === 'adj') return X9.adjSec(it, prop); if (it.ty
 function move(it) {
   if (it.who) return [sec(null, hint('The person stands exactly where the video stands. Move or resize the video and both move together.'))]; if ((it.type === 'fx' || it.type === 'adj') && !(it.ar && it.ar.k) || (it.type === 'part' && it.pt.from !== 'point')) return [sec(null, hint(it.type === 'adj' || it.type === 'fx' ? 'It covers the whole picture. Choose an oval or a box under Where on the Look tab to move it.' : it.pt.from === 'obj' ? 'They come out of the object. Move the object and they follow.' : 'They are in the whole picture. Choose A point under Where from on the Look tab to move it.'), it.type === 'part' && num('Distance', { min: -0.85, max: 5, step: 0.01, d: 0 }, () => it.depth, (v) => (it.depth = v), { nk: 1 }))]; const full = it.lt && it.lt.full, nul = it.type === 'nul', o = [poseBox(it, 0, M.PROPS, 'it')];
   if (!full) o.push(sec('Position', prop(it, 'x'), prop(it, 'y'), prop(it, 'sc'), prop(it, 'rot'), !nul && prop(it, 'op'), h('div.row', null, btn('Centre', () => { set(it, 'x', 0.5); set(it, 'y', 0.5); commit('Centred'); }, 'ghost'), btn('Reset', () => { it.k = {}; it.a = Object.fromEntries(M.KEYS.map((q) => [q, M.PROPS[q].d])); commit('Reset the position'); }, 'ghost')), !nul && [prop(it, 'sx'), prop(it, 'sy')])); const lk = linkSec(it); if (lk) o.push(lk); if (!it.main && !it.caps && !it.on && !full && !nul) { const p = V.pathSec(it); if (p) o.push(p); }
-  const depth = it.type !== 'group' && !it.on && !full && it.space === 'world' && [document.querySelector('.ed.norail') && !it.bh && quickDepth(), it.bh ? hint('Same depth as the person. Turn off “Behind the person” on the Look tab to choose another distance.') : [num('Distance', { min: -0.85, max: 5, step: 0.01, d: 0 }, () => it.depth, (v) => (it.depth = v), { nk: 1 }), prop(it, 'dz')], faceSec(it), flipSec(it), isReal(it) && h('div.row', null, btn('To the ground', () => toGround(it, 'place'), 'ghost', 'ground'), btn('Let it fall', () => toGround(it, 'fall'), 'ghost'))]; if (depth) o.push(sec('Depth', depth)); const mv = !it.on && !full && moveSec(it); if (mv) o.push(mv); if (!full) o.push(sec('Turn in 3D', prop(it, 'ry'), prop(it, 'rx'))); return o;
+  const depth = it.type !== 'group' && !it.on && !full && it.space === 'world' && [document.querySelector('.ed.norail') && !it.bh && quickDepth(), it.bh ? hint('Same depth as the person. Turn off “Behind the person” on the Look tab to choose another distance.') : num('Depth (Z)', { min: -0.85, max: 5, step: 0.01, d: 0 }, () => farOf(it), (v) => setFar(it, v), it.plate ? { nk: 1 } : keyed(it, 'dz')), faceSec(it), flipSec(it), isReal(it) && h('div.row', null, btn('To the ground', () => toGround(it, 'place'), 'ghost', 'ground'), btn('Let it fall', () => toGround(it, 'fall'), 'ghost'))]; if (depth) o.push(sec('Depth', depth)); const mv = !it.on && !full && moveSec(it); if (mv) o.push(mv); if (!full) o.push(sec('Turn in 3D', prop(it, 'ry'), prop(it, 'rx'))); return o;
 }
 function timing(it) {
   if (it.who) return [sec(null, hint('The person is there as long as the video is in this scene.'))]; const o = [], a = M.starts(A.P)[sceneI()], S = A.P.scenes[sceneI()], fx = it.type === 'fx' || it.type === 'adj' || it.type === 'part', nul = it.type === 'nul', full = it.lt && it.lt.full; if (it.type === 'text') o.push(V.wordsIn(it, replay)); if (!fx && !nul) o.push(V.wayIn(it, replay)); if (it.type === 'text') o.push(V.wordsOut(it)); if (!fx && !nul) o.push(V.wayOut(it)); if (!fx && !it.caps && !it.main && !it.plate && !full) o.push(V.loopSec(it));
@@ -127,13 +128,13 @@ function many() { const L = items(); return [sec(null, h('div.row', { style: { m
 const gapNow = (L) => (L.length < 2 ? 0 : M.r3(Math.max(0, L[1].start - L[0].start)));
 
 export function drawInsp() {
-  if (!el || !A.P) return; resetLive(); const y = scr.scrollTop, it = item(), n = A.sel.length; bind(n === 1 && it ? it : null); let head, tabs = null, body;
+  if (!el || !A.P) return; resetLive(); const y = rolled, it = item(), n = A.sel.length; bind(n === 1 && it ? it : null); let head, tabs = null, body;
   const snd = !n && sound(); if (snd) { head = soundHead(snd); body = soundBody(snd); } else if (n > 1) { head = h('div.ih', null, h('b.iht', null, `${n} items`)); body = many(); if (fixable(items()).length) head = [head, h('div.fxt', null, tog('Fixed on screen', isFixed(items()), (v) => setFixed(items(), v), 'The camera never moves them, like a subtitle'))]; }
   else if (it) { const f = h('input', { type: 'text', value: nameOf(it), 'aria-label': 'Name', onchange: (e) => { it.name = e.target.value; commit('Renamed'); }, onkeydown: (e) => { e.stopPropagation(); e.key === 'Enter' && e.target.blur(); } }); const v0 = wholeOf(it), ps = partSeg(it); if (it.who) f.disabled = true, f.value = nameOf(v0); head = h('div.ih', null, h('span', { style: { color: colorOf(v0) } }, icon(iconOf(v0))), f, ib('dots', 'More', (e) => emit('menu', e.currentTarget))); if (fixable([it]).length) head = [head, h('div.fxt', null, tog('Fixed on screen', isFixed([it]), (v) => setFixed([it], v), 'The camera never moves it, like a subtitle'))]; if (ps) head = [head, ps].flat(); const T = { look: 'Look', fx: 'Effects', move: 'Move', time: 'Timing' }; if (it.type === 'nul' || it.type === 'light' || it.type === 'part') delete T.fx; if (it.type === 'nul') delete T.look; if (it.who) { delete T.move; delete T.time; } tabs = T; const t = T[tabMem.item] ? tabMem.item : Object.keys(T)[0]; body = t === 'look' ? look(it) : t === 'fx' ? F.effectsTab(it) : t === 'move' ? move(it) : timing(it); }
   else { const i = sceneI(), s = A.P.scenes[i], T = { scene: 'Scene', trans: 'Transition', camera: 'Camera', project: 'Project' }; tabs = T; const t = tabMem.scene; head = h('div.ih', null, icon(t === 'camera' ? 'cam' : t === 'trans' ? 'join' : t === 'project' ? 'tune' : 'layers'), t === 'project' ? h('b.iht', null, 'Project') : h('input', { type: 'text', value: s.name, 'aria-label': 'Scene name', onchange: (e) => { s.name = e.target.value; commit('Renamed the scene'); }, onkeydown: (e) => { e.stopPropagation(); e.key === 'Enter' && e.target.blur(); } })); A.trOn = t === 'trans'; body = t === 'camera' ? cameraTab(s, i) : t === 'trans' ? transTab(s, i) : t === 'project' ? projectTab() : sceneTab(s, i); }
-  bind(null); const kind = it ? 'item' : 'scene'; el.firstChild.replaceWith(h('div', null, head, tabs && h('div.tabs', null, Object.entries(tabs).map(([k, nm]) => h('button', { type: 'button', cls: tabMem[kind] === k || (it && !tabs[tabMem.item] && k === Object.keys(tabs)[0]) ? 'on' : '', onclick: () => { const same = tabMem[kind] === k; tabMem[kind] = k; scr.scrollTop = 0; drawInsp(); emit('tabbed'); if (!same) enter(scr, 'turn'); } }, nm))))); fill(scr, ...body.flat().filter(Boolean)); scr.scrollTop = y;
+  bind(null); const kind = it ? 'item' : 'scene'; el.firstChild.replaceWith(h('div', null, head, tabs && h('div.tabs', null, Object.entries(tabs).map(([k, nm]) => h('button', { type: 'button', cls: tabMem[kind] === k || (it && !tabs[tabMem.item] && k === Object.keys(tabs)[0]) ? 'on' : '', onclick: () => { const same = tabMem[kind] === k; tabMem[kind] = k; scr.scrollTop = rolled = 0; drawInsp(); emit('tabbed'); if (!same) enter(scr, 'turn'); } }, nm))))); fill(scr, ...body.flat().filter(Boolean)); if (y) scr.scrollTop = y;
 }
-export const showTab = (kind, t) => { tabMem[kind] = t; scr.scrollTop = 0; drawInsp(); emit('tabbed'); };
+export const showTab = (kind, t) => { tabMem[kind] = t; scr.scrollTop = rolled = 0; drawInsp(); emit('tabbed'); };
 on('tab', (t) => showTab(t === 'trans' ? 'scene' : A.sel.length ? 'item' : 'scene', t === 'move' && !A.sel.length ? 'camera' : t));
 /** values only, while something is being dragged or played */
 export function refresh() { live().forEach((f) => f()); }

@@ -2,7 +2,7 @@
 import { KEY } from './look.js';
 import { A, on, emit, commit, select, items, redraw, seek, inside, hooks } from './state.js';
 import * as M from '../core/model.js';
-import { h, fill, icon, shapeIcon, btn, ib, calm, toast, menu, pop, closeMenu } from './dom.js';
+import { h, fill, icon, shapeIcon, btn, ib, calm, toast, menu, pop, closeMenu, finger } from './dom.js';
 import { sec, num, tog, seg, hint, gap, fold, pickOne, plain } from './controls.js';
 import { render, geom } from '../render/frame.js';
 import { setEnv } from '../pack/env.js';
@@ -15,12 +15,37 @@ import { ease } from '../core/ease.js';
 import { sweep } from './keys.js';
 import { nameOf, iconOf } from './panels.js';
 import { keepPlace } from './order.js';
+import { waits } from '../render/parts.js';
 /* ---- the small moving pictures: only those in sight are drawn, a few in every frame ---- */
-const W = 480, H = 300, alive = new Set(); let raf = 0, turn = 0;
-function tick(now) { raf = 0; const L = [...alive].filter((x) => { if (!x.e.isConnected) { alive.delete(x); return false; } return x.on; }); if (!L.length) return; raf = requestAnimationFrame(tick); /* a new picture is drawn once, a few in every frame, so a page full of them opens at once */ const N = L.filter((x) => x.fresh); if (N.length) { const t1 = performance.now(); for (const x of N) { x.fresh = false; paint(x, x.still); if (performance.now() - t1 > 7) break; } if (A.P) setEnv({ P: A.P, st: M.starts(A.P) }); return; } if (document.hidden || A.playing || A.scrub || A.hand || A.making || calm()) return; const t0 = performance.now(); let did = 0; for (let i = 0; i < L.length && performance.now() - t0 < 5; i++) { const x = L[(turn + i) % L.length]; if (now - x.at < (x.gap || 60)) continue; x.at = now; paint(x, ((now - x.t0) / 1000) % x.len); did = i + 1; } turn = (turn + did) % L.length; if (did && A.P) setEnv({ P: A.P, st: M.starts(A.P) }); }
+const W = 480, H = 300, alive = new Set(); let raf = 0, turn = 0, restTill = 0;
+/* while a list is being scrolled, or a slider is pulled, the small pictures stand still */
+let rolledAt = -1e9; addEventListener('scroll', () => { rolledAt = performance.now(); }, { passive: true, capture: true }); export const rolling = () => performance.now() - rolledAt < 170; export const quiet = () => document.hidden || A.playing || A.scrub || A.hand || A.slide || A.making || calm();
+/* each small picture is drawn once from beginning to end, and what was drawn is kept as a short film. From then on it only has to be shown */
+const ROOM = () => (finger() ? 9e7 : 1.8e8), ONE = () => (finger() ? 6.6e6 : 1.05e7); let films = 0; const stampNow = () => A.id + '|' + A.ver + '|' + A.t.toFixed(2);
+const unfilm = (x) => { if (!x.film) return; films -= x.film.n; x.film.c.width = x.film.c.height = 0; x.film = null; };
+function filmOf(x) {
+  if (x.film || x.nofilm) return x.film; const w = x.e.width, hh = x.e.height, one = w * hh * 4, fps = Math.min(24, Math.floor(ONE() / one / x.len)); if (fps < 8 || (fps < 14 && x.cost < 1.5)) return void (x.nofilm = true);
+  const N = Math.max(1, Math.round(x.len * fps)), cols = Math.max(1, Math.min(N, Math.floor(4000 / w))), n = one * cols * Math.ceil(N / cols); if (films + n > ROOM()) for (const y of alive) { if (!y.on && y.film) unfilm(y); if (films + n <= ROOM()) break; } if (films + n > ROOM()) return null;
+  const c = document.createElement('canvas'); c.width = w * cols; c.height = hh * Math.ceil(N / cols); films += n; return (x.film = { c, g: c.getContext('2d', { alpha: false }), n, N, fps, cols, have: new Uint8Array(N), stamp: '' });
+}
+/** shows the moment t. true when something had to be drawn for it */
+function show1(x, now) {
+  const age = (now - x.t0) / 1000, t = age % x.len; if (x.gap >= 900) { const st = x.own ? '' : stampNow(); if (x.stood === st && (x.stands = (x.stands || 0) + 1) > 4) return false; if (now - x.at < x.gap) return false; if (x.stood !== st) x.stands = 0; x.stood = st; x.at = now; draw1(x, x.still); return true; }
+  const F = age > 1 && !x.gap && document.fonts.status === 'loaded' ? filmOf(x) : null; if (!F) { if (now - x.at < (x.gap || (x.cost < 1 ? 30 : 60))) return false; x.at = now; draw1(x, t); return true; }
+  const st = x.own ? '' : stampNow(); if (F.stamp !== st) { F.stamp = st; F.have.fill(0); F.last = -1; } const i = Math.min(F.N - 1, Math.floor(t * F.fps)); if (i === F.last) return false; const w = x.e.width, hh = x.e.height, X = (i % F.cols) * w, Y = Math.floor(i / F.cols) * hh; F.last = i; x.at = now;
+  if (F.have[i]) { x.g.setTransform(1, 0, 0, 1, 0, 0); x.g.globalAlpha = 1; x.g.globalCompositeOperation = 'source-over'; if ('filter' in x.g) x.g.filter = 'none'; x.g.drawImage(F.c, X, Y, w, hh, 0, 0, w, hh); return false; }
+  if (draw1(x, i / F.fps)) { F.g.drawImage(x.e, X, Y); F.have[i] = 1; } return true;
+}
+/** draws it, and tells whether everything that belongs to it was there already */
+function draw1(x, t) { const t0 = performance.now(), w0 = waits.n; let ok = true; try { ok = x.draw(x.g, t) !== false && waits.n === w0; if (APPLE) x.g.getImageData(0, 0, 1, 1); } catch (e) { console.warn('preview', e); alive.delete(x); unfilm(x); ok = false; } const c = performance.now() - t0; x.cost = x.cost ? x.cost * 0.8 + c * 0.2 : c; return ok; }
+function tick(now) {
+  raf = 0; const L = [...alive].filter((x) => { if (!x.e.isConnected) { alive.delete(x); unfilm(x); return false; } return x.on; }); if (!L.length) return; raf = requestAnimationFrame(tick); const roll = rolling();
+  /* a new picture is drawn once, a few in every frame, so a page full of them opens at once. While it is being scrolled there is a pause after each one */
+  const N = L.filter((x) => x.fresh); if (N.length) { const t1 = performance.now(); if (roll && t1 < restTill) return; for (const x of N) { x.fresh = false; const F = x.film, i = F && Math.min(F.N - 1, Math.floor(x.still * F.fps)); if (F && F.have[i] && (x.own || F.stamp === stampNow())) { x.g.setTransform(1, 0, 0, 1, 0, 0); x.g.globalAlpha = 1; x.g.globalCompositeOperation = 'source-over'; x.g.drawImage(F.c, (i % F.cols) * x.e.width, Math.floor(i / F.cols) * x.e.height, x.e.width, x.e.height, 0, 0, x.e.width, x.e.height); F.last = i; } else draw1(x, x.still); const took = performance.now() - t1; if (took > (roll ? 3 : 7)) { restTill = t1 + took * 3.5; break; } } if (A.P) setEnv({ P: A.P, st: M.starts(A.P) }); return; }
+  if (roll || quiet()) return; const t0 = performance.now(); let did = 0, drew = false; for (let i = 0; i < L.length && performance.now() - t0 < 5; i++) { if (show1(L[(turn + i) % L.length], now)) drew = true; did = i + 1; } turn = (turn + did) % L.length; if (drew && A.P) setEnv({ P: A.P, st: M.starts(A.P) });
+}
 /* on an iPad a small picture has to be finished before the next one is begun, because they share their drawing tables */
 const APPLE = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Android|Edg/.test(navigator.userAgent);
-function paint(x, t) { try { x.draw(x.g, t); if (APPLE) x.g.getImageData(0, 0, 1, 1); } catch (e) { console.warn('preview', e); alive.delete(x); } }
 const eye = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver((L) => { for (const q of L) { const x = q.target._x; if (!x) continue; x.on = q.isIntersecting; if (x.on) { x.fresh = true; if (!raf) raf = requestAnimationFrame(tick); } } }, { rootMargin: '30px' });
 export function moving(draw, len, still, w = 168, hh = 104) { const c = h('canvas', { width: w, height: hh, 'aria-hidden': 'true' }), x = { e: c, g: c.getContext('2d', { alpha: false }), draw, len, still, on: false, at: 0, t0: performance.now() }; x.g.fillStyle = '#24272c'; x.g.fillRect(0, 0, w, hh); c._x = x; alive.add(x); if (eye) eye.observe(c); return c; }
 /** a small copy of a group with all its parts */

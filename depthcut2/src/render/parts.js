@@ -36,6 +36,8 @@ function leaf(c1, c2, v, backside) {
 }
 function form(k, col) { const s = 200, c = cv(s, s), g = c.getContext('2d'), m = s / 2; g.fillStyle = col; g.beginPath(); if (k === 'square') g.rect(16, 16, s - 32, s - 32); else if (k === 'star') for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 40 : 94; g.lineTo(m + Math.cos(a) * r, m + 6 + Math.sin(a) * r); } else if (k === 'heart') { g.moveTo(m, 178); g.bezierCurveTo(-30, 96, 28, -14, m, 52); g.bezierCurveTo(172, -14, 230, 96, m, 178); } else if (k === 'tri') { g.moveTo(m, 14); g.lineTo(s - 12, 176); g.lineTo(12, 176); } else g.arc(m, m, 88, 0, TAU); g.closePath(); if (k === 'ring') { g.lineWidth = 24; g.strokeStyle = col; g.beginPath(); g.arc(m, m, 78, 0, TAU); g.stroke(); } else g.fill(); return c; }
 const FR = 32;
+/* making the pictures of a kind takes a moment. In the preview only one set is made at a time, so nothing stops: until the right one is there, one that is there already does. A finished frame always gets the right ones */
+let made1 = -1e9; export const waits = { n: 0, ask: null, /* a slider is being pulled: nothing new is made until it is let go */ hold: false }; const later = () => { waits.n++; if (waits.ask && !waits.hold) waits.ask(); return null; }, free = () => !waits.hold && performance.now() - made1 > 24, making = (f) => () => { const c = f(); made1 = performance.now(); return c; };
 /** a flat thing that tumbles and bends in the air: FR pictures of one whole turn */
 function tumble(front, rear, bend, CELL = 248) {
   const c = cv(CELL * 8, CELL * 4), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; const tw = front.width, th = front.height, k = (CELL * 0.86) / Math.hypot(tw, th) * 1.08, W = tw * k, H = th * k, n = Math.max(9, Math.round((34 * CELL) / 248));
@@ -50,8 +52,8 @@ function glowOf(col, col2, core) { const s = 96, c = cv(s, s), g = c.getContext(
 function flake(c1, v) { const s = 64, c = cv(s, s), g = c.getContext('2d'); g.beginPath(); for (let i = 0; i < 11; i++) { const a = (i / 11) * TAU, r = 13 + rnd(v * 17 + i * 3.3) * 17; g.lineTo(32 + Math.cos(a) * r, 32 + Math.sin(a) * r * 0.8); } g.closePath(); const l = g.createLinearGradient(8, 8, 56, 56); l.addColorStop(0, mixc(c1, '#ffffff', 0.35)); l.addColorStop(1, mixc(c1, '#000000', 0.4)); g.fillStyle = l; g.fill(); return c; }
 const PARTY = ['#ff3d5a', '#ffb800', '#19c37d', '#2f8bff', '#a45bff', '#ff7a1a'];
 /** the pictures of these particles, large enough for size px on the screen */
-function sprites(q, pic, px) {
-  const D = KINDS[q.k], Z0 = px > 110 ? 248 : px > 52 ? 144 : px > 22 ? 80 : 48, sized = (k, make) => { /* larger ones that are there already do as well, so zooming in and out makes nothing new */ const Z = [248, 144, 80, 48].find((z) => z >= Z0 && cache.has(`${k}|${z}`)) || Z0; return keep(k + '|' + Z, () => make(Z)); }; switch (q.k) {
+function sprites(q, pic, px, exact) {
+  const D = KINDS[q.k], Z0 = px > 110 ? 248 : px > 52 ? 144 : px > 22 ? 80 : 48, sized = (k, make) => { /* larger ones that are there already do as well, so zooming in and out makes nothing new */ let Z = [248, 144, 80, 48].find((z) => z >= Z0 && cache.has(`${k}|${z}`)) || Z0; if (!exact && !cache.has(`${k}|${Z}`) && !free()) { later(); Z = [144, 80, 48].find((z) => cache.has(`${k}|${z}`)); if (!Z) { if (!waits.hold) return null; Z = 48; } } return keep(k + '|' + Z, making(() => make(Z))); }; switch (q.k) {
     case 'money': return sized(`m${q.c1}${q.sym}`, (Z) => { const a = note(q.c1, q.sym), b = note(q.c1, q.sym, true); return [tumble(a, b, 0.75, Z), tumble(a, b, 1.25, Z)]; });
     case 'paper': return sized(`p${q.c1}`, (Z) => { const b = sheet(q.c1, true); return [tumble(sheet(q.c1, false, 0), b, 0.6, Z), tumble(sheet(q.c1, false, 1), b, 0.95, Z)]; });
     case 'leaf': return sized(`l${q.c1}${q.c2}`, (Z) => [0, 1, 2].map((v) => tumble(leaf(q.c1, q.c2, v), leaf(q.c1, q.c2, v, true), 0.5, Z)));
@@ -63,13 +65,18 @@ function sprites(q, pic, px) {
   }
 }
 /** the same pictures out of focus: r is how soft, in parts of the thing's own size. It is worked out once, not in every frame */
-function softer(q, S, r, blur) { const D = KINDS[q.k], n = Math.round(clamp(r, 0, 0.12) * 60) / 60; if (!n || !blur) return S; const key = `~${q.k}${q.c1}${q.c2}${q.many}${q.sym}${q.shape}${q.img}|${S[0].cell || 0}|${n}|${S.length}`; void D; return keep(key, () => S.map((s) => { if (s.glow) return s; const m = s.flat ? 1.6 : 1, w = Math.round(s.c.width * m), h = Math.round(s.c.height * m), c = cv(w, h); c.getContext('2d').drawImage(s.c, (w - s.c.width) / 2, (h - s.c.height) / 2); const b = blur(c, n * (s.flat ? s.c.width : s.cell / s.k)), o = cv(w, h); o.getContext('2d').drawImage(b, 0, 0, w, h); return { ...s, c: o, m }; })); }
+function softer(q, S, r, blur, exact) {
+  const n = Math.round(clamp(r, 0, 0.12) * 60) / 60; if (!n || !blur || S.every((s) => s.glow)) return S; const key = `~${q.k}${q.c1}${q.c2}${q.many}${q.sym}${q.shape}${q.img}|${S[0].cell || 0}|`, end = `|${S.length}${exact ? '!' : ''}`;
+  if (!exact && !cache.has(key + n + end) && !free()) { later(); let best = null; for (const [k, v] of cache) if (k.startsWith(key) && k.endsWith(end)) { const d = Math.abs(parseFloat(k.slice(key.length)) - n); if (!best || d < best.d) best = { d, v }; } return best ? best.v : S; }
+  /* what is that soft needs no more than half the points, or a quarter */
+  return keep(key + n + end, making(() => S.map((s) => { const m = s.flat ? 1.6 : 1, b0 = n * (s.flat ? s.c.width : s.cell / s.k), z = exact || s.flat ? 1 : b0 > 7 ? 0.25 : b0 > 2.2 ? 0.5 : 1, w = Math.round(s.c.width * m * z), h = Math.round(s.c.height * m * z), c = cv(w, h), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(s.c, (w - s.c.width * z) / 2, (h - s.c.height * z) / 2, s.c.width * z, s.c.height * z); const b = blur(c, b0 * z), o = cv(w, h); o.getContext('2d').drawImage(b, 0, 0, w, h); return { ...s, c: o, m, ...(s.cell ? { cell: s.cell * z } : {}) }; })));
+}
 /**
  * draws the particles of one depth around the middle of the frame.
  * o: { W, H, len: how long the item is there, z, share, n0: which slice, where(tb): the place it comes from { x, y, w, h }, pic, soft: how much out of focus (px), blur(canvas, px) }
  */
 export function drawPart(g, q, tt, o) {
-  const { W, H } = o, u = H / 1080, s = 1 / (1 + o.z), D = KINDS[q.k] || KINDS.money, T0 = g.getTransform(), kk = Math.hypot(T0.a, T0.b), wide9 = D.w * u * q.size * s, S0 = sprites(q, o.pic, wide9 * 1.2 * kk); if (!S0) return; const S = softer(q, S0, (o.soft || 0) / wide9, o.blur), N = Math.round(q.n * o.share), sp = Math.max(0.01, q.speed), point = q.from === 'point' || q.from === 'obj', life = Math.max(0.2, q.life / Math.sqrt(sp)), fall = D.f * u * sp * q.grav, wind = q.wind * u, HW = W / 2 / s, HH = H / 2 / s, seen = new Map(), at = (tb) => { const k = Math.round(tb * 30); let p = seen.get(k); if (!p) seen.set(k, (p = o.where(k / 30))); return p; };
+  const { W, H } = o, u = H / 1080, s = 1 / (1 + o.z), D = KINDS[q.k] || KINDS.money, T0 = g.getTransform(), kk = Math.hypot(T0.a, T0.b), wide9 = D.w * u * q.size * s, S0 = sprites(q, o.pic, wide9 * 1.2 * kk, o.final); if (!S0) return; const S = softer(q, S0, (o.soft || 0) / wide9, o.blur, o.final), N = Math.round(q.n * o.share), sp = Math.max(0.01, q.speed), point = q.from === 'point' || q.from === 'obj', life = Math.max(0.2, q.life / Math.sqrt(sp)), fall = D.f * u * sp * q.grav, wind = q.wind * u, HW = W / 2 / s, HH = H / 2 / s, seen = new Map(), at = (tb) => { const k = Math.round(tb * 30); let p = seen.get(k); if (!p) seen.set(k, (p = o.where(k / 30))); return p; };
   const M = g.getTransform(); g.save(); g.imageSmoothingQuality = 'medium'; const ga = g.globalAlpha; if (D.lit) g.globalCompositeOperation = 'lighter';
   for (let j = 0; j < N; j++) {
     const id = j * 7.13 + o.n0 * 131.7 + q.seed * 17.3, r1 = rnd(id), r2 = rnd(id + 0.37), r3 = rnd(id + 0.71), size = D.w * u * q.size * (0.62 + 0.76 * r3) * s; let x, y, a = 1, age, vx = 0, vy = 0, c = 0;
