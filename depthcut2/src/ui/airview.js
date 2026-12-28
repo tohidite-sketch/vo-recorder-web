@@ -1,30 +1,15 @@
-// The overlays in the Add tab: in groups, each one shown moving over a coloured card.
+// Lights and templates in the Add tab, each one shown moving over a coloured card.
 import { A } from './state.js';
 import * as M from '../core/model.js';
 import * as D from '../pack/draw.js';
 import { render } from '../render/frame.js';
-import * as K from './make.js';
 import { moving, film } from './motion.js';
 import { own, card } from './cards.js';
 import { templateScene, likes, tlook, TEMPLATES } from './templates.js';
 import { LIGHTS, mkLt } from '../render/light.js';
 import { geo, geoNow } from '../render/map.js';
-const preset = (id) => { const x = D.FXP.find((q) => q[0] === id); return [x[1], () => K.preset(id), x[2], x[3], 'p-' + id]; }, plain = (k) => [D.OVN[k], () => K.atmosphere(k), k, {}], clip = (k) => [D.CLIPS[k][0], () => K.footage(k), 'clip', { clip: k }, 'c-' + k];
-/** [name of the group, [[name, add it, kind, settings], …]] */
-export const overlays = () => [['Weather and light', ['rain', 'leak', 'vignette'].map(plain)], ['Old film', [...['grain', 'dust', 'scratch', 'flicker'].map(plain), preset('fgrain')]], ['TV and VHS', ['scan', 'vhs'].map(plain)], ['Paper and textures', [plain('paper'), ...D.FXP.filter((x) => x[2] === 'texture' && x[0] !== 'fgrain' && x[0] !== 'paper').map((x) => preset(x[0]))]], ['Lines', ['lines', 'grid'].map(plain)], ['Real footage', Object.keys(D.CLIPS).map(clip)]];
 /** the card under them */
 const under = (k = 'a') => own.get('cd:' + k).el;
-const strips = new Map(), strip = (k) => { let i = strips.get(k); if (!i) { i = new Image(); i.src = `assets/ov/${k}.webp`; strips.set(k, i); } return i; };
-const STILL = new Set(['vignette']), CDS = { dust: 'p', paper: 'p', texture: 'p', rain: 'n', scratch: 'n', vhs: 'n', leak: 'n', clip: 'n' };
-/** one overlay as a small moving picture. A little stronger than it starts, so that it can be seen in this size */
-export const airPic = (kind, o, id) => film('over:' + (id || kind), () => air1(kind, o));
-function air1(kind, o) {
-  const foot = kind === 'clip' && strip(o.clip), cd = CDS[kind] || 'a', twice = kind === 'texture' && cd === 'p', e = moving((g, t) => {
-    const b = under(cd); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
-    if (foot) { g.drawImage(b, 0, 0, 168, 104); if (foot.complete && foot.naturalWidth) { g.globalCompositeOperation = 'screen'; for (let i = o.clip.startsWith('vhs') ? 3 : 1; i > 0; i--) g.drawImage(foot, (Math.floor(t * 4) % 12) * 176, 4, 176, 109, 0, 0, 168, 104); g.globalCompositeOperation = 'source-over'; return; } return false; }
-    own.pics['ov:bg'] = b; const P = M.mkProject({ size: [400, 248] }), ov = D.cleanOv({ kind, amt: 1, fin: 0, fout: 0, ...structuredClone(o), ...(kind === 'dust' ? { n: 140, size: 0.45, hair: 9 } : {}) }); ov.amt = Math.min(2, (ov.amt || 1) * (String(o.tex).startsWith('b:') ? 2 : kind === 'texture' ? 1.25 : 1.5)); if (String(o.tex).startsWith('b:')) ov.sc = (ov.sc || 1) * 2; P.items = [M.mkItem('image', 0, 9, { media: 'ov:bg', size: 402, space: 'screen' }), M.mkItem('fx', 0, 9, { ov }), twice && M.mkItem('fx', 0, 9, { ov: { ...ov } })].filter(Boolean); own.P = P; render(g, P, 0.6 + t, { media: own, draft: false, thumb: true, mbl: 0 }); A.media.P = A.P;
-  }, kind === 'clip' ? 3 : 6, 0.9); e._x.cd = cd; if (STILL.has(kind) || (kind === 'texture' && !(o.boil > 0 || o.dx || o.dy))) e._x.gap = 1500; else if (kind === 'texture') e._x.gap = 240; return e;
-}
 /** a light over the scene, moving the way it does in the video */
 export const lightView = (k) => film('light:' + k, () => light1(k));
 function light1(k) {
@@ -41,5 +26,5 @@ function tpl1(k) {
 }
 
 /** every film of this file, by name */
-export const airFilms = () => [...overlays().flatMap(([, L]) => L.map(([, , k, o, id]) => ['over:' + (id || k), () => air1(k, o)])), ...Object.keys(LIGHTS).map((k) => ['light:' + k, () => light1(k)])];
+export const airFilms = () => [...Object.keys(LIGHTS).map((k) => ['light:' + k, () => light1(k)])];
 export const tplFilms = () => Object.keys(TEMPLATES).map((k) => [`tpl-${tlook().k}:${k}`, () => tpl1(k)]);

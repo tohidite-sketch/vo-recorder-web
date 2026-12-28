@@ -2,11 +2,12 @@
 import { A, on, emit, select, commit, item, items, redraw, seek, hooks } from './state.js';
 import * as M from '../core/model.js';
 import { hit, geom } from '../render/frame.js';
+import { cutsOn, objOf, within } from '../core/cut.js';
 import { h, fill, icon, btn, enter } from './dom.js';
 import { nameOf } from './panels.js';
 import { rehome } from './order.js';
 /** the item that a press on o means: the group it is in, or itself inside the group that is open. Null when it lies outside of the open group, or is locked */
-export function target(o) { if (!o) return null; let x = o, n = 0; while (n++ < 9 && (x.parent || null) !== (A.inG || null)) { const p = x.parent && M.byId(A.P, x.parent); if (!p) return A.inG ? null : x; x = p; } return x.locked && x !== o ? null : x; }
+export function target(o) { if (!o) return null; let x = o, n = 0; while (n++ < 9 && (x.parent || null) !== (A.inG || null)) { const p = x.parent && M.byId(A.P, x.parent); if (!p) return A.inG ? null : x; x = p; } /* a press on a mask means what the mask is on, until the mask itself is selected */ if (x.cut && !A.sel.includes(x.id)) { const o = objOf(A.P, x); if (o) return target(o); if (!A.inG) return x; } return x.locked && x !== o ? null : x; }
 /** what lies under a point, as something that can be selected; after: go on behind this one */
 let lastPart = null; export function pickAt(x, y, after) { let id = after ? lastPart || after : undefined; for (let i = 0; i < 24; i++) { const o = hit(A.P, A.t, x, y, A.media, id); if (!o) return null; const q = target(o); if (q && !(after && q.id === after && i < 20)) { lastPart = o.id; return q; } if (i && o.id === lastPart) return null; id = o.id; if (!i) lastPart = lastPart || o.id; } return null; }
 /** opens a group, to work on its parts; part: what to select in it */
@@ -14,7 +15,7 @@ export function openGroup(g, part) { if (!g) return; A.inG = g.id; if (part) sel
 /** back out of it, one step */
 export function closeGroup() { const g = A.inG && M.byId(A.P, A.inG); A.inG = g ? g.parent || null : null; if (g) select([g.id]); else select([]); redraw(); emit('ingroup'); return !!g; }
 /** double-click or double-tap at a point: opens the group there, with the part under the pointer selected */
-export function dive(x, y) { const it = item(), g = M.isBox(it) ? it : null; if (g) { A.inG = g.id; const p = pickAt(x, y); openGroup(g, p || undefined); return true; } if (A.inG && !pickAt(x, y)) { closeGroup(); return true; } return false; }
+export function dive(x, y) { const it = item(), g = M.isBox(it) ? it : it && cutsOn(A.P, it.id).reverse().find((m) => m.hold && A.t >= m.start && A.t < m.end && ((G) => { const r = (-G.rot * Math.PI) / 180, a = x - G.X, b = y - G.Y; return within(m.cut || m.ar, (a * Math.cos(r) - b * Math.sin(r)) / G.sc / G.hw, (a * Math.sin(r) + b * Math.cos(r)) / G.sc / G.hh); })(geom(A.P, m, A.t, A.media))); if (g) { A.inG = g.id; const p = pickAt(x, y); openGroup(g, p || undefined); return true; } if (A.inG && !pickAt(x, y)) { closeGroup(); return true; } return false; }
 /* what is added while a group is open belongs to it, and stays where it was put */
 hooks.adopt = (L) => { const g = M.byId(A.P, A.inG); if (!g) return; for (const i of L) { if (i.plate || i.caps || i.who || i.main || i.on || i.type === 'fx' || i.type === 'adj' || i.type === 'part' || i.type === 'nul' || i.type === 'light' || i.type === 'legacy') continue; rehome(i, g.id); if (i.end > g.end && i.start < g.end - 0.2) i.end = g.end; if (i.start < g.start && i.end > g.start + 0.2) i.start = g.start; } };
 /** the middle of some items, before any camera, so that a group turns and grows around it */

@@ -5,7 +5,7 @@ import * as M from '../core/model.js';
 import { drag, toast, finger, touch } from './dom.js';
 import { put } from './make.js';
 import { mkSh, softN } from '../pack/draw.js';
-import { putShape, shapeAt, trace } from '../core/mask.js';
+import { putShape, shapeAt, trace } from '../core/mask.js'; import { outlineOf } from '../core/cut.js';
 let V = null, box = null, into = null; export const useNodes = (v, b, f) => { V = v; box = b; into = f; };
 const r1 = (v) => Math.round(v * 10) / 10, node = (x, y) => ({ x, y, ix: 0, iy: 0, ox: 0, oy: 0 }), curved = (n) => n.ix || n.iy || n.ox || n.oy, tol = () => (finger() ? 22 : 10) / V.S();
 let sel = -1, last = 0;
@@ -52,7 +52,7 @@ export function down(e, x, y) {
   let best = null; for (let j = 0; j < N.length - (o.closed ? 0 : 1); j++) for (let k = 0.04; k < 1; k += 0.04) { const q = at(N[j], N[(j + 1) % N.length], k), d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (!best || d < best.d) best = { d, j, k }; } if (best && best.d < T) { insert(N, best.j, best.k); sel = best.j + 1; done('Added a point'); emit('tools'); return true; } sel = -1; redraw(); emit('tools'); return true;
 }
 /** the edge of a mask that is chosen */
-function area(g) { if (A.playing || (A.mode && A.mode.k !== 'region') || A.sel.length !== 1) return; const it = M.byId(A.P, A.sel[0]); if (!it || !it.ar || !it.ar.k || it.hidden || A.t < it.start || A.t >= it.end) return; const B = box(it), { hw, hh } = B.G, o = V.px(...B.to(0, 0)), x = V.px(...B.to(1, 0)), y = V.px(...B.to(0, 1)); g.save(); g.transform(x[0] - o[0], x[1] - o[1], y[0] - o[0], y[1] - o[1], o[0], o[1]); if (it.ar.k === 'free') trace(g, shapeAt(it, A.t), hw, hh); else { g.beginPath(); if (it.ar.k === 'box') g.rect(-hw, -hh, 2 * hw, 2 * hh); else g.ellipse(0, 0, hw, hh, 0, 0, 7); } g.restore(); g.save(); g.strokeStyle = '#0009'; g.lineWidth = 3.5; g.stroke(); g.strokeStyle = KEY; g.lineWidth = 1.6; g.setLineDash([7, 5]); g.stroke(); g.restore(); }
+function area(g) { if (A.playing || (A.mode && A.mode.k !== 'region') || (A.sel.length !== 1 && !A.inG)) return; const in9 = A.inG && M.byId(A.P, A.inG), it = in9 && in9.cut ? in9 : M.byId(A.P, A.sel[0]); if (!it || !(it.cut || (it.ar && it.ar.k)) || it.hidden || A.t < it.start || A.t >= it.end) return; const B = box(it), { hw, hh } = B.G, o = V.px(...B.to(0, 0)), x = V.px(...B.to(1, 0)), y = V.px(...B.to(0, 1)); g.save(); g.transform(x[0] - o[0], x[1] - o[1], y[0] - o[0], y[1] - o[1], o[0], o[1]); if (it.cut || it.ar.k === 'cut') outlineOf(g, it.cut || it.ar, hw, hh); else if (it.ar.k === 'free') trace(g, shapeAt(it, A.t), hw, hh); else { g.beginPath(); if (it.ar.k === 'box') g.rect(-hw, -hh, 2 * hw, 2 * hh); else g.ellipse(0, 0, hw, hh, 0, 0, 7); } g.restore(); g.save(); g.strokeStyle = '#0009'; g.lineWidth = 3.5; g.stroke(); g.strokeStyle = KEY; g.lineWidth = 1.6; g.setLineDash([7, 5]); g.stroke(); g.restore(); }
 export const hasPoint = () => sel >= 0;
 export function removePoint() { const m = A.mode; if (!m) return false; if (m.k === 'path') { m.nodes.pop(); redraw(); return true; } const o = m.k === 'nodes' && of(m); if (!o || sel < 0) return m.k === 'nodes'; if (o.nodes.length <= (o.closed ? 3 : 2)) { toast('The outline needs these points.'); return true; } o.nodes.splice(sel, 1); sel = -1; o.save(); commit('Removed a point'); return true; }
 export function turnPoint() { const o = A.mode && A.mode.k === 'nodes' && of(A.mode); if (o && sel >= 0 && o.curves) { flip(o.nodes, sel, o.closed); o.save(); commit('Changed a point'); } }

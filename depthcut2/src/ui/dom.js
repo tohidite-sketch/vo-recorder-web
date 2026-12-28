@@ -59,8 +59,9 @@ let small = 1, stepTag = null; function steps(f, q) { small = f; if (f === 1) { 
 export const fineNow = () => small < 1;
 /** a second finger came: what the first one was about to do is dropped. True when it already moved something */
 export function killDrags() { const L = [...going.values()].filter((q) => q.type === 'touch'); if (L.some((q) => q.moved())) return true; L.forEach((q) => q.kill()); return false; }
+/** the same, but also what already moved something */ export function dropDrags() { for (const q of [...going.values()]) if (q.type === 'touch') q.kill(); }
 /* a first finger on the screen means that no other finger is down, so a drag still open has missed its end */
-addEventListener('pointerdown', (e) => { if (e.pointerType === 'pen') penAt = performance.now(); if (e.isPrimary && e.pointerType !== 'mouse') for (const q of [...going.values()]) if (q.type === e.pointerType) q.end(q.e); }, true);
+addEventListener('pointerdown', (e) => { if (e.pointerType === 'pen') { penAt = performance.now(); /* the hand was already lying there: what it was about to do is dropped */ for (const q of [...going.values()]) if (q.type === 'touch') q.kill(); } if (e.isPrimary && e.pointerType !== 'mouse') for (const q of [...going.values()]) if (q.type === e.pointerType) q.end(q.e); }, true);
 document.addEventListener('visibilitychange', () => { if (document.hidden) for (const q of [...going.values()]) q.end(q.e); });
 let penAt = -1e9; const pencil = (e) => { for (const t of e.changedTouches) if (t.touchType === 'stylus') penAt = performance.now(); }; addEventListener('pointermove', (e) => { if (e.pointerType === 'pen') penAt = performance.now(); }, true); for (const n of ['touchstart', 'touchmove', 'touchend']) addEventListener(n, pencil, { passive: true, capture: true });
 /** the pencil touched the screen within this many milliseconds, so a touch now is most likely the resting hand */

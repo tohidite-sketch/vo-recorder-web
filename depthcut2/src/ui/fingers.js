@@ -1,5 +1,9 @@
 // Fingers on the window and on the timeline. The window never moves. One finger works only on what it touches; two fingers scroll and zoom.
 import { killDrags } from './dom.js';
+let settle = () => {}; /** puts the page back where it belongs when nobody is typing */ export const settlePage = () => settle();
+/* where the glass is touched and where Safari says it was: after the keyboard these two can differ. The difference is measured while nothing was typed yet */
+const still0 = new Map(); let typed = false; addEventListener('focusin', () => { if (typing()) typed = true; }); addEventListener('orientationchange', () => { still0.clear(); typed = false; });
+export function glass(e) { const k = innerWidth + 'x' + innerHeight, d = e.screenY - e.clientY; if (!isFinite(d) || document.documentElement.dataset.os !== 'ios') return 0; if (!typed) { still0.set(k, d); return 0; } const a = still0.get(k); if (a == null || typing()) return 0; const o = d - a; return Math.abs(o) > 1 && Math.abs(o) < 400 ? o : 0; }
 const LINES = '.tv,.strip,.rvw', FIXED = 'input[type=range],.nf,.sw,.seg', PRESS = '.insp .scr button';
 const rolls = (e, y) => { const s = getComputedStyle(e), o = y ? s.overflowY : s.overflowX; return (o === 'auto' || o === 'scroll') && (y ? e.scrollHeight > e.clientHeight + 1 : e.scrollWidth > e.clientWidth + 1); };
 const typing = () => { const a = document.activeElement; return !!a && (a.isContentEditable || /^(TEXTAREA|SELECT)$/.test(a.tagName) || (a.tagName === 'INPUT' && !/^(range|checkbox|radio|button|color|file)$/.test(a.type))); };
@@ -15,7 +19,11 @@ export function lockWindow() {
   }, { passive: false, capture: true });
   for (const n of ['gesturestart', 'gesturechange']) addEventListener(n, (e) => e.preventDefault(), { passive: false });
   /* the keyboard pushes the page up, and Safari does not always bring it back */
-  const back = () => { if (!typing() && (window.scrollX || window.scrollY || document.documentElement.scrollTop || document.body.scrollTop)) { window.scrollTo(0, 0); document.documentElement.scrollTop = document.body.scrollTop = 0; } }; addEventListener('scroll', (e) => { if (e.target === document || e.target === document.body || e.target === document.documentElement) back(); }, true); addEventListener('focusout', () => { setTimeout(back, 60); setTimeout(back, 420); });
+  const vv = window.visualViewport, off = () => !!vv && vv.scale < 1.01 && (Math.abs(vv.offsetTop) > 0.5 || Math.abs(vv.pageTop) > 0.5 || Math.abs(vv.offsetLeft) > 0.5), back = () => { if (typing()) return; if (window.scrollX || window.scrollY || document.documentElement.scrollTop || document.body.scrollTop) { window.scrollTo(0, 0); document.documentElement.scrollTop = document.body.scrollTop = 0; } if (off()) nudge(); };
+  /* Safari can go on believing that the page is pushed up after the keyboard has gone: a page that is a little too high for a moment makes it look again */
+  let busy = 0; const nudge = () => { if (busy) return; busy = 1; const d = document.documentElement, was = d.style.cssText; d.style.setProperty('height', 'calc(100% + 2px)', 'important'); d.style.setProperty('overflow', 'auto', 'important'); window.scrollTo(0, 1); requestAnimationFrame(() => { window.scrollTo(0, 0); d.style.cssText = was; d.scrollTop = 0; setTimeout(() => (busy = 0), 250); }); };
+  settle = back; if (vv) for (const n of ['resize', 'scroll']) vv.addEventListener(n, () => { clearTimeout(vvT); vvT = setTimeout(back, 80); }); let vvT = 0;
+  addEventListener('scroll', (e) => { if (e.target === document || e.target === document.body || e.target === document.documentElement) back(); }, true); addEventListener('focusout', () => { setTimeout(back, 60); setTimeout(back, 420); });
 }
 /** two fingers on el scroll it and zoom it. o: { at(x): the time below x px of el, zoom(f, x, t): f times the first zoom with t at x, on(): it begins } */
 export function twoFingers(el, o) {

@@ -1,5 +1,5 @@
 // The Add tab: everything that can go on the timeline, by kind. One press puts it at the playhead.
-import { A, emit } from './state.js';
+import { A, emit, item } from './state.js';
 import * as D from '../pack/draw.js';
 import * as M from '../core/model.js';
 import { fill, h, icon, btn, ib, menu, dialog, toast, confirmBox, hold, finger, touch } from './dom.js';
@@ -10,12 +10,14 @@ import { mapView } from './mapview.js';
 import { chartTiles, chartView } from './charts.js';
 import { effectTiles } from './sounds.js';
 import { shelf, addStyle, allStyles, wordBox, dress, stylePic } from './shelf.js';
-import { overlays, airPic, lightView, templateView } from './airview.js';
+import { lightView, templateView } from './airview.js';
+import { picker, everyFx, fxPic, fxOf, texFx } from './fxview.js';
+import { mine, addHL, choose as ownPic } from './features.js';
 import { STYLES, starredOnes } from './textstyles.js';
 import { LIGHTS } from '../render/light.js';
 import { addNull } from './link.js';
 import { addLand } from './motion.js';
-import { layerTiles, areaTiles, partTiles, repTiles } from './extras.js';
+import { areaTiles, partTiles, repTiles, addLayer } from './extras.js';
 import { TEMPLATES, LOOKS3, tlook, setLook, useTemplate, myTemplates, keepScene, useMine, forget } from './templates.js';
 const box = document.createElement('div'); let cat = '', own = [], q = '', topAt = 0;
 /* small pictures of shapes and marks, drawn by the same code that draws them in the video */
@@ -24,13 +26,14 @@ const tile = (name, on, im, ic) => h('button.tile', { type: 'button', title: nam
 const shapePic = (k) => pic('s' + k, (g, w, hh) => { const sh = D.mkSh(k, { sw: D.OPENSH.includes(k) ? 10 : 0, sc: '#c9cbd0' }), s = Math.min(w * 0.62, (hh * 0.7) / Math.max(0.1, sh.asp)); D.drawVShape(g, { id: 'x', shape: k, size: s, color: '#c9cbd0', sh, start: 0, end: 9 }, 5); });
 const markPic = (k) => pic('m' + k, (g) => { g.scale(0.62, 0.62); D.drawMarkup(g, { id: 'm', start: 0, end: 9, mk: D.cleanMk({ kind: k, ...K.strokes(k, ({ tick: 62, cross: 56, star: 66, excl: 9, rays: 84 })[k] || 112), color: k === 'hl' ? '#ffd21f' : '#ef6a5b', w: k === 'hl' ? 30 : 9 }) }, 99, true); });
 const landTile = () => { const e = tile('Country as a shape', () => addLand(e, K.land), mapView('land'), 'map'); e.title = 'Country as a shape: any country or Indian state, which can turn into another one'; return e; };
+/** an effect from the Add tab gets a layer of its own; a highlight goes on what is selected, or on a layer when nothing is */
+function addFx(x, e) { if (!x.hl) return addLayer(x.n, fxOf(x, null)); const s = item(), can = s && !s.locked && !['nul', 'light', 'part', 'callout', 'group', 'adj'].includes(s.type) && !s.caps; const it = can ? s : addLayer(x.n); emit('tab', 'fx'); return addHL(it, x.hl, e); }
 const CATS = {
   text: ['Text', 'text', () => [h('div.pad', null, btn('Captions from the voice', () => emit('captions'), 'key full', 'cc')), h('div.pad', null, btn('All text styles', (e) => allStyles(e.currentTarget), 'full', 'star')), h('div.pad', null, wordBox()), head(starredOnes().length ? 'Favourites' : 'Top picks'), shelf({ brief: true, whole: true, pick: addStyle })], () => grid(tile('Captions from the voice', () => emit('captions'), null, 'cc'), STYLES.map((s) => tile(s.name, () => addStyle(dress(s)), stylePic(s), 'text')))],
   shape: ['Shapes', 'shape', () => grid(D.SHAPELIB.map(([k, n]) => tile(n, () => K.shape(k, n), shapePic(k))))],
   mark: ['Marks', 'marks', () => [grid(Object.entries(D.MKN).map(([k, n]) => tile(n.replace(/^Pen (.)/, (z, c) => c.toUpperCase()), () => K.mark(k), markPic(k)))), h('p.hint', { style: { padding: '0 12px' } }, 'To draw one by hand, add it and press Draw it again. The Draw tool makes plain freehand strokes.'), head('Callouts'), grid(Object.entries({ contrast: 'Fade the rest', focus: 'Gliding focus', text: 'Marked text', rings: 'Signal rings', tape: 'Tape label', label: 'Pointing label' }).map(([k, n]) => tile(n, () => K.callout(k), pic('c' + k, (g, w, hh) => coPic(g, k, w, hh)))))]],
   person: ['Characters', 'body', () => [h('div.pad', null, btn('Build a character', () => K.character(), 'key full', 'body')), h('p.hint', { style: { padding: '0 12px 8px' } }, 'Made of separate pictures for the head, body, arms and legs. Any single picture of a person can become a character too: select it and open Make it a character.'), A.P.chars.length > 0 && [head('Saved in this project'), grid(A.P.chars.map((c) => { const a = c.cb.parts && c.cb.parts.find((p) => p.slot === 'head' && p.img), m = a && A.media.get(a.img); return tile(c.name, () => K.character({ name: c.name, size: c.size, cb: c.cb }), m && m.thumb, 'body'); }))]]],
-  air: ['Overlays', 'sun', () => overlays().map(([n, L], i) => [head(n), grid(L.map(([t, f, k, o, id]) => tile(t, f, airPic(k, o, id), 'fx')))])],
-  adj: ['Effect layer', 'filter', () => [grid([...areaTiles(tile), ...layerTiles(tile)]), h('p.hint', { style: { padding: '0 12px' } }, 'One bar on the timeline that changes everything on the rows under it. What is above its bar stays as it is.')]],
+  adj: ['Effects', 'filter', () => [picker(null, { pick: addFx, mine: mine(), tile, grid, redo: draw, pickPic: (e) => ownPic(e, (n) => addLayer('Texture', fxOf({ R: [texFx('a:' + n)] }))) }), head('Effect layer'), grid(tile('Empty effect layer', () => addLayer(''), null, 'filter'), ...areaTiles(tile)), h('p.hint', { style: { padding: '0 12px' } }, 'From here every effect gets a bar of its own on the timeline and changes everything on the rows under it. To change only one thing, select it and open its Effects tab: the same list is there.')], () => grid(everyFx().map((x) => tile(x.n, (e) => addFx(x, e), fxPic(x), 'fx')))],
   part: ['Particles', 'fx', () => [grid(partTiles(tile)), h('p.hint', { style: { padding: '0 12px' } }, 'They stand at different depths, so some pass in front of your things and some behind. They can also come out of an object and follow it.')]],
   rep: ['Repeat', 'grid', () => [grid(repTiles(tile)), h('p.hint', { style: { padding: '0 12px' } }, 'Select something first to repeat that. With nothing selected you get an example to begin with.')]],
   light: ['Lights', 'bulb', () => [grid(Object.entries(LIGHTS).map(([k, [n, d]]) => { const t = tile(n, () => K.light(k), lightView(k)); t.title = n + ': ' + d; return t; })), h('p.hint', { style: { padding: '0 12px' } }, 'A light is an item like any other: it has a bar on the timeline, it can be moved, animated and linked, and it shines on everything under it.')]],

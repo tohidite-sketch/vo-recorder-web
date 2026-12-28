@@ -1,5 +1,8 @@
 // Effects that are worked out point by point on the graphics chip: smoke, fire, ink, water, light and long smooth blurs.
 // shade() draws one of them and hands back a canvas, or null where that is not possible; the caller then draws the simpler version.
+import { LIVESH } from './live9sh.js';
+import { EDGESH } from './edge9.js';
+import { HLSH } from './hl9.js';
 const HEAD = `#version 300 es
 precision highp float;precision highp int;uniform sampler2D TA,TB;uniform vec2 res,dir;uniform float CH,p,io,env,seed,el,t,q0,q1,q2,q3,q4,q5,q6,q7;uniform vec3 c0,c1;uniform vec4 bx;out vec4 o;const float PI=3.14159265;
 float h1(vec2 v){vec3 a=fract(vec3(v.xyx)*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
@@ -20,7 +23,7 @@ float way(vec2 u){return abs(dir.x)>.5?(dir.x<0.?1.-u.x:u.x):(dir.y<0.?1.-u.y:u.
 vec4 fx(vec2 u);
 void main(){vec2 u=vec2(gl_FragCoord.x,CH-gl_FragCoord.y)/res;vec4 c=fx(u);c.a=clamp(c.a,0.,1.);o=vec4(clamp(c.rgb,vec3(0),vec3(c.a)),c.a);}
 `;
-const N = '48', F = {
+const N = '48', F = { ...LIVESH, ...EDGESH, ...HLSH,
   /* ---- movement with a real, seamless blur ---- */
   whip: `vec4 fx(vec2 u){float L=(el>.5?.4:.62)*pow(sin(PI*p),1.6),j=h1(gl_FragCoord.xy);vec4 s=vec4(0);float W=0.;for(int i=0;i<${N};i++){float f=(float(i)+j)/${N}.-.5,w=1.-abs(f)*1.1;vec2 k=u-dir*(io+f*L);float c=dot(k-.5,dir);s+=w*(c>-.5?A(k):B(k+dir));W+=w;}return s/W;}`,
   spin: `vec4 fx(vec2 u){float a=res.x/res.y,j=h1(gl_FragCoord.xy),e=p<.5?4.*p*p*p:1.-pow(-2.*p+2.,3.)/2.,sg=dir.x>.5||dir.y>.5?-1.:1.,an=sg*(p<.5?PI*e:-PI*(1.-e)),L=pow(env,1.3)*1.15,z=1.+.3*env,m=ss(.44,.56,p);vec2 v=(u-.5)*vec2(a,1.)/z;vec4 s=vec4(0);for(int i=0;i<${N};i++){float f=(float(i)+j)/${N}.-.5;vec2 k=rot(v,-an-f*L)/vec2(a,1.)+.5;s+=mix(m>0.&&m<1.?A(k):p<.5?A(k):vec4(0),m>0.?B(k):vec4(0),m);}return s/${N}.;}`,
@@ -80,7 +83,7 @@ function start() {
   try {
     c = document.createElement('canvas'); c.width = c.height = 16; gl = c.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' }); if (!gl) throw new Error('no WebGL 2');
     const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    const mk = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); return t; }; tA = mk(); tB = mk(); CW = CHh = 16; prog = new Map();
+    const mk = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); return t; }; tA = mk(); tB = mk(); CW = CHh = 16; prog = new Map(); helps = new Map(); tF = sfNow = null;
     c.addEventListener('webglcontextlost', (e) => { e.preventDefault(); }); c.addEventListener('webglcontextrestored', () => { gl = null; failed = false; }); return true;
   } catch (e) { console.info('Effects are drawn the simple way:', e.message); failed = true; gl = null; return false; }
 }
@@ -88,9 +91,12 @@ function program(name) {
   let P = prog.get(name); if (P !== undefined) return P; const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(name + ': ' + gl.getShaderInfoLog(x)); return x; };
   try {
     const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, '#version 300 es\nin vec2 v;void main(){gl_Position=vec4(v,0.,1.);}')); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, HEAD + F[name])); gl.bindAttribLocation(p, 0, 'v'); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(name + ': ' + gl.getProgramInfoLog(p)); P = { p, u: {} };
-    for (const k of ['TA', 'TB', 'res', 'dir', 'CH', 'p', 'io', 'env', 'seed', 'el', 't', 'q0', 'q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7', 'c0', 'c1', 'bx']) P.u[k] = gl.getUniformLocation(p, k);
+    for (const k of ['TA', 'TB', 'res', 'dir', 'CH', 'p', 'io', 'env', 'seed', 'el', 't', 'q0', 'q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7', 'c0', 'c1', 'bx', 'PX', 'z0', 'z1', 'z2', 'c2', 'c3', 'q8', 'SF']) P.u[k] = gl.getUniformLocation(p, k);
   } catch (e) { if (!gl.isContextLost()) console.warn('effect', e.message); P = null; } prog.set(name, P); return P;
 }
+/* helper pictures stay on the chip; the ones not used for longest leave first */
+let helps = new Map(), tF = null, sfNow = null;
+function helper(im) { let e = helps.get(im); if (e) { helps.delete(im); helps.set(im, e); return e; } if (!im) return tB; while (helps.size > 7) { const [k, v] = helps.entries().next().value; gl.deleteTexture(v); helps.delete(k); } e = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, e); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.generateMipmap(gl.TEXTURE_2D); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); helps.set(im, e); return e; }
 export const glOK = () => start();
 export const has = (n) => !!F[n];
 export const rgb3 = (h) => { const n = parseInt(String(h || '#000000').slice(1), 16) || 0; return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
@@ -102,7 +108,7 @@ export function shade(name, w, h, a, b, u = {}) {
   try {
     gl.viewport(0, CHh - h, w, h); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, CHh - h, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.useProgram(P.p); gl.disable(gl.BLEND); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     const put = (i, t, x) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); if (x) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, x); }; put(0, tA, a); put(1, tB, b); void last;
-    const U = P.u, f = (k, v) => U[k] && gl.uniform1f(U[k], v); gl.uniform1i(U.TA, 0); gl.uniform1i(U.TB, 1); gl.uniform2f(U.res, w, h); gl.uniform2f(U.dir, ...(u.dir || [-1, 0])); f('CH', CHh); for (const k of ['p', 'io', 'env', 'seed', 'el', 't', 'q0', 'q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7']) f(k, +u[k] || 0); if (U.c0) gl.uniform3f(U.c0, ...(u.c0 || [0, 0, 0])); if (U.c1) gl.uniform3f(U.c1, ...(u.c1 || [1, 1, 1])); if (U.bx) gl.uniform4f(U.bx, ...(u.bx || [0, 0, w, h]));
+    const U = P.u, f = (k, v) => U[k] && gl.uniform1f(U[k], v); gl.uniform1i(U.TA, 0); gl.uniform1i(U.TB, 1); gl.uniform2f(U.res, w, h); gl.uniform2f(U.dir, ...(u.dir || [-1, 0])); f('CH', CHh); for (const k of ['p', 'io', 'env', 'seed', 'el', 't', 'q0', 'q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7']) f(k, +u[k] || 0); if (U.c0) gl.uniform3f(U.c0, ...(u.c0 || [0, 0, 0])); if (U.c1) gl.uniform3f(U.c1, ...(u.c1 || [1, 1, 1])); for (const k of ['z0', 'z1', 'z2']) if (U[k]) gl.uniform4f(U[k], ...(u[k] || [0, 0, 0, 0])); for (const k of ['c2', 'c3']) if (U[k]) gl.uniform3f(U[k], ...(u[k] || [1, 1, 1])); if (U.q8) gl.uniform1f(U.q8, +u.q8 || 0); if (U.SF && u.sf) { gl.activeTexture(gl.TEXTURE3); if (!tF) { tF = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tF); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); } gl.bindTexture(gl.TEXTURE_2D, tF); if (sfNow !== u.sf) { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, u.sf.w, u.sf.h, 0, gl.RED, gl.FLOAT, u.sf.data); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); sfNow = u.sf; } gl.uniform1i(U.SF, 3); gl.activeTexture(gl.TEXTURE0); } if (U.PX) { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, helper(u.px)); gl.uniform1i(U.PX, 2); gl.activeTexture(gl.TEXTURE0); } if (U.bx) gl.uniform4f(U.bx, ...(u.bx || [0, 0, w, h]));
     gl.drawArrays(gl.TRIANGLES, 0, 3); if (gl.isContextLost()) return null; return c;
   } catch (e) { console.warn('effect', name, e.message); return null; }
 }

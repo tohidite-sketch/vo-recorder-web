@@ -3,7 +3,8 @@
 import { KEY } from './look.js';
 import { A, on, emit, commit, select, items, item, sceneI, newSpan } from './state.js';
 import * as M from '../core/model.js';
-import { base, geom, hit } from '../render/frame.js';
+import { base, geom, hit, half } from '../render/frame.js';
+import { cutOf } from '../core/cut.js';
 import { h, btn, icon, menu, toast, finger, touch, drag } from './dom.js';
 import { sec, hint } from './controls.js';
 import { nameOf, iconOf } from './panels.js';
@@ -15,7 +16,7 @@ const snap = (o) => { const b = base(A.P, o, clampT(o)), r = (v) => Math.round(v
 export function canFollow(a, b) { if (!a || !b || a === b || b.type === 'fx' || b.type === 'adj' || b.type === 'part' || M.wide(a) || a.type === 'part' || a.ins || b.ins || b.caps || b.who || b.on || a.caps || a.who || a.on || a.main || a.type === 'legacy') return false; const seen = new Set(); let L = [b]; while (L.length) { const x = L.pop(); if (!x || seen.has(x.id)) continue; if (x === a) return false; seen.add(x.id); for (const id of [x.fo && x.fo.id, x.parent, x.fp && x.fp.id]) if (id) L.push(M.byId(A.P, id)); } return true; }
 export const followers = (id) => A.P.items.filter((x) => x.fo && x.fo.id === id);
 /** takes the link away; everything stays where it is now */
-export function loosen(it) { if (!it.fo) return; const t = clampT(it), was = base(A.P, it, t).far; keepPlace(it, () => { delete it.fo; const d = (was - base(A.P, it, t).far) / F(); if (Math.abs(d) > 1e-4) it.depth = M.r3((it.depth || 0) + d); }); }
+export function loosen(it) { if (!it.fo) return; { const C = cutOf(it), o = C && C.on && M.byId(A.P, it.fo.id); if (o) { const [a, b] = half(A.P, o, A.media), v = base(A.P, o, clampT(o)); it.size = M.r3(2 * a * v.kx); C.asp = M.r3((b * v.ky) / (a * v.kx)); C.on = 0; } } const t = clampT(it), was = base(A.P, it, t).far; keepPlace(it, () => { delete it.fo; const d = (was - base(A.P, it, t).far) / F(); if (Math.abs(d) > 1e-4) it.depth = M.r3((it.depth || 0) + d); }); }
 export function follow(L, id, quiet) {
   const o = M.byId(A.P, id), ok = L.filter((x) => canFollow(x, o)); if (!ok.length) { if (!quiet) toast('These two cannot be linked: one of them already goes along with the other.'); return false; } for (const x of ok) { const old = x.fo; loosen(x); x.fo = { id, pos: 1, rot: 1, sc: 1, dep: 1, ...(old ? { pos: old.pos, rot: old.rot, sc: old.sc, dep: old.dep } : {}), at: snap(o) }; } if (quiet) return true;
   commit(ok.length > 1 ? `${ok.length} items follow ${nameOf(o)}` : 'Follow'); toast(ok.length > 1 ? `${ok.length} items follow ${nameOf(o)} now.` : `${nameOf(ok[0])} follows ${nameOf(o)} now.`); emit('sel'); return true;

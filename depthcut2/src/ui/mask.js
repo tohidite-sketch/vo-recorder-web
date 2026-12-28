@@ -11,10 +11,7 @@ const WAYS = [['ellipse', 'Oval', 'oval', {}], ['rect', 'Box', 'rect', {}], ['la
 const start = (it, w) => { waits = it.ar && it.ar.k ? null : it.id; emit('mode', { k: 'region', id: it.id, how: w[0], ar: 1, ...w[3] }); };
 /** a mask that is not drawn goes away again */
 on('mode', (m) => { if (!waits || (m && m.id === waits)) return; const id = waits; waits = null; setTimeout(() => { const it = M.byId(A.P, id); if (!it || (it.ar && it.ar.k) || (it.layers || []).length) return; A.P.items = A.P.items.filter((x) => x !== it); select([]); commit('No mask'); }, 0); });
-/** a new mask: first what shape, then it is drawn on the picture */
-export function newMask(w) { const [a, b] = newSpan(), it = M.mkItem('adj', a, b, { name: 'Mask', space: 'screen', size: Math.round(A.P.size[1] * 0.6), ar: null, layers: [] }); it.in = { k: 'none', d: 0.3 }; it.out = { k: 'none', d: 0.3 }; put(it, 'Added a mask'); const C = A.P.items.filter((x) => x.caps); if (C.length) A.P.items = [...A.P.items.filter((x) => !x.caps), ...C]; start(it, w); return it; }
-export const maskMenu = (p) => menu(p, WAYS.map((w) => ({ t: w[1], i: w[2], f: () => newMask(w) })));
-export const maskTiles = (tile) => [tile('Mask an area', () => maskMenu({ x: innerWidth / 2 - 90, y: innerHeight / 3 }), null, 'mask')];
+export const maskTiles = (tile) => [tile('Mask a part', () => emit('selpart'), null, 'mask')];
 /** the area that was drawn, in the item's own pixels; B: { G, to } of the item */
 export function maskTo(it, reg, B) {
   const [W, H] = A.P.size, old = it.ar || {}, moves = Object.keys(it.k).some((q) => q[0] !== '~'), N = reg.kind === 'path' ? reg.nodes : null; let b;

@@ -29,7 +29,7 @@ export function levelAt(P, s, t, talk) {
 }
 
 /* ---- playing: the same plan for the preview and the finished video ---- */
-const stretched = (ac, b, off, len, r) => { const o = ac.createBuffer(b.numberOfChannels, Math.max(1, Math.ceil((len / r) * 48000)), 48000); for (let c = 0; c < b.numberOfChannels; c++) { const y = wsola(srcSlice(b.getChannelData(c), b.sampleRate, 48000, off, len), r, 48000); o.copyToChannel(y.subarray(0, o.length), c); } return o; };
+export const stretched = (ac, b, off, len, r) => { const o = ac.createBuffer(b.numberOfChannels, Math.max(1, Math.ceil((len / r) * 48000)), 48000); for (let c = 0; c < b.numberOfChannels; c++) { const y = wsola(srcSlice(b.getChannelData(c), b.sampleRate, 48000, off, len), r, 48000); o.copyToChannel(y.subarray(0, o.length), c); } return o; };
 /** put every music and effect between from and to on an audio clock; at is the clock's time for the moment `from` */
 export async function planSounds(ac, out, P, media, from, to, at) {
   const L = (P.sounds || []).filter((s) => !s.off && s.at < to && s.at + s.d > from && media.get(s.media)), nodes = []; if (!L.length) return nodes; const talk = L.some((s) => s.duck) ? await spoken(P, media) : [];
@@ -49,12 +49,30 @@ const varies = (i) => !!(i.fi || i.fo || (i.k && i.k['~vol']));
 /** how loud the voice and the music are at a moment, 0 to 1, for light that beats with them */
 export function loudness(P, media, t) { let v = 0; const add = (n, f, k) => { const m = media.get(n), p = m && m.peaks; if (!p || f < 0 || f >= m.dur) return; const top = m.pk ?? (m.pk = Math.max(0.05, p.reduce((x, y) => (y > x ? y : x), 0))), i = Math.floor((f / m.dur) * p.length), w = Math.max(1, Math.round((p.length / m.dur) * 0.03)); let s = 0, c = 0; for (let j = Math.max(0, i - w); j <= Math.min(p.length - 1, i + w); j++) { s += p[j]; c++; } v = Math.max(v, Math.pow(s / c / top, 1.3) * k); }; for (const s of P.sounds || []) if (!s.off && s.kind === 'music' && t >= s.at && t < s.at + s.d) { const m = media.get(s.media), u = t - s.at; if (m && m.dur) add(s.media, s.loop ? s.s + (u % Math.max(0.05, m.dur - s.s)) : s.s + u * (s.r || 1), 1); } if (P.voice) add(P.voice.media, t - (P.voice.at || 0), 0.9); else if (P.main) { const k = pieceAt(P.main.snd || P.main.pcs, t); if (k && k.v > 0) { media.wave && media.wave(P.main.media); add(P.main.media, k.s, 0.9); } } return v; }
 /** every stretch of voice and video sound. filed: only the videos that play from a cleaned copy */
-function needsOf(P, media, filed) {
-  const need = [], voice = P.voice && media.get(P.voice.media); if (voice && !filed) need.push({ n: P.voice.media, at: P.voice.at || 0, off: 0, vol: P.voice.vol ?? 1, end: 1e9, r: 1 });
+export function needsOf(P, media, filed) {
+  const need = [], voice = P.voice && media.get(P.voice.media); if (voice && !filed) need.push({ voice: true, n: P.voice.media, at: P.voice.at || 0, off: 0, vol: P.voice.vol ?? 1, end: 1e9, r: 1 });
   const pieces = (n, pcs0, base, vol, a, b, it) => { const whole = (p) => pcs0.find((q) => p.t >= q.t - 1e-6 && p.t < q.t + pieceLen(q) - 1e-6) || p, pcs = pcs0.flatMap(evenly); for (const p of pcs) { const P0 = whole(p), s = base + p.t, e = s + pieceLen(p), x = Math.max(s, a), y = Math.min(e, b), f = P0.fi || P0.fo, g = it && varies(it); if (y - x > 0.01 && (p.v ?? 1) > 0) need.push({ n, at: x, off: p.s + (x - s) * (p.r || 1), vol: vol * (p.v ?? 1), end: y, r: p.r || 1, ...(f || g ? { env: (t) => (f ? fadeOf(P0, t - base - P0.t) : 1) * (g ? itemFade(it, t) : 1) } : {}) }); } };
   if (P.main && media.get(P.main.media)) { const n = heard(P.main.media, P.main.clean, media); if (!filed || n !== P.main.media) pieces(n, P.main.snd || P.main.pcs, 0, P.main.vol ?? 1, 0, 1e9); }
   for (const i of P.items) { const a = media.get(i.media); if (!a || a.kind !== 'video' || i.hidden || i.mute || i.main) continue; const n = heard(i.media, i.clean, media); if (filed && n === i.media) continue; if (i.pcs) pieces(n, i.pcs, i.start - (i.trim || 0), i.vol ?? 1, i.start, i.end, i); else need.push({ n, at: i.start, off: i.trim || 0, vol: i.vol ?? 1, end: i.end, r: 1, ...(varies(i) ? { env: (t) => itemFade(i, t) } : {}) }); }
-  return need;
+  return lapped(P, need, media);
+}
+/** the limiter makes everything a little louder by itself; this takes it back */
+export const LIMUP = 0.913;
+/** do any two of them sound at the same time? */
+export const overlaps = (L) => { const S = [...L].sort((a, b) => a.at - b.at); let e = -1; for (const x of S) { if (x.at < e - 0.01) return true; e = Math.max(e, x.end); } return false; };
+/* ---- J cut and L cut: the sound does not change at the same moment as the picture. scene.out.snd = { k: 'j' | 'l', d: seconds } ----
+   j: the next scene is heard before it is seen. l: this scene is heard on after it is gone. */
+const EDGE = 0.07, soft = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+/** what there is to work with at the end of scene i: before, after: the stretches of sound; room: how many seconds are left of the one that has to be longer */
+export function atCut(P, i, media, need = rawNeeds(P, media)) { const s = P.scenes[i], T = starts(P)[i + 1], k = s && s.out.snd && s.out.snd.k, before = need.filter((x) => Math.abs(x.end - T) < EDGE && x.at < T - 0.05 && !x.voice), after = need.filter((x) => Math.abs(x.at - T) < EDGE && x.end > T + 0.05 && !x.voice), dur = (x) => (media.get(x.n) || {}).dur || 1e9, on = (x, y) => x.n === y.n && Math.abs(x.off + (x.end - x.at) * x.r - y.off) < 0.05;
+  const B = before.filter((x) => !after.some((y) => on(x, y))), A = after.filter((y) => !before.some((x) => on(x, y))); return { T, before: B, after: A, room: k === 'j' ? Math.max(0, ...A.map((x) => x.off / x.r)) : Math.max(0, ...B.map((x) => (dur(x) - x.off) / x.r - (x.end - x.at))) }; }
+let raw = false; const rawNeeds = (P, media) => { raw = true; try { return needsOf(P, media); } finally { raw = false; } };
+function lapped(P, need, media) {
+  if (raw || !P.scenes.some((s) => s.out && s.out.snd)) return need; const by = (x, f) => { const e = x.env; x.env = e ? (t) => e(t) * f(t) : f; };
+  P.scenes.forEach((s, i) => { const o = s.out && s.out.snd; if (!o || i >= P.scenes.length - 1) return; const C = atCut(P, i, media, need), T = C.T, prev = P.scenes[i].dur, next = P.scenes[i + 1].dur, d = Math.min(o.d || 0.7, C.room, (o.k === 'j' ? prev : next) * 0.95); if (d < 0.04) return;
+    if (o.k === 'j') { const f = Math.min(0.5, d * 0.6); for (const x of C.after) { const e = Math.min(d, x.off / x.r); x.at0 = x.at; const env = x.env, at = x.at; x.off -= e * x.r; x.at -= e; if (env) x.env = (t) => env(Math.max(at, t)); by(x, (t) => soft((t - (T - e)) / f)); } for (const x of C.before) by(x, (t) => 1 - soft((t - (T - d)) / f)); }
+    else { const f = Math.min(0.5, d * 0.6); for (const x of C.before) { const L = (media.get(x.n) || {}).dur || 1e9, e = Math.min(d, (L - x.off) / x.r - (x.end - x.at)), env = x.env, end = x.end; if (e < 0.03) continue; x.end += e; if (env) x.env = (t) => env(Math.min(end - 1e-3, t)); by(x, (t) => 1 - soft((t - (T + e - f)) / f)); } for (const x of C.after) by(x, (t) => soft((t - (T + d - f)) / f)); }
+  }); return need;
 }
 /** puts them on an audio clock; `at` is its time for the moment `from`. A file that cannot be read is named in lost */
 async function plan(ac, out, need, media, from, to, at, lost) {
@@ -66,7 +84,7 @@ export const planCleaned = (ac, out, P, media, from, to, at) => plan(ac, out, ne
 /** the whole sound of the video between two moments: voiceover, videos, music and effects */
 export async function mix(P, media, from, to, lost = []) {
   const need = needsOf(P, media), own = (P.sounds || []).some((s) => !s.off && s.at < to && s.at + s.d > from && media.get(s.media)); if ((!need.length && !own) || typeof OfflineAudioContext === 'undefined') return null; const oc = new OfflineAudioContext(2, Math.max(1, Math.ceil((to - from) * 48000)), 48000); let out = oc.destination;
-  if (own) { const lim = oc.createDynamicsCompressor(); lim.threshold.value = -2; lim.knee.value = 2; lim.ratio.value = 16; lim.attack.value = 0.002; lim.release.value = 0.12; lim.connect(oc.destination); out = lim; }
+  if (own || overlaps(need)) { const lim = oc.createDynamicsCompressor(); lim.threshold.value = -2; lim.knee.value = 2; lim.ratio.value = 16; lim.attack.value = 0.002; lim.release.value = 0.12; if (own) lim.connect(oc.destination); else { const q = oc.createGain(); q.gain.value = LIMUP; lim.connect(q).connect(oc.destination); } out = lim; }
   const n = (await plan(oc, out, need, media, from, to, 0, lost)).length + (await planSounds(oc, out, P, media, from, to, 0)).length; return n ? oc.startRendering() : null;
 }
 /** a stretch of sound at another speed, with its own pitch */

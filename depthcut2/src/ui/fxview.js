@@ -1,39 +1,51 @@
-// The effects, textures, ready-made looks and own looks as small pictures of a coloured card.
+// The list of effects as small pictures of a coloured card, the way it is shown in the panel and in the Add tab.
 import { A, emit } from './state.js';
 import * as M from '../core/model.js';
 import * as D from '../pack/draw.js';
 import { render } from '../render/frame.js';
+import { mkHL } from '../pack/upgrade.js';
+import { HL9 } from '../render/hl9.js';
 import { h, icon } from './dom.js';
 import { moving, film } from './motion.js';
 import { own } from './cards.js';
-export const READY = { 'Printed photo': [['color', { sat: 0.6, con: 1.15 }], ['halftone', { cell: 7 }, 'source-over', 0.6], ['grain', { amt: 0.3 }]], 'Old film': [['color', { sat: 0.35, sep: 0.45, con: 1.1 }], ['grain', { amt: 0.45 }], ['ovscratch', { n: 5 }], ['ovdust', {}], ['vig', { a: 0.55 }]], 'Screen glow': [['glow', { r: 80, i: 1 }], ['rgb', { d: 3 }, 'source-over', 0.7]], 'Paper cut-out': [['stroke', { w: 12, col: '#ffffff' }], ['shadow', { d: 14, soft: 22 }]], 'Duotone poster': [['duo', { c1: '#1b1464', c2: '#ffc23d', con: 1.35 }], ['halftone', { cell: 7, mode: 'ink', ink: '#0d0a3a' }, 'multiply', 0.38]], 'Glitch': [['rgb', { d: 14 }], ['wave', { amp: 6, len: 60, sp: 6 }]] };
-export const build = (R) => R.map(([type, f, blend, amt]) => ({ id: D.uid('f'), type, on: true, blend: blend || D.FXT2[type].b || 'source-over', amt: amt ?? 1, f: { ...D.fxDefaults(type), ...(type === 'tex' ? { fix: 1 } : {}), ...f } }));
-/* a little stronger in the small pictures, so that each one can be seen */
-const SHOW = { color: { sat: 1.6, con: 1.25, hue: 60 }, halftone: { cell: 15, mode: 'ink', paper: '#ffffff' }, grain: { amt: 1, size: 3 }, pixel: { s: 24 }, rgb: { d: 14 }, wave: { amp: 14 }, shadow: { d: 26, soft: 22 }, stroke: { w: 12 }, blur: { r: 14 }, heat: { s: 30, up: 0 }, rings: { s: 60, w: 120, ev: 1, sp: 300 }, cctv: { z: 2.4 }, ovdust: { n: 140, size: 0.45, hair: 9 }, ovscratch: { n: 7 } };
-export const TEX = { ...Object.fromEntries(Object.entries(D.RTX).map(([k, v]) => ['r:' + k, v[0]])), 'r:dust_dark': 'Dark film dust', 'r:dust_light': 'Light film dust', 'b:canvas': 'Canvas weave', 'b:newsprint': 'Newsprint', 'b:dots': 'Dot pattern', 'b:grunge': 'Grunge', 'b:dust': 'Dust' };
-/** a texture as an effect; dust with light specks has to lighten, all others darken */
-export const texFx = (k) => ['tex', { k }, k.startsWith('r:') && D.RTX[k.slice(2)] ? D.RTX[k.slice(2)][1] : 'multiply', 0.8];
-/* ---- the card with the effects on it. What works on edges gets a smaller card on a plain ground; what works on colours is shown beside the card without it ---- */
-const EDGE = { shadow: '#cfd4da', stroke: '#5a626e', glow: '#1c2026' }, HALF = new Set(['color']), PAPER = new Set(['ovdust']), CD = (L) => (L.some((x) => PAPER.has(x.type) || (x.type === 'tex' && L.every((y) => y.type === 'tex') && x.blend !== 'screen')) ? 'p' : L.length === 1 && (L[0].type === 'tex' || L[0].type === 'cctv') ? 'n' : 'a');
-function little(L, cd = 'a') {
-  const edge = L.map((x) => EDGE[x.type]).find(Boolean), P = M.mkProject({ size: [480, 297], scenes: [M.mkScene({ dur: 12, bg: edge || '#1b1c1f' })] }), one = (o) => M.mkItem('image', 0, 12, { id: 'mini', media: 'cd:' + cd, space: 'screen', size: edge ? 330 : 484, in: { k: 'none', d: 0.3 }, out: { k: 'none', d: 0.3 }, ...o });
-  P.items = [one({ layers: L })]; return P;
+import { groups, flat, build, TEX, texFx, READY } from './fxlist.js';
+export { build, TEX, texFx, READY };
+const none = { in: { k: 'none', d: 0.3 }, out: { k: 'none', d: 0.3 } }, scene = (bg) => M.mkProject({ size: [480, 297], scenes: [M.mkScene({ dur: 12, bg: bg || '#1b1c1f' })] }), one = (o) => M.mkItem('image', 0, 12, { id: 'mini', media: 'cd:a', space: 'screen', size: 484, ...none, ...o });
+/* these begin with the item, so their film does too; the others are looked at half a second in */
+const FRESH = new Set(['splash', 'soak', 'drips', 'dustup', 'blast', 'gun', 'holes', 'palm', 'inkw', 'inkb', 'paint', 'glass', 'bars']), MOVES = (x) => x.type === 'grain' || x.type === 'wave' || !!(D.FXT2[x.type] && D.FXT2[x.type].move) || (x.type === 'tex' && x.f && x.f.boil > 0);
+/** a printed page, for the pens */
+const page = () => { if (own.pics['fx:page']) return; const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 672; c.height = 416; g.fillStyle = '#f7f1e2'; g.fillRect(0, 0, 672, 416); g.fillStyle = '#1f1c18'; g.font = '800 56px "Hanken Grotesk",sans-serif'; g.textBaseline = 'middle'; g.fillText('What the bank said', 46, 74); g.font = '600 40px "Hanken Grotesk",sans-serif'; ['The papers were never', 'real, and 500 crore', 'left in a single week.'].forEach((t, i) => g.fillText(t, 46, 172 + i * 78)); own.pics['fx:page'] = c; };
+const strips = new Map(), strip = (k) => { let i = strips.get(k); if (!i) { i = new Image(); i.src = `assets/ov/${k}.webp`; strips.set(k, i); } return i; };
+const alone = (P) => (g, t) => { own.P = P; render(g, P, t, { media: own, draft: false, thumb: true, mbl: 0 }); A.media.P = A.P; };
+/** footage: a strip of pictures of it over the night card */
+function clip1(k) { const foot = strip(k), e = moving((g, t) => { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.drawImage(own.get('cd:n').el, 0, 0, 168, 104); if (!foot.complete || !foot.naturalWidth) return false; g.globalCompositeOperation = 'screen'; for (let i = k.startsWith('vhs') ? 3 : 1; i > 0; i--) g.drawImage(foot, (Math.floor(t * 4) % 12) * 176, 4, 176, 109, 0, 0, 168, 104); g.globalCompositeOperation = 'source-over'; return undefined; }, 3, 0.9); e._x.cd = 'n'; return e; }
+function hl1(k) {
+  const part = HL9[k][1], P = scene('#1b1c1f'); if (part) { const pen = ['marker', 'ring', 'under'].includes(k), S = 484 / 672, r = (x, y, w, q, kind = 'rect') => ({ kind: 'shape', k: kind, x: (x - 336) * S, y: (y - 208) * S, w: w * S, h: q * S }); if (pen) page(); P.items = [one({ media: pen ? 'fx:page' : 'cd:a', hl: [mkHL({ edge: 'none', ov: 'none', k9: k, w9: pen ? 1.7 : 1.2, region: pen ? r(154, 222, 216, 52) : k === 'sweep' ? null : r(420, 44, 190, 212, 'ellipse') })] })]; } else P.items = [one({ media: 'cd:n' }), M.mkItem('shape', 0, 12, { shape: 'star', size: 168, color: '#e2583e', sh: D.mkSh('star', { pts: 5 }), space: 'screen', ...none, hl: [mkHL({ edge: 'none', ov: 'none', k9: k, w9: k === 'back' ? 1 : 1.25, bg: k === 'back' ? 1 : 0.35 })] })];
+  const e = moving(alone(P), 3, 2); e._x.cd = part ? 'a' : 'n'; return e;
 }
-const work = document.createElement('canvas'), MOVES = { has: (k) => k === 'grain' || k === 'wave' || ['heat', 'water', 'rings', 'memory'].includes(k) || !!(D.FXT2[k] && D.FXT2[k].move) };
-/** one picture. L: the effects to show on the item */
-export function fxPic(L, id) { if (id) return film(id, () => fx1(L)); const e = fx1(L); e._x.fk = 'fx' + JSON.stringify(L.map((x) => ({ ...x, id: 0 }))); return e; }
-function fx1(L) {
-  const P = little(L.map((x) => ({ ...x, on: true, w: undefined })), CD(L)), half = L.some((x) => HALF.has(x.type)) && L.length === 1, Q = half && little([]), alive = L.some((x) => MOVES.has(x.type) || (x.type === 'tex' && x.f && x.f.boil > 0)), e = moving((g, t) => { const go = (p) => { own.P = p; render(g, p, 0.5 + t, { media: own, draft: false, thumb: true, mbl: 0 }); A.media.P = A.P; }; go(P); if (Q) { const w = g.canvas.width, hh = g.canvas.height, c = work; c.width = w; c.height = hh; c.getContext('2d').drawImage(g.canvas, 0, 0); go(Q); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.drawImage(c, w / 2, 0, w / 2, hh, w / 2, 0, w / 2, hh); g.fillStyle = '#fff'; g.fillRect(w / 2 - 1, 0, 2, hh); } }, alive ? 3 : 1, 0.4); e._x.cd = CD(L); if (!alive) e._x.gap = 900; return e;
+/** one entry of the list as a small moving picture. A little stronger than it starts, so that it can be seen in this size */
+function fx1(x) {
+  if (x.clip) return clip1(x.clip); if (x.hl) return hl1(x.hl);
+  const L = build(x.show || x.R), cd = String(x.cd || 'a'), k = cd[0], bg = cd.slice(1), P = scene(bg || '#1b1c1f'), fresh = L.some((q) => FRESH.has(q.type)), alive = L.some(MOVES), half = k === 'h';
+  if (k === 't') P.items = [M.mkItem('text', 0, 12, { text: 'Stamp', size: 128, color: '#b21217', space: 'screen', ...none, layers: L })]; else P.items = [one({ media: 'cd:' + ('pn'.includes(k) ? k : k === 'k' ? 'n' : 'a'), size: k === 'e' ? 330 : k === 'b' ? 400 : 484, layers: L })];
+  const go = alone(P), Q = half && scene(); if (Q) Q.items = [one({})]; const e = moving((g, t) => { go(g, (fresh ? 0.02 : 0.5) + t); if (Q) { const w = g.canvas.width, hh = g.canvas.height, c = work; c.width = w; c.height = hh; c.getContext('2d').drawImage(g.canvas, 0, 0); alone(Q)(g, 0.5 + t); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.drawImage(c, w / 2, 0, w / 2, hh, w / 2, 0, w / 2, hh); g.fillStyle = '#fff'; g.fillRect(w / 2 - 1, 0, 2, hh); } }, alive ? 3 : 1, fresh ? 2.2 : 0.4);
+  e._x.cd = 'pn'.includes(k) ? k : k === 'k' ? 'n' : 'a'; if (!alive) e._x.gap = 900; return e;
 }
-const FXK = () => Object.entries(D.FXT2).filter(([k]) => k !== 'tex'), texShow = (k) => { const [t, p, b] = texFx(k); return build([[t, { ...p, sc: 2.2 }, b, 1], [t, { ...p, sc: 2.2 }, b, 1]]); };
-export const fxFilms = () => [...FXK().map(([k, v]) => ['fx:' + k, () => fx1(build([[k, SHOW[k] || {}, v.bi]]))]), ...Object.keys(TEX).map((k) => ['tex:' + k, () => fx1(texShow(k))]), ...Object.entries(READY).map(([n, R]) => ['ready:' + n, () => fx1(build(R))])];
-const isPic = (it) => it.type === 'image' || it.type === 'adj' || it.type === 'map';
+const work = document.createElement('canvas');
+export const fxPic = (x) => (x.id ? film(x.id, () => fx1(x)) : (() => { const e = fx1(x); e._x.fk = 'fx' + JSON.stringify(x.R); return e; })());
+export const fxFilms = () => flat().map((x) => [x.id, () => fx1(x)]);
+const isPic = (it) => !it || it.type === 'image' || it.type === 'adj' || it.type === 'map';
+/** the effects of one entry, ready to be put on it */
+export const fxOf = (x, it) => (x.L ? x.L.map((q) => ({ ...structuredClone(q), id: D.uid('f') })) : build(x.R.map((r, i) => (i === 0 && x.bi && isPic(it) ? [r[0], r[1], x.bi, r[3]] : r)), x.rd));
 /* ---- choosing one ---- */
-let open = false, cat = 'fx';
-export const picking = () => open; export const setPicking = (v) => { open = v; };
-/** add: (effects, name) puts them on the item. mine: own looks. pickPic: opens the list of the person's pictures */
-export function picker(it, { add, mine, pickPic, tools }) {
-  const tile = (n, L, f, real, id) => h('div.mvt', null, h('button', { type: 'button', title: n, onclick: f || (() => add(real || L, n)) }, L ? fxPic(L, id) : h('i.mv0', null, icon('img')), h('span', null, n)));
-  const T = { fx: ['Effects', () => FXK().map(([k, v]) => tile(v.n, build([[k, SHOW[k] || {}, v.bi]]), null, build([[k, {}, isPic(it) && v.bi, v.a]]), 'fx:' + k))], tex: ['Textures', () => [...Object.entries(TEX).map(([k, n]) => tile(n, texShow(k), null, build([texFx(k)]), 'tex:' + k)), tile('Use my own picture', null, pickPic)]], look: ['Ready looks', () => Object.entries(READY).map(([n, R]) => tile(n, build(R), null, null, 'ready:' + n))], ...(mine.length ? { mine: ['My own', () => mine.map((p) => tile(p.name, p.L.map((x) => ({ ...structuredClone(x), id: D.uid('f') }))))] } : {}) };
-  if (!T[cat]) cat = 'fx'; return h('div.fxpick', null, h('div.cats', null, Object.entries(T).map(([k, [n]]) => h('button', { type: 'button', cls: k === cat ? 'on' : '', onclick: () => { cat = k; emit('sel'); } }, n))), h('div.mvg.tr', null, T[cat][1]()), cat === 'mine' && tools);
+let open = false, cat = 'ready'; try { cat = localStorage.getItem('dc2-fxcat') || cat; } catch { /* the first group */ }
+export const picking = () => open; export const setPicking = (v, c) => { open = v; if (c) cat = c; };
+/** the groups to choose from and what is in the one that is open. pick: (entry), tile: how one looks, mine: own looks, pickPic: opens the list of the person's pictures, redo: draws it again */
+export function picker(it, { pick, mine, pickPic, tools, tile, grid, redo }) {
+  const G = groups(), T = { ...Object.fromEntries(Object.entries(G).map(([k, [n]]) => [k, n])), ...(mine.length ? { mine: 'My own' } : {}) }, one9 = tile || ((n, f, im, ic) => h('div.mvt', null, h('button', { type: 'button', title: n, onclick: f }, im || h('i.mv0', null, icon(ic || 'img')), h('span', null, n)))), rows9 = grid || ((...k) => h('div.mvg.tr', null, k)), L = (Q) => rows9(Q.map((x) => one9(x.n, (e) => pick(x, e), fxPic(x), 'fx')));
+  if (!T[cat]) cat = 'ready'; const go = redo || (() => emit('sel')), body = cat === 'mine' ? [rows9(mine.map((p) => { const x = { n: p.name, L: p.L, R: p.L.map((q) => [q.type, q.f, q.blend, q.amt]) }; return one9(p.name, (e) => pick(x, e), fxPic(x), 'fx'); })), tools] : Array.isArray(G[cat][1]) ? [L(G[cat][1]), cat === 'paper' && pickPic && rows9(one9('Use my own picture', pickPic, null, 'img'))] : Object.entries(G[cat][1]).map(([n, Q]) => [h('div.sub', null, n), L(Q)]);
+  if (tile) return h('div.fxpick.inadd', null, h('div.pad', null, h('select.sel', { 'aria-label': 'Kind of effect', onchange: (e) => { cat = e.target.value; try { localStorage.setItem('dc2-fxcat', cat); } catch { /* not remembered */ } go(); } }, Object.entries(T).map(([k, n]) => h('option', { value: k, selected: k === cat }, n)))), body);
+  return h('div.fxpick', null, h('div.cats', null, Object.entries(T).map(([k, n]) => h('button', { type: 'button', cls: k === cat ? 'on' : '', onclick: () => { cat = k; try { localStorage.setItem('dc2-fxcat', k); } catch { /* not remembered */ } go(); } }, n))), body);
 }
+/** every entry, for the search in the Add tab */
+export const everyFx = () => flat();

@@ -18,6 +18,7 @@ export function fixItem(it) {
   if (it.type === 'mark') it.mk = D.cleanMk(it.mk || {});
   if (it.type === 'char') { it.cb = D.cleanCb(it.cb || {}); it.rig = D.cleanRig(it.rig || { kind: 'parts' }); }
   else if (it.rig) it.rig = D.cleanRig(it.rig);
+  if (it.type === 'fx') { /* an overlay from before is an effect layer with one effect */ const o = it.ov, id = D.uid('f'); it.type = 'adj'; it.in = o.fin > 0 ? { k: 'fade', d: o.fin } : { k: 'none', d: 0.3 }; it.out = o.fout > 0 ? { k: 'fade', d: o.fout } : { k: 'none', d: 0.3 }; it.layers = [{ id, type: 'over', on: true, blend: 'source-over', amt: 1, f: { ov: { ...o, fin: 0, fout: 0 } } }]; delete it.ov; for (const q of Object.keys(it.k || {})) if (q.startsWith('~ov.')) { const n = '~layers.0.f.ov.' + q.slice(4); it.k[n] = it.k[q]; delete it.k[q]; if (it.kn && it.kn[q]) { it.kn[n] = it.kn[q]; delete it.kn[q]; } } }
   if (it.layers) it.layers = D.cleanFxs(it.layers);
   dotsToLayer(it);
   if (it.look.rough) it.look.rough = D.cleanEdge(it.look.rough);
@@ -45,7 +46,7 @@ function lampsOf(P) {
 }
 export function upgrade(P) {
   P.main = P.main || null; P.chars = P.chars || []; P.styles = P.styles || [];
-  for (const s of P.scenes) { const o = s.out || {}; s.out = Object.assign(cutOut(), o, { type: OUT2[o.type] || o.type || 'cut' }); if (['left', 'right', 'up', 'down'].includes(o.dir) && !('edge' in o)) { s.out.tdir = o.dir; s.out.dir = 'auto'; } if (s.lights) s.lights = D.cleanLights(s.lights); }
+  for (const s of P.scenes) { let o = s.out || {}; if (o.type === 'lcut' || o.type === 'jcut') o = { ...o, type: 'cut', snd: o.snd || { k: o.type[0], d: 0.7 } }; s.out = Object.assign(cutOut(), o, { type: OUT2[o.type] || o.type || 'cut' }); if (['left', 'right', 'up', 'down'].includes(o.dir) && !('edge' in o)) { s.out.tdir = o.dir; s.out.dir = 'auto'; } if (s.lights) s.lights = D.cleanLights(s.lights); }
   lampsOf(P);
-  P.items.forEach(fixItem); if (!P.ov2) { /* overlays used to lie over everything, on whichever row they were */ P.ov2 = 1; const F = (x) => x.type === 'fx'; P.items = [...P.items.filter((x) => !F(x) && !x.caps), ...P.items.filter(F), ...P.items.filter((x) => x.caps)]; } syncMain(P); setEnv({ P }); for (const it of P.items) if (it.type === 'char') D.charSync(view_(it)); return P;
+  const wasF = new Set(P.items.filter((x) => x.type === 'fx')); P.items.forEach(fixItem); if (!P.ov2) { /* overlays used to lie over everything, on whichever row they were */ P.ov2 = 1; const F = (x) => wasF.has(x); P.items = [...P.items.filter((x) => !F(x) && !x.caps), ...P.items.filter(F), ...P.items.filter((x) => x.caps)]; } syncMain(P); setEnv({ P }); for (const it of P.items) if (it.type === 'char') D.charSync(view_(it)); return P;
 }

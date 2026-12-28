@@ -9,6 +9,7 @@ import { fixItem, mkHL } from '../pack/upgrade.js';
 import { newModel } from '../pack/model.js';
 import { setFree } from './selbar.js';
 import { LIGHTS, mkLt } from '../render/light.js';
+import { HL9 } from '../render/hl9.js';
 export { mkHL };
 export const sync = (it) => { setEnv({ P: A.P }); D.charSync(view(it)); };
 /** put a new item on the timeline and select it */
@@ -26,15 +27,14 @@ const MKT = { circle: 0.8, circle2: 1.2, box: 0.9, brack: 0.7, star: 1, wave: 0.
 export const strokes = (kind, hw) => { const [pts, ...more] = marksOf(kind, hw); return more.length ? { pts, more } : { pts }; };
 export function mark(kind, pts, at, name) { const [a, b] = span(), hl = kind === 'hl'; return put(M.mkItem('mark', a, b, { name: name || D.MKN[kind], mk: { kind, ...(pts ? { pts } : strokes(kind)), color: hl ? '#ffd21f' : A.pen.mark || '#e0322a', w: hl ? 34 : 10, ink: A.pen.mink || 'marker', din: MKT[kind] || 0.55 }, a: at || {}, look: hl ? { blend: 'multiply' } : {}, space: 'screen' }), 'Added a mark'); }
 export function callout(kind) { const [a, b] = span(), W = A.P.size[0], k = W / 1920, C = { contrast: { pts: [[-300, -170], [300, -170], [320, 0], [300, 170], [-300, 170], [-320, 0]].map((p) => p.map((v) => v * k)) }, focus: { pts: [[-420 * k, -60 * k], [420 * k, 60 * k]] }, text: { text: 'The court said the order was *not valid* and set it aside.', tw: 900 * k }, rings: {}, tape: { text: '12 June 1975' }, label: { text: 'What this is' } }; return put(M.mkItem('callout', a, b, { name: D.CON[kind], co: { kind, ...C[kind] }, space: 'screen', a: kind === 'tape' ? { x: 0.7, y: 0.75 } : {} }), 'Added a callout'); }
-export function atmosphere(kind, o = {}, name) { const i = M.sceneAt(A.P, A.t), a = M.starts(A.P)[i], P = A.P; const it = M.mkItem('fx', a, a + P.scenes[i].dur, { name: name || D.OVN[kind], ov: { kind, amt: (D.FXO[kind] || {}).amt ?? 1, fin: 0, fout: 0, ...o } }); put(it, 'Added ' + it.name.toLowerCase()); if (P.items.some((x) => x.caps)) { P.items = [...P.items.filter((x) => !x.caps), ...P.items.filter((x) => x.caps)]; commit('Added ' + it.name.toLowerCase()); } return it; }
-export const preset = (id) => { const [, n, kind, o] = D.FXP.find((x) => x[0] === id); return atmosphere(kind, structuredClone(o), n); };
-export const footage = (k) => atmosphere('clip', { clip: k, blend: D.CLIPS[k][1], amt: k.startsWith('leak') ? 0.9 : 0.75, cspd: 1, coff: Math.round(Math.random() * 40) / 10 }, D.CLIPS[k][0]);
 export function character(o = {}) { const [a, b] = span(); return put(M.mkItem('char', a, b, { name: 'Character', size: Math.round(A.P.size[1] * 0.72), a: { x: 0.5, y: 0.54 }, cb: { parts: [] }, rig: { kind: 'parts', mode: 'place', show: true }, ...structuredClone(o) }), 'Added a character'); }
 /** a big model says so once, in plain words */
 function heavy(name) { const I = A.media.get(name)?.m3?.info; if (!I) return; const big = I.mb > 300, many = I.tris > 1500000; if (big || many) setTimeout(() => toast(`This 3D object is heavy (${[big && `about ${I.mb} MB of pictures`, many && `${(I.tris / 1e6).toFixed(1)} million triangles`].filter(Boolean).join(', ')}). ${I.light ? 'You edit with a lighter copy, and the finished video uses the full one.' : 'It may play slowly on a tablet.'}`), 900); }
 export function modelItem(name, m3 = {}) { heavy(name); const [a, b] = span(); return put(M.mkItem('image', a, b, { name: name.replace(/\.glb$/i, ''), media: name, size: A.P.size[0], space: 'world', m3: newModel({ ...m3, real: true }) }), 'Added a 3D model'); }
 export function animItem(name, title, meta = {}) { const a = A.media.get(name), t = M.frame(A.P, Math.min(A.t, M.total(A.P) - 0.1)), d = (a && a.dur) || 4, k = a && a.w ? Math.min(A.P.size[0], (A.P.size[1] * a.w) / a.h) : A.P.size[0]; return put(M.mkItem('image', t, M.r3(t + d), { name: title || 'Animation', media: name, size: Math.round(k), space: 'screen', ...meta }), 'Added an animation'); }
-export const highlight = (it, o) => { it.hl = [...(it.hl || []), mkHL(o)]; commit('Added a highlight'); };
+/** a new highlight as it starts: k9 is its kind. On light letters the paper is dark, so that they can be read */
+export const newHL = (it, k9 = 'rim', o = {}) => { const d = HL9[k9][2], light = it.type === 'text' && /^#[c-f].[c-f].[c-f]./i.test(it.color || ''); return mkHL({ edge: 'none', ov: 'none', spot: 'none', k9, w9: 1, ...d, ...(light && (k9 === 'sticker' || k9 === 'lift') ? { c: '#1d1d1f' } : {}), ...o }); };
+export const highlight = (it, k9, o) => { it.hl = [...(it.hl || []), newHL(it, k9, o)]; commit('Added a highlight'); };
 export const layer = (it, type) => { const T = D.FXT2[type]; it.layers = [...(it.layers || []), { id: D.uid('f'), type, on: true, blend: T.b || 'source-over', amt: 1, f: { ...D.fxDefaults(type), ...(type === 'tex' ? { fix: 1 } : {}) } }]; commit('Added ' + T.n.toLowerCase()); };
 
 /* ---- the main video ---- */

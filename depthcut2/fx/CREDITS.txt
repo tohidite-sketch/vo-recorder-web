@@ -9,3 +9,12 @@ vhs_static.mp4     "VHS static effect on a dark screen"             https://www.
 leak_warm.mp4      "Vibrant abstract light leak overlay effect"     https://www.pexels.com/video/vibrant-abstract-light-leak-overlay-effect-30042778/
 leak_burst.mp4     "Dynamic light leak transitions for vintage videos" https://www.pexels.com/video/dynamic-light-leak-transitions-for-vintage-videos-30042779/
 leak_orb.mp4       "Light leak overlay"                             https://www.pexels.com/video/light-leak-overlay-7762080/
+
+Pictures and simulated films for the live effects (blood, ink, paint, smoke, fire, dust, clouds). They were cut out, recoloured, scaled and rendered into new pictures for this app.
+
+splat1 splat2 splat3   "Splatter pack" by johndh, Creative Commons Attribution 3.0 (https://creativecommons.org/licenses/by/3.0/), https://opengameart.org/content/splatter-pack
+stain1 stain2 stain3 stain4   "Ink-stain-texture" 10, 11, 14 and 15 by designshard, Creative Commons Attribution 2.0 (https://creativecommons.org/licenses/by/2.0/), via Wikimedia Commons
+hand      "The Artist's Left Hand" by Henri-Charles Guerard, National Gallery of Art, CC0
+hole      "Bullet Decal" by musdasch, OpenGameArt, CC0
+flash1    "Muzzle flash VFX" by ZunterPHOTO, Wikimedia Commons, CC0
+smoke ink blast dust flames clouds mist thick   rendered from the free VDB sets by JangaFX (made with EmberGen, https://jangafx.com), CC0

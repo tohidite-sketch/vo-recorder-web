@@ -59,6 +59,7 @@ export class Media {
     } catch (e) { a.err = e && e.message ? e.message : 'This file could not be opened.'; } this.changed(name); return a;
   }
   thumb(el, w, h) { const c = document.createElement('canvas'), k = 240 / Math.max(w, h); c.width = Math.max(1, w * k); c.height = Math.max(1, h * k); c.getContext('2d').drawImage(el, 0, 0, c.width, c.height); return c.toDataURL('image/webp', 0.8); }
+  /** the clock of the sound */ clock() { return (this.ac = this.ac || new (window.AudioContext || window.webkitAudioContext)()); }
   async decode(name) { const a = this.m.get(name); if (a.buf) return a.buf; this.ac = this.ac || new (window.AudioContext || window.webkitAudioContext)(); const whole = async () => this.ac.decodeAudioData(await a.blob.arrayBuffer()), part = async () => { const { soundOnly } = await import('./aac.js'), b = await soundOnly(a.blob); try { return await this.ac.decodeAudioData(b); } catch (e) { throw Object.assign(new Error(e.message), { has: true }); } }; if (a.kind !== 'video') return (a.buf = await whole());
     /* a big video is not read as a whole only for its sound, and Safari cannot open every video this way */
     const L = a.blob.size > 150e6 ? [part, whole] : [whole, part]; try { a.buf = await L[0](); } catch (e) { if (e && e.none) throw e; try { a.buf = await L[1](); } catch (f) { const T = a.full && a.full.audioTracks; if (![e, f].some((q) => q && q.has) && !(T && T.length)) throw Object.assign(new Error('no sound in it'), { none: true }); throw f; } } return a.buf; }
