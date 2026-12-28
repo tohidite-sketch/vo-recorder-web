@@ -1,8 +1,9 @@
 // The camera by hand: drag the picture to move the camera, then save what you see as a shot. The camera goes from shot to shot in a smooth curve.
 import { A, on, emit, commit, item, sceneI, sceneU, redraw, seek } from './state.js';
 import * as M from '../core/model.js';
-import { h, fill, ib, icon, btn, toast, confirmBox } from './dom.js';
-import { rigAt, cameraAt, rootOf, hit, setFree, camValues } from '../render/frame.js';
+import { h, fill, ib, icon, btn, toast, confirmBox, dialog } from './dom.js';
+import { LIM, free3, needsTurn } from '../core/scene3.js';
+import { rigAt, cameraAt, rootOf, hit, setFree, camValues, stand } from '../render/frame.js';
 import { turned } from '../render/stage3.js';
 export const SHOT = ['x', 'y', 'z', 'pan', 'tilt', 'roll', 'zoom']; const R = Math.PI / 180, F = () => A.P.size[0] * 1.3889, sc = () => A.P.scenes[sceneI()], r3 = M.r3, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 /** the view that is not saved yet: { id: the scene, v: { x, y, z, pan, tilt, roll, zoom } } */
@@ -10,9 +11,43 @@ A.free = null; export const freeHere = () => (A.free && A.free.id === sc().id ? 
 let mode = 'look'; try { mode = localStorage.getItem('dc2-drive') || 'look'; } catch { /* private window */ } const MODES = { look: ['Look', 'Drag to look around from where the camera stands'], slide: ['Slide', 'Drag to move the camera sideways, up and down'], around: ['Around', 'Drag to go around the thing you press on'] };
 /** what the camera sees now, as numbers. All moves are in it */
 export function viewNow() { const f = freeHere(); if (f) return { ...f.v }; const o = rigAt(A.P, sc(), sceneU()); return { x: o.p[0], y: o.p[1], z: o.p[2] / F(), pan: o.yaw, tilt: o.pitch, roll: o.roll, zoom: o.zm * 50 }; }
-function begin() { const f = freeHere(); if (f) return f; const s = sc(); A.free = { id: s.id, v: viewNow(), real: !!s.real }; s.real = true; setFree(A.free); emit('drive'); return A.free; }
+function begin() { const f = freeHere(); if (f) return f; const s = sc(); A.free = { id: s.id, v: viewNow(), real: !!s.real }; if (!flatCam() || Math.abs(A.free.v.pan) + Math.abs(A.free.v.tilt) > 0.01) s.real = true; setFree(A.free); emit('drive'); return A.free; }
 /** back to the camera as it was saved */
 export function dropView(say) { const f = A.free; if (!f) return; A.free = null; setFree(null); const s = A.P && A.P.scenes.find((x) => x.id === f.id); if (s && !f.real) s.real = f.real; if (say) toast(say); emit('drive'); redraw(); }
+/* ---- 2.5D or 3D ---- */
+export const flatCam = () => !!A.P && !free3(sc());
+/** the most a camera of this scene can turn, for the sliders */
+export const turnMax = (q, P) => (flatCam() && (q === 'pan' || q === 'tilt') ? { ...P, min: -LIM, max: LIM } : P);
+export const turnIn = (q, v) => (flatCam() && (q === 'pan' || q === 'tilt') ? Math.max(-LIM, Math.min(LIM, v)) : v);
+const lim = (a) => Math.max(-LIM, Math.min(LIM, a)), state3 = (s) => JSON.stringify([s.cam.k, s.cam.a, s.moves]);
+/** in 2.5D the picture never runs out: does the farthest backdrop still fill the frame, seen like this? */
+function backs() { const s = sc(), L = []; for (const i of A.P.items) if (i.plate && !i.hidden && i.space === 'world' && A.t >= i.start && A.t < i.end && M.homeOf(A.P, i) === A.P.scenes.indexOf(s)) { const p = stand(A.P, i, A.t, A.media); if (!p.rot && !p.rx && !p.ry) L.push(p); } return L.sort((a, b) => b.d - a.d).slice(0, 1); }
+function fills(v, b) { const T = turned(v.pan, v.tilt, v.roll), [w, hh] = A.P.size, f = (F() * v.zoom) / 50, z = b.d * F() - v.z * F(); return [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([i, j]) => { const a = (i * w) / 2 / f, c = (j * hh) / 2 / f, r = [0, 1, 2].map((n) => T.w[n] + T.r[n] * a + T.d[n] * c); if (r[2] < 0.05) return false; const k = z / r[2]; return Math.abs(v.x + r[0] * k - b.x) <= b.hw * b.sc + 1.5 && Math.abs(v.y + r[1] * k - b.y) <= b.hh * b.sc + 1.5; }); }
+let last = null; /** v goes only as far as the backdrop fills the frame */
+function inside(v, from) { if (!flatCam() || sc().cover) return v; const b = backs()[0]; if (!b || !fills(from, b)) return v; const c = { ...from }; for (const q of ['z', 'x', 'y']) { const to = v[q], was = c[q]; c[q] = to; if (fills(c, b)) continue; let a = 0, e = 1; for (let i = 0; i < 14; i++) { const m = (a + e) / 2; c[q] = was + (to - was) * m; if (fills(c, b)) a = m; else e = m; } c[q] = was + (to - was) * a; } v.x = c.x; v.y = c.y; v.z = c.z; return v; }
+/** the point that a view looks at stays in the middle while the view is straightened */
+function straight(s, u) {
+  const v = viewAt(s, u), T = turned(v.pan, v.tilt, v.roll), p = [v.x, v.y, v.z * F()]; let z = 1e9; const t = M.starts(A.P)[A.P.scenes.indexOf(s)] + u; for (const i of A.P.items) if (i.space === 'world' && !i.plate && !i.hidden && i.type !== 'light' && t >= i.start - 1e-3 && t <= i.end + 1e-3) { const q = rootOf(A.P, { el: i.id }, Math.min(i.end - 1e-3, Math.max(i.start, t))); if (!q) continue; const d = q.map((n, j) => n - p[j]), a = dot(d, T.w), off = Math.hypot(dot(d, T.r), dot(d, T.d)); if (a > F() * 0.1 && off < a * 0.6 && a < z) z = a; } if (z > 1e8) z = F();
+  const at = p.map((n, j) => n + T.w[j] * z), N = { ...v, pan: lim(((((v.pan + 180) % 360) + 360) % 360) - 180), tilt: lim(v.tilt) }, U = turned(N.pan, N.tilt, N.roll); put(N, at.map((n, j) => n - U.w[j] * z)); return N;
+}
+const viewAt = (s, u) => { const o = rigAt(A.P, s, u); return { x: o.p[0], y: o.p[1], z: o.p[2] / F(), pan: o.yaw, tilt: o.pitch, roll: o.roll, zoom: o.zm * 50 }; };
+/** switches the camera of this scene. The 3D shots are kept while it is a 2.5D one, and come back with it */
+export function setKind(v) {
+  const s = sc(), c = s.cam; if (free3(s) === (v === '3')) return; if (A.free) dropView();
+  if (v === '3') {
+    const back = () => { const o = structuredClone(s.cam3); c.k = o.k; c.a = o.a; s.moves = o.moves; delete s.cam3; }, end = (t) => { s.cm = '3'; commit('3D camera'); emit('drive'); toast(t); };
+    if (!s.cam3) return end('3D camera: it can turn all the way round.'); if (s.cam3.sig === state3(s)) { back(); return end('3D camera. Your 3D shots are back.'); }
+    const d = dialog('', h('h2', null, 'Bring back the 3D shots?'), h('p', null, 'This scene had other shots when it was in 3D. They are still kept.'), h('div.foot', null, btn('Keep what is here now', () => { d.close(); delete s.cam3; end('3D camera: it can turn all the way round.'); }, 'ghost'), btn('Bring them back', () => { d.close(); back(); end('3D camera. Your 3D shots are back.'); }, 'key'))); return;
+  }
+  const end = () => { s.cm = '2'; commit('2.5D camera'); emit('drive'); toast('2.5D camera: drag to slide it. Everything keeps facing you.'); }; if (!needsTurn(s)) return end();
+  confirmBox('Use the 2.5D camera here?', 'This scene turns farther than the 2.5D camera can. Its shots are straightened, and moves that go around something are taken out. Your 3D shots are kept: switch back to 3D and they return.', 'Use 2.5D', () => {
+    const keep = { k: structuredClone(c.k), a: structuredClone(c.a), moves: structuredClone(s.moves) }, T = shotTimes(s), M3 = s.moves.some((m) => AROUND[m.k]), N = T.length ? T.map((t) => [t, straight(s, t)]) : M3 ? [] : [[null, straight(s, 0)]]; s.moves = s.moves.filter((m) => !AROUND[m.k]);
+    for (const [t, n] of N) for (const q of SHOT) { const k = t == null ? null : (c.k[q] || []).find((x) => Math.abs(x.t - t) < 1 / 120); if (k) k.v = r3(n[q]); else if (t == null) c.a[q] = r3(n[q]); else (c.k[q] = c.k[q] || []).push({ t, v: r3(n[q]), e: 'inout' }); } for (const q of SHOT) { if (c.k[q]) c.k[q].sort((a, b) => a.t - b.t); if (q === 'pan' || q === 'tilt') c.a[q] = lim(c.a[q] || 0); }
+    s.cam3 = { ...keep, sig: '' }; s.cam3.sig = state3(s); end();
+  });
+}
+/** something that only the 3D camera can do was asked for */
+export function go3(s) { if (free3(s)) { s.cm = '3'; return; } s.cm = '3'; toast('This scene uses the 3D camera now.'); emit('drive'); }
 const show = () => { redraw(); emit('live'); draw(); };
 /** the place it goes around: what was pressed, or what is chosen, or the nearest thing in the scene */
 function middle(x, y) {
@@ -26,14 +61,14 @@ function slide(v, v0, dx, dy, k, z) { const T = turned(v0.pan, v0.tilt, v0.roll)
 function around(v, v0, dx, dy, at) { const T0 = turned(v0.pan, v0.tilt, v0.roll), p0 = [v0.x, v0.y, v0.z * F()], q = at.map((n, i) => n - p0[i]), c = [dot(q, T0.r), dot(q, T0.d), dot(q, T0.w)]; v.pan = v0.pan - dx * 0.32; v.tilt = tiltIn(v0.tilt + dy * 0.25); const T = turned(v.pan, v.tilt, v0.roll); put(v, at.map((n, i) => n - T.r[i] * c[0] - T.d[i] * c[1] - T.w[i] * c[2])); }
 function forth(v, v0, d) { const T = turned(v0.pan, v0.tilt, v0.roll); put(v, [v0.x, v0.y, v0.z * F()].map((n, i) => n + T.w[i] * d)); }
 /** one pointer on the picture: returns what to do while it moves (screen pixels). k: screen pixels for one of the project */
-export function driveFrom(x, y, k, e) { const m = e.shiftKey ? 'slide' : e.altKey ? 'around' : mode, C = m === 'look' ? null : middle(x, y); let v0 = null; return { move(dx, dy) { const f = begin(); if (!v0) v0 = { ...f.v }; if (m === 'look') look(f.v, v0, dx, dy, k); else if (m === 'slide') slide(f.v, v0, dx, dy, k, C.z); else around(f.v, v0, dx, dy, C.at); show(); }, end: ended }; }
+export function driveFrom(x, y, k, e) { const m = flatCam() || e.shiftKey ? 'slide' : e.altKey ? 'around' : mode, C = m === 'look' ? null : middle(x, y); let v0 = null; last = null; return { move(dx, dy) { const f = begin(); if (!v0) v0 = { ...f.v }; if (m === 'look') look(f.v, v0, dx, dy, k); else if (m === 'slide') { const w = { ...v0 }; slide(w, v0, dx, dy, k, C.z); Object.assign(f.v, inside(w, last || v0)); last = { ...f.v }; } else around(f.v, v0, dx, dy, C.at); show(); }, end: ended }; }
 /** two fingers: they slide the camera and bring it closer or farther */
-export function pinchFrom(k) { const C = middle(); let v0 = null; return { move(dx, dy, q) { const f = begin(); if (!v0) v0 = { ...f.v }; const v = { ...v0 }; slide(v, v0, dx, dy, k, C.z); forth(f.v, v, (1 - 1 / Math.max(0.05, q)) * C.z * 0.9); show(); }, end: ended }; }
+export function pinchFrom(k) { const C = middle(); let v0 = null; last = null; return { move(dx, dy, q) { const f = begin(); if (!v0) v0 = { ...f.v }; const v = { ...v0 }; slide(v, v0, dx, dy, k, C.z); const w = { ...v }; forth(w, v, (1 - 1 / Math.max(0.05, q)) * C.z * 0.9); Object.assign(f.v, inside(w, last || v0)); last = { ...f.v }; show(); }, end: ended }; }
 /** closer (d > 0) or farther, as a part of the way to what is there */
-export function closer(d) { const f = begin(), C = middle(); forth(f.v, { ...f.v }, C.z * d); show(); clearTimeout(closer.t); closer.t = setTimeout(ended, 350); }
+export function closer(d) { const f = begin(), C = middle(), v0 = { ...f.v }, w = { ...v0 }; forth(w, v0, C.z * d); Object.assign(f.v, inside(w, v0)); show(); clearTimeout(closer.t); closer.t = setTimeout(ended, 350); }
 function ended() { if (A.auto && freeHere()) saveShot(true); }
 /** a setting of the camera changed in a panel while the view is not saved: it belongs to the view */
-export function setInView(q, v) { const f = freeHere(); if (!f || !SHOT.includes(q)) return false; f.v[q] = v; show(); return true; }
+export function setInView(q, v) { const f = freeHere(); if (!f || !SHOT.includes(q)) return false; f.v[q] = turnIn(q, v); if ((q === 'pan' || q === 'tilt') && f.v[q]) sc().real = true; show(); return true; }
 
 /* ---- shots ---- */
 /** the times of the shots of a scene */
@@ -56,9 +91,9 @@ let bar; export function mountDrive() { bar = h('div.drv', { role: 'toolbar', 'a
 const open = () => !!A.P && A.tool === 'cam' && !A.space && !A.deck && !A.mode;
 const hold2 = (ic, n, d) => { const b = ib(ic, n, () => {}); b.addEventListener('pointerdown', (e) => { e.preventDefault(); closer(d); const t = setInterval(() => closer(d * 0.45), 45), off = () => { clearInterval(t); removeEventListener('pointerup', off, true); removeEventListener('pointercancel', off, true); }; addEventListener('pointerup', off, true); addEventListener('pointercancel', off, true); }); b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); closer(d); } }); return b; };
 let state = ''; export function draw() {
-  if (!bar) return; const o = open(); bar.style.display = o ? '' : 'none'; if (bar.parentNode) bar.parentNode.classList.toggle('driving', o); if (!o) { state = ''; return; } const f = !!freeHere(), n = shotTimes(sc()).length, here = shotTimes(sc()).some((t) => Math.abs(t - sceneU()) < 1 / 120), k = [mode, f, n > 0, here].join(); if (k === state) return; state = k;
-  fill(bar, h('div.seg', { role: 'group', 'aria-label': 'What dragging the picture does' }, Object.entries(MODES).map(([q, [t, tip]]) => h('button', { type: 'button', cls: q === mode ? 'on' : '', title: tip, 'aria-pressed': String(q === mode), onclick: () => { mode = q; try { localStorage.setItem('dc2-drive', q); } catch { /* only for now */ } draw(); } }, t))), hold2('minus', 'Farther away', -0.05), hold2('plus', 'Closer', 0.05), h('i.bsep'),
-    h('button.btn.shb', { type: 'button', cls: f || !n ? 'key' : '', title: 'Keeps what you see now as a shot at the playhead', onclick: () => saveShot() }, icon('cam'), here && f ? 'Change this shot' : 'Save this shot'), f && h('span.nsv', null, 'Not saved yet'), f && ib('undo', 'Back to the saved view', () => dropView()), ib('cube', 'See the scene and the way of the camera from outside', () => emit('space3', true)));
+  if (!bar) return; const o = open(); bar.style.display = o ? '' : 'none'; if (bar.parentNode) bar.parentNode.classList.toggle('driving', o); if (!o) { state = ''; return; } const f = !!freeHere(), n = shotTimes(sc()).length, here = shotTimes(sc()).some((t) => Math.abs(t - sceneU()) < 1 / 120), flat = flatCam(), k = [mode, f, n > 0, here, flat].join(); if (k === state) return; state = k;
+  bar.classList.toggle('c3', !flat); fill(bar, h('div.seg.knd', { role: 'group', 'aria-label': 'Which camera' }, [['2', '2.5D', '2.5D camera: slides and comes closer. Photos and text always face you'], ['3', '3D', '3D camera: turns and goes around things']].map(([q, t, tip]) => h('button', { type: 'button', cls: (q === '2') === flat ? 'on' : '', title: tip, 'aria-pressed': String((q === '2') === flat), onclick: () => setKind(q) }, t))), !flat && h('div.seg', { role: 'group', 'aria-label': 'What dragging the picture does' }, Object.entries(MODES).map(([q, [t, tip]]) => h('button', { type: 'button', cls: q === mode ? 'on' : '', title: tip, 'aria-pressed': String(q === mode), onclick: () => { mode = q; try { localStorage.setItem('dc2-drive', q); } catch { /* only for now */ } draw(); } }, t))), flat && h('span.nsv.dsl', null, 'Drag to slide'), hold2('minus', 'Farther away', -0.05), hold2('plus', 'Closer', 0.05), h('i.bsep'),
+    h('button.btn.shb', { type: 'button', cls: f || !n ? 'key' : '', title: 'Keeps what you see now as a shot at the playhead', onclick: () => saveShot() }, icon('cam'), h('span', null, here && f ? 'Change' : 'Save', h('i.lng', null, ' this'), ' shot')), f && h('span.nsv', null, 'Not saved yet'), f && ib('undo', 'Back to the saved view', () => dropView()), ib('cube', 'See the scene and the way of the camera from outside', () => emit('space3', true)));
 }
 for (const n of ['tools', 'change', 'space', 'sel', 'play', 'scene', 'open', 'mode', 'drive']) on(n, () => { if (A.free && (!A.P || !A.P.scenes.some((s) => s.id === A.free.id))) { A.free = null; setFree(null); } draw(); });
 on('time', () => { if (!A.playing && bar && bar.style.display !== 'none') draw(); }); on('scene', () => { if (A.free && !freeHere()) dropView('The view that was not saved is gone.'); });

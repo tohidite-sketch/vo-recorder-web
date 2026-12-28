@@ -52,7 +52,7 @@ export const TX = () => ({ font: 'Montserrat', weight: 800, italic: false, track
 /** how a scene leaves: a hard cut, until a transition is chosen */
 export const cutOut = () => ({ type: 'cut', dur: 0.6, tdir: '', ease: 'inout', str: 0.5, mblur: true, fill: 1, swap: 'hard', zdir: 'in', zio: 'in', soft: 6, edge: 'outline', dir: 'auto', fx: {} });
 export function mkScene(o = {}) {
-  return Object.assign({ id: uid('s'), name: 'Scene', dur: 4, note: '', bg: '#000000', dof: 0, drift: 0, grade: 'none', choppy: 0, moves: [], flow: true, lead: 0.35, c3: 1, cam: { on: true, dof: false, smooth: true, begin: false, end: 0, a: Object.fromEntries(CAMK.map((q) => [q, CAM[q].d])), k: {} }, blur: 'auto', lights: null, out: cutOut() }, o);
+  return Object.assign({ id: uid('s'), name: 'Scene', dur: 4, note: '', bg: '#000000', dof: 0, drift: 0, grade: 'none', choppy: 0, moves: [], flow: true, lead: 0.35, c3: 1, cover: 1, /* its farthest backdrop never ends */ cam: { on: true, dof: false, smooth: true, begin: false, end: 0, a: Object.fromEntries(CAMK.map((q) => [q, CAM[q].d])), k: {} }, blur: 'auto', lights: null, out: cutOut() }, o);
 }
 /** a moment kept to thousandths, never later than the frame it belongs to, so an item is there from its very first frame */
 /** item times are kept to the microsecond, never past the frame they belong to */

@@ -7,6 +7,7 @@ import { isReal, touch3, shotCam, ready3, bodyOf } from '../render/stage3.js';
 import { addMode } from './hands.js';
 import { MOVES3 } from '../render/frame.js';
 import * as K from './make.js';
+import { go3 } from './drive.js';
 const sc = () => A.P.scenes[sceneI()], here = (it) => A.t >= it.start - 1e-4 && A.t < it.end, F = () => A.P.size[0] * 1.3889;
 /** the camera of the shot, in project pixels */
 export const cam1 = (t = A.t) => shotCam(A.P, sceneI(), t, 1, ...A.P.size);
@@ -15,7 +16,8 @@ export const realHere = () => !!sc().real && ready3();
 
 /* ---- the switch ---- */
 export function setReal(it, on) { it.m3.real = on; const s = sceneOf(it); if (on) { it.space = 'world'; s.real = true; } else if (!A.P.items.some((x) => isReal(x) && sceneOf(x) === s) && !s.moves.some((m) => MOVES3[m.k])) s.real = false; commit(on ? 'Real 3D' : 'Flat 3D'); emit('tools'); if (!on && M.onIt(A.P, it.id).length) toast('What you wrote on its planes shows only in Real 3D.'); if (on && it.type === 'image' && [it.look.glow, it.look.shadow, it.look.edge, it.layers && it.layers.length, it.hl && it.hl.length].some((v) => v > 0)) toast('Glow, shadow, outline and effects of this object show only when it is flat.'); }
-export const realSec = (it) => { const on = !!it.m3.real; return sec('How it stands', seg({ flat: 'Flat', real: 'Real 3D' }, on ? 'real' : 'flat', (v) => setReal(it, v === 'real')), hint(on ? 'It stands in the scene with its own depth. The camera can go around it, and photos and text can be in front of it, behind it or inside it.' : 'It is a picture of the object on a flat card.')); };
+/** every 3D object stands in the scene with its own depth. One from an older project can still be a flat picture, and goes over with one press */
+export const realSec = (it) => (it.m3.real ? null : sec('From an older version', hint('This object is still a flat picture of itself. In Real 3D it has its own depth, and the camera can go around it.'), btn('Make it Real 3D', () => setReal(it, true), 'key full', 'cube')));
 /** for photos, text and the rest, in a Real 3D scene */
 export const faceSec = (it) => (sceneOf(it) && sceneOf(it).real && it.space === 'world' && !it.plate && !it.m3 ? tog('Always face the camera', it.look.face, (v) => { it.look.face = v; commit('Face the camera'); }, 'It never looks thin from the side') : null);
 /** Mirror for something flat in a Real 3D scene, which looks inverted from behind. it.flip is the older switch of pictures in flat scenes */
@@ -27,7 +29,7 @@ export const sceneTog = (s) => sec('Space', tog('Real 3D scene', !!s.real, (v) =
 /* ---- camera moves ---- */
 export const EASY = { goto: ['Go to this', 2.5], around: ['Go around this', 5], fly: ['Fly through', 3] };
 export function easyMove(it, k) {
-  const s = sceneOf(it), i = A.P.scenes.indexOf(s), a = M.starts(A.P)[i], at = M.r3(Math.max(0, Math.min(s.dur, A.t - a))), room = s.dur - at; if (room < 0.4) return toast('Move the playhead earlier: there is no room for the move here.'); s.real = true; s.cam.on = true; if (it.space !== 'world' && !it.stick) it.space = 'world'; const dur = M.r3(Math.min(EASY[k][1], room));
+  const s = sceneOf(it), i = A.P.scenes.indexOf(s), a = M.starts(A.P)[i], at = M.r3(Math.max(0, Math.min(s.dur, A.t - a))), room = s.dur - at; if (room < 0.4) return toast('Move the playhead earlier: there is no room for the move here.'); go3(s); s.real = true; s.cam.on = true; if (it.space !== 'world' && !it.stick) it.space = 'world'; const dur = M.r3(Math.min(EASY[k][1], room));
   s.moves.push({ id: M.uid('m'), k, el: it.id, at, dur, amt: { goto: 70, around: 360, fly: 100 }[k] }); commit(EASY[k][0]); emit('playfor', dur + 0.3);
 }
 export const moveSec = (it) => (it.caps || it.type === 'fx' || it.plate || it.stick ? null : sec('Camera', h('div.row', null, btn(EASY.goto[0], () => easyMove(it, 'goto')), btn(EASY.around[0], () => easyMove(it, 'around'))), h('div.row', null, btn(EASY.fly[0], () => easyMove(it, 'fly')), btn('Camera path', () => emit('route', { it }), '', 'route')), hint('The camera moves from the playhead on. With Camera path you save the shots yourself, and the app joins them with a curve.')));

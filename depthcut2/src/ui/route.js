@@ -7,6 +7,7 @@ import { h, btn, ib, icon, menu, drag, toast, finger } from './dom.js';
 import { num, tog, chips, hint, gap, pickOne } from './controls.js';
 import { hookSpace, view3 as V, goTo, spaceBar, setSpace3, F } from './space.js';
 import { setReal, sceneOf } from './real.js';
+import { go3 } from './drive.js';
 import { stand, rootOf } from '../render/frame.js';
 import { isReal, bodyOf, touch3, ready3 } from '../render/stage3.js';
 const R = Math.PI / 180, sc = () => A.P.scenes[sceneI()], r0 = (v) => Math.round(v);
@@ -17,7 +18,7 @@ const LOOK = { object: 'At the object', ahead: 'Where it is going', point: 'At o
 /* ---- opening and closing ---- */
 export function openRoute(it, m) {
   const s = it ? sceneOf(it) : sc(); if (it && it.m3 && !isReal(it)) setReal(it, true); m = m || (it && s.moves.find((x) => x.k === 'path' && x.el === it.id)); if (!m) { const a = M.starts(A.P)[A.P.scenes.indexOf(s)], at = M.r3(Math.max(0, Math.min(s.dur - 0.5, A.t - a))); m = { id: M.uid('m'), k: 'path', el: it ? it.id : null, at: at < 0.4 ? 0 : at, dur: M.r3(Math.max(0.5, s.dur - (at < 0.4 ? 0 : at))), pts: [], look: it ? 'object' : 'saved', steady: true, soft: true }; s.moves.push(m); }
-  s.real = true; if (it && it.space !== 'world') it.space = 'world'; A.route = { id: m.id, sel: null }; m.o = root(m).map(r0); select([], true); emit('space3', true); emit('tab', 'camera'); if (!m.pts.length) toast('Turn the view until the dashed frame shows the shot you want, then press Add point.'); emit('sel'); redraw(); if (!m.pts.length) center(m); else emit('fit3');
+  go3(s); s.real = true; if (it && it.space !== 'world') it.space = 'world'; A.route = { id: m.id, sel: null }; m.o = root(m).map(r0); select([], true); emit('space3', true); emit('tab', 'camera'); if (!m.pts.length) toast('Turn the view until the dashed frame shows the shot you want, then press Add point.'); emit('sel'); redraw(); if (!m.pts.length) center(m); else emit('fit3');
 }
 /** the object in the middle of the dashed frame, seen from where the shot is now */
 function center(m) { const b = root(m), D = far(m); goTo({ yaw: -28, pitch: 12, x: b[0], y: b[1], z: b[2], dist: D / (F() * 1.9) }); }

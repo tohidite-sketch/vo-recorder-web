@@ -2,7 +2,7 @@
 import * as X from '../render/map.js';
 import { plan, mid, thinTo } from '../pack/morph.js';
 import { mkSh, shapeCS } from '../pack/draw.js';
-import { moving } from './motion.js';
+import { moving, film } from './motion.js';
 const C = { sea: '#141d26', land: '#4a5865', ind: '#708292', line: '#141d26', state: '#56657380', hi: '#eab83f', red: '#e4675a', white: '#f1f3f5' }, K = 1000, io = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2), cl = (x) => Math.max(0, Math.min(1, x)), px = (lon, lat) => [X.mx(lon) * K, X.my(lat) * K];
 const sheets = new Map(); /** sea and land of a larger part, drawn once: o = [name, middle, degrees across, points across]. The moving pictures show a part of it */
 function sheetOf([k, cx, cy, s, w]) { let c = sheets.get(k); if (!c) { c = document.createElement('canvas'); c.width = Math.round(w); c.height = Math.round((w * 104) / 168); world(c.getContext('2d', { alpha: false }), c.width, c.height, cx, cy, s, null, null, true); sheets.set(k, c); } return c; }
@@ -32,6 +32,8 @@ const DRAW = {
   land: (g, w, h, t) => { const b = g.createLinearGradient(0, 0, 0, h); b.addColorStop(0, '#2c3743'); b.addColorStop(1, '#1b232b'); g.fillStyle = b; g.fillRect(0, 0, w, h); const q = io(cl((t - 0.9) / 1.1)) * (1 - io(cl((t - 3.2) / 1.1))), p = mid(ways(), q).p, s = (h * 0.43) / 116; g.fillStyle = C.hi; g.beginPath(); p.forEach((v, i) => (i ? g.lineTo(w / 2 + v[0] * s, h / 2 + v[1] * s) : g.moveTo(w / 2 + v[0] * s, h / 2 + v[1] * s))); g.fill(); },
 };
 const LEN = { world: 6, highlight: 5, land: 5, india: 4, street: 4.5, route: 3.8, fly: 4.6 }, SHOW = { india: 2, world: 0, highlight: 3, route: 2.9, fly: 3.6, street: 3, land: 0.2 };
-export function mapView(k) { X.geo().catch(() => {}); const e = moving((g, t) => { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; if (k !== 'street' && !X.geoNow()) { g.fillStyle = C.sea; g.fillRect(0, 0, 168, 104); return false; } g.save(); try { DRAW[k](g, 168, 104, t); } finally { g.restore(); } }, LEN[k], SHOW[k]); e._x.own = true; return e; }
+export const mapView = (k) => film('map:' + k, () => map1(k));
+export const mapFilms = () => Object.keys(LEN).map((k) => ['map:' + k, () => map1(k)]);
+function map1(k) { X.geo().catch(() => {}); const e = moving((g, t) => { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; if (k !== 'street' && !X.geoNow()) { g.fillStyle = C.sea; g.fillRect(0, 0, 168, 104); return false; } g.save(); try { DRAW[k](g, 168, 104, t); } finally { g.restore(); } }, LEN[k], SHOW[k]); e._x.own = true; return e; }
 /** a part of the real map as a still picture, for templates that need one */
 export function landPic() { if (!X.geoNow()) { X.geo().catch(() => {}); return null; } const c = document.createElement('canvas'); c.width = 520; c.height = 322; world(c.getContext('2d'), 520, 322, 80, 24, 74, (G, I, k, p) => states(c.getContext('2d'), G, k, p, 0.8)); return c; }

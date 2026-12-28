@@ -9,16 +9,15 @@ import { KINDS, FROM, SHAPES, mkPt } from '../render/parts.js';
 import { REPK, mkRep } from '../render/expand.js';
 import { build } from './fxview.js';
 import { mine, keepOwn } from './features.js';
-import { moving } from './motion.js';
-import { own } from './transview.js';
-import { under } from './airview.js';
+import { moving, film } from './motion.js';
+import { own } from './cards.js';
 import { nameOf, iconOf } from './panels.js';
 import { keepPlace, into9 } from './order.js';
 import * as K from './make.js';
 import { wayMenu } from './motion.js';
 import { shapeSec, toFree, maskTiles } from './mask.js';
 
-const alone = (g, P, t) => { own.P = P; render(g, P, t, { media: own, draft: false, thumb: true, mbl: 0 }); A.media.P = A.P; }, back = () => { own.pics['ov:bg'] = under(); return M.mkItem('image', 0, 9, { media: 'ov:bg', size: 964, space: 'screen', in: { k: 'none', d: 0.3 } }); };
+const alone = (g, P, t) => { own.P = P; render(g, P, t, { media: own, draft: false, thumb: true, mbl: 0 }); A.media.P = A.P; }, back = (k = 'a') => M.mkItem('image', 0, 9, { media: 'cd:' + k, size: 964, space: 'screen', in: { k: 'none', d: 0.3 } });
 const small = () => M.mkProject({ size: [960, 595], scenes: [M.mkScene({ dur: 9, bg: '#23262c' })] });
 
 /* ---- the effect layer ---- */
@@ -36,15 +35,15 @@ const make = (R) => build(R.map(([t, f, b, a]) => [t, f, b || undefined, a]));
 export function addLayer(name, R) {
   const s = M.starts(A.P), i = M.sceneAt(A.P, A.t), [a, b] = newSpan(); void s; void i; const it = M.mkItem('adj', a, b, { name: name || 'Effect layer', space: 'screen', size: Math.round(A.P.size[1] * 0.6), ar: null, in: { k: 'fade', d: 0.3 }, out: { k: 'fade', d: 0.3 } }); if (R) it.layers = make(R); it.in.d = it.out.d = 0; K.put(it, 'Added an effect layer'); const C = A.P.items.filter((x) => x.caps); if (C.length) { A.P.items = [...A.P.items.filter((x) => !x.caps), ...C]; commit('Added an effect layer'); } emit('tab', R ? 'look' : 'fx'); return it;
 }
-const lookPic = (R, L = make(R)) => { const P = small(); P.items = [null, M.mkItem('adj', 0, 9, { layers: L, space: 'screen' })]; return moving((g, t) => { P.items[0] = back(); alone(g, P, 1 + t); }, 6, 0.6); };
-export const layerTiles = (tile) => [['Empty effect layer', null], ...Object.entries(LOOKS), ...Object.entries(DIST)].map(([n, R]) => tile(n, () => addLayer(R ? n : '', R), R ? lookPic(R) : null, 'filter'));
+const lookPic = (R, n) => (n ? film('look:' + n, () => look1(R)) : look1(R)), look1 = (R, L = make(R)) => { const P = small(); P.items = [null, M.mkItem('adj', 0, 9, { layers: L, space: 'screen' })]; if (R.length === 1 && R[0][0] === 'heat') Object.assign(P.items[1].layers[0].f, { s: 30, up: 0 }); if (R.length === 1 && R[0][0] === 'rings') Object.assign(P.items[1].layers[0].f, { s: 60, w: 160, ev: 1, sp: 420 }); return moving((g, t) => { P.items[0] = back(); alone(g, P, 1 + t); }, 6, 0.6); };
+export const layerTiles = (tile) => [['Empty effect layer', null], ...Object.entries(LOOKS), ...Object.entries(DIST)].map(([n, R]) => tile(n, () => addLayer(R ? n : '', R), R ? lookPic(R, n) : null, 'filter'));
 export const areaTiles = maskTiles;
 /** an effect layer or an overlay on the whole picture, or only in an oval or a box */
 export function whereSec(it) { const S = it.ar || {}, k = S.k || ''; return sec('Where', seg({ '': 'All', oval: 'Oval', box: 'Box', free: 'Own' }, k, (v) => { if (v === 'free') { if (!S.k) { if (it.type === 'fx') it.size = Math.round(A.P.size[1] * 0.7); } toFree(it); } else if (v) { if (!S.k && it.type === 'fx') it.size = Math.round(A.P.size[1] * 0.7); it.ar = { asp: v === 'box' ? 0.6 : 1, soft: 0.25, ...S, k: v }; } else it.ar = null; commit(it.type === 'fx' ? 'Where the overlay is' : 'Where the effect is'); }), k && [gap(), plain('Width', { min: 40, max: 3840, step: 5, d: 600, u: 'px' }, it, 'size'), plain('Height', { min: 0.1, max: 4, step: 0.01, d: 1, pct: 1 }, it.ar, 'asp'), plain('Soft edge', { min: 0, max: 1, step: 0.01, d: 0.25, pct: 1 }, it.ar, 'soft'), tog('Outside of it instead', !!S.inv, (v) => { it.ar.inv = v; commit('Outside'); }), k === 'free' && shapeSec(it), hint('Move it over the picture, or with Position on the Move tab. Every setting with a diamond can change in time.')]); }
 export function adjSec(it, prop) {
   const S = it.ar || {}, k = S.k || '', n = (it.layers || []).length;
   return [sec('What it changes', hint('Everything on the rows under its bar in the timeline. Drag the bar up or down to change more or less. What is above it stays as it is, in front.')),
-    fold('adjlook', 'Ready looks', !n, h('div.mvg.tr', null, Object.entries({ ...LOOKS, ...DIST }).map(([nm, R]) => h('div.mvt', null, h('button', { type: 'button', title: nm, onclick: () => { it.layers = make(R); if (!it.name || it.name === 'Effect layer' || LOOKS[it.name] || DIST[it.name]) it.name = nm; commit(nm); } }, lookPic(R), h('span', null, nm)))), mine().map((p) => h('div.mvt', null, h('button', { type: 'button', title: p.name, onclick: () => { it.layers = p.L.map((x) => ({ ...structuredClone(x), id: D.uid('f') })); it.name = p.name; commit(p.name); } }, lookPic(null, p.L), h('span', null, p.name)))))),
+    fold('adjlook', 'Ready looks', !n, h('div.mvg.tr', null, Object.entries({ ...LOOKS, ...DIST }).map(([nm, R]) => h('div.mvt', null, h('button', { type: 'button', title: nm, onclick: () => { it.layers = make(R); if (!it.name || it.name === 'Effect layer' || LOOKS[it.name] || DIST[it.name]) it.name = nm; commit(nm); } }, lookPic(R, nm), h('span', null, nm)))), mine().map((p) => h('div.mvt', null, h('button', { type: 'button', title: p.name, onclick: () => { it.layers = p.L.map((x) => ({ ...structuredClone(x), id: D.uid('f') })); it.name = p.name; commit(p.name); } }, lookPic(null, p.L), h('span', null, p.name)))))),
     n > 0 && sec(null, btn('Its effects, one by one', () => emit('tab', 'fx'), 'full', 'tune'), h('div', { style: { height: '8px' } }), btn('Keep this look as my own', () => keepOwn(it.layers, () => emit('sel')), 'full ghost', 'star')),
     whereSec(it),
     sec('Strength', prop(it, 'op'), fadeRow(it, 'in', 'Fades in'), fadeRow(it, 'out', 'Fades out'))];
@@ -56,13 +55,13 @@ export const SETUPS = {
   'Money rain': ['money', {}], 'Flying papers': ['paper', {}], 'Falling leaves': ['leaf', { wind: 60 }], 'Confetti burst': ['confetti', { from: 'point', burst: 1, spread: 70, n: 260, pre: false }, { a: { y: 0.92 } }], Confetti: ['confetti', {}], Sparks: ['spark', {}], 'Rising embers': ['ember', {}], 'Falling ash': ['ash', {}],
   'Dust in the light': ['dot', {}], Snow: ['snow', {}], 'Falling shapes': ['shape', {}], 'My picture': ['own', {}],
 };
-const partPic = (k, o, it) => { const P = small(); P.items = [null, M.mkItem('part', 0, 9, { pt: mkPt(k, { ...o, size: (o.size || 1) * (k === 'own' ? 1 : ['ember', 'ash', 'dot', 'snow', 'spark'].includes(k) ? 2 : 1.3) }), space: 'screen', ...(it || {}) })]; const one = !!o.burst; return moving((g, t) => { P.items[0] = back(); if (k === 'own') { own.pics.mine = own.pics['ov:bg']; P.items[1].pt.img = 'mine'; } alone(g, P, one ? 0.1 + t : 2 + t); }, one ? 3 : 6, one ? 0.7 : 0.8); };
+const partPic = (k, o, it, n) => film('part:' + n, () => part1(k, o, it)), part1 = (k, o, it) => { const P = small(); P.items = [null, M.mkItem('part', 0, 9, { pt: mkPt(k, { ...o, size: (o.size || 1) * ({ own: 1, ember: 2.4, ash: 2, dot: 3.2, snow: 2, spark: 3, shape: 2.6, leaf: 2.1, confetti: 2 }[k] || 1.3) }), space: 'screen', ...(it || {}) })]; const one = !!o.burst, cd = ['spark', 'ember', 'dot', 'snow'].includes(k) ? 'n' : 'a'; const e = moving((g, t) => { P.items[0] = back(cd); if (k === 'own') { own.pics.mine = own.get('cd:b').el; P.items[1].pt.img = 'mine'; } alone(g, P, one ? 0.1 + t : 2 + t); }, one ? 3 : 6, one ? 0.7 : 0.8); e._x.cd = cd; return e; };
 export function addPart(name) {
   const [k, o, x] = SETUPS[name], [a, b] = newSpan(); const go = (img) => { const it = M.mkItem('part', a, b, { name, space: 'world', depth: 0, pt: mkPt(k, { ...o, ...(img ? { img } : {}), seed: 1 + Math.floor(Math.random() * 90) }), ...structuredClone(x || {}) }); it.in = { k: 'none', d: 0.3 }; it.out = { k: 'none', d: 0.3 }; const sel = item(); K.put(it, 'Added ' + name.toLowerCase()); if (sel && (k === 'spark' || k === 'ash') && canSend(sel) && k === 'spark') { it.pt.from = 'obj'; it.pt.obj = sel.id; commit('Starts from ' + nameOf(sel)); } return it; };
   if (k === 'own') { const L = A.media.list().filter((m) => m.kind === 'image'); if (!L.length) { toast('Add a picture in Media first, then choose it here.'); return emit('pick'); } return go(L.at(-1).name); } return go();
 }
 export function blast() { const [a, b] = newSpan(), put = (n, k, o, x) => { const it = M.mkItem('part', a, b, { name: n, space: 'world', pt: mkPt(k, o), ...(x || {}) }); it.in = { k: 'none', d: 0.3 }; it.out = { k: 'none', d: 0.3 }; A.P.items.push(it); return it; }; const s = item(), from = s && canSend(s) ? { from: 'obj', obj: s.id } : { from: 'point' }; const L = [put('Sparks of the blast', 'spark', { ...from, burst: 1, n: 260, spread: 360, life: 1.5, pre: false }), put('Ash after the blast', 'ash', { n: 230, wind: 40, pre: false }), put('Embers', 'ember', { n: 70 })]; select([L[1].id]); commit('Added ash after a blast'); }
-export const partTiles = (tile) => [...Object.entries(SETUPS).map(([n, [k, o, x]]) => tile(n, () => addPart(n), partPic(k, o, x), 'fx')), tile('Ash after a blast', blast, partPic('ash', { n: 300 }), 'fx')];
+export const partTiles = (tile) => [...Object.entries(SETUPS).map(([n, [k, o, x]]) => tile(n, () => addPart(n), partPic(k, o, x, n), 'fx')), tile('Ash after a blast', blast, partPic('ash', { n: 300 }, null, 'Ash after a blast'), 'fx')];
 /** can particles come out of this? */
 const canSend = (x) => !!x && !x.caps && !x.on && !x.plate && !x.ins && !['fx', 'adj', 'part', 'legacy', 'nul'].includes(x.type) && !x.who;
 export function partSec(it, prop) {
@@ -92,7 +91,8 @@ export async function addRep(n) {
   if (k) { const nm = k + '.png'; if (!A.media.get(nm)) { const blob = await new Promise((r) => drawn(k).toBlob(r, 'image/png')); await A.media.add(nm, blob, true); } it = M.mkItem('image', a, b, { name: n, media: nm, space: 'screen', size: Math.round(H * (k === 'flag' ? 0.17 : 0.13)), a: { y: k === 'flag' ? 0.5 : 0.72 } }); } else it = M.mkItem('shape', a, b, { name: n, shape: 'star', sh: D.mkSh('star', {}), space: 'screen', size: Math.round(H * 0.14) });
   it.rep = mkRep(REPS[n]); if (n === 'One by one') it.in = { k: 'pop', d: 0.35 }; if (n === 'Circle of flags') it.in = { k: 'pop', d: 0.3 }; K.put(it, 'Added ' + n.toLowerCase()); if (k) toast('To use your own picture: select it, then Picture, Choose from Media. Or select your own picture first and press this again.', 6000);
 }
-const repPic = (n) => { const P = small(), k = sampleOf(n); if (k) own.pics['rp:' + k] = own.pics['rp:' + k] || drawn(k); const it = k ? M.mkItem('image', 0, 9, { media: 'rp:' + k, size: k === 'flag' ? 105 : 70, space: 'screen', a: { y: k === 'flag' ? 0.5 : 0.74 } }) : M.mkItem('shape', 0, 9, { shape: 'star', sh: D.mkSh('star', {}), size: 100, space: 'screen' }); it.in = { k: 'pop', d: 0.3 }; it.rep = mkRep({ ...REPS[n], every: REPS[n].every || 0.03, lag: 0 }); if (n === 'Fading trail') it.a.x = 0.25; P.items = [it]; return moving((g, t) => alone(g, P, t), 4, 3.4); };
+const repPic = (n) => film('rep:' + n, () => rep1(n)), rep1 = (n) => { const P = small(), k = sampleOf(n); if (k) own.pics['rp:' + k] = own.pics['rp:' + k] || drawn(k); const it = k ? M.mkItem('image', 0, 9, { media: 'rp:' + k, size: k === 'flag' ? 105 : 70, space: 'screen', a: { y: k === 'flag' ? 0.5 : 0.74 } }) : M.mkItem('shape', 0, 9, { shape: 'star', sh: D.mkSh('star', {}), size: 100, space: 'screen' }); it.in = { k: 'pop', d: 0.3 }; it.rep = mkRep({ ...REPS[n], every: REPS[n].every || 0.03, lag: 0 }); if (n === 'Fading trail') it.a.x = 0.25; P.items = [it]; return moving((g, t) => alone(g, P, t), 4, 3.4); };
+export const extraFilms = () => [...Object.entries({ ...LOOKS, ...DIST }).map(([n, R]) => ['look:' + n, () => look1(R)]), ...Object.entries(SETUPS).map(([n, [k, o, x]]) => ['part:' + n, () => part1(k, o, x)]), ['part:Ash after a blast', () => part1('ash', { n: 300 })], ...Object.keys(REPS).map((n) => ['rep:' + n, () => rep1(n)])];
 export const repTiles = (tile) => Object.keys(REPS).map((n) => tile(n, () => addRep(n), repPic(n), 'grid'));
 export function repeatSec(it) {
   if (!canRepeat(it)) return null; const R = it.rep, on9 = !!(R && R.k), N = (n, p, k, x) => plain(n, p, R, k, x), re = (l) => commit(l);
