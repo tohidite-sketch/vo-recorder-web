@@ -5,7 +5,7 @@ export function more(N) {
   const { fxp, fxClear, shade, rgb3, FXO, clamp, rnd } = N;
   const bx = (c) => [c.box.x0, c.box.y0, Math.max(c.box.x0 + 1, c.box.x1), Math.max(c.box.y0 + 1, c.box.y1)];
   /** drawn on the graphics chip and copied, because the next effect uses the same sheet; simple() stands in without the chip */
-  const gl = (c, name, u, simple) => { const k = shade(name, c.w, c.h, c.src, null, { el: c.full ? 0 : 1, t: c.t, bx: bx(c), ...u }); if (!k) return simple ? simple() : null; const o = fxp(c.slot, c.w, c.h), q = fxClear(o); q.drawImage(k, 0, 0, c.w, c.h, 0, 0, c.w, c.h); return o; };
+  const gl = (c, name, u, simple) => { const k = shade(name, c.w, c.h, c.src, null, { el: c.full ? 0 : c.solid ? 2 : 1, t: c.t, bx: bx(c), ...u }); if (!k) return simple ? simple() : null; const o = fxp(c.slot, c.w, c.h), q = fxClear(o); q.drawImage(k, 0, 0, c.w, c.h, 0, 0, c.w, c.h); return o; };
   /** rows of the picture pushed sideways: the plain version of the moving effects */
   const push = (c, fn) => { const o = fxp(c.slot, c.w, c.h), q = fxClear(o), st = Math.max(1, Math.round(c.K)); for (let y = 0; y < c.h; y += st) q.drawImage(c.src, 0, y, c.w, st, fn(y), y, c.w, st + 0.5); return o; };
   const inside = (c, q) => { q.globalCompositeOperation = 'destination-in'; q.drawImage(c.src, 0, 0); q.globalCompositeOperation = 'source-over'; };

@@ -23,7 +23,7 @@ const LIVE = {};
 export function live(N) {
   const { fxp, fxClear, shade, rgb3, rnd } = N;
   const bx = (c) => [c.box.x0, c.box.y0, Math.max(c.box.x0 + 1, c.box.x1), Math.max(c.box.y0 + 1, c.box.y1)], unit = (c) => Math.sqrt(Math.max(1, c.box.x1 - c.box.x0) * Math.max(1, c.box.y1 - c.box.y0)) * 0.75;
-  const gl = (c, name, u) => { const k = shade(name, c.w, c.h, c.src, null, { el: c.full ? 0 : 1, t: c.t, bx: bx(c), ...u }); if (!k) return c.src; const o = fxp(c.slot, c.w, c.h), q = fxClear(o); q.drawImage(k, 0, 0, c.w, c.h, 0, 0, c.w, c.h); return o; };
+  const gl = (c, name, u) => { const k = shade(name, c.w, c.h, c.src, null, { el: c.full ? 0 : c.solid ? 2 : 1, t: c.t, bx: bx(c), ...u }); if (!k) return c.src; const o = fxp(c.slot, c.w, c.h), q = fxClear(o); q.drawImage(k, 0, 0, c.w, c.h, 0, 0, c.w, c.h); return o; };
   const keep = (c, q) => { q.setTransform(1, 0, 0, 1, 0, 0); q.globalAlpha = 1; q.globalCompositeOperation = 'destination-in'; q.drawImage(c.src, 0, 0); q.globalCompositeOperation = 'source-over'; };
   const deg = (r) => (r * Math.PI) / 180, P3 = [['x', 'Across', 'rng', 0, 1, 0.005, 0.5], ['y', 'Down', 'rng', 0, 1, 0.005, 0.5]], sz = (d = 1) => ['z', 'Size', 'rng', 0.1, 4, 0.01, d, '×'], tn = ['r', 'Turn', 'rng', -180, 180, 1, 0, '°'], sp = ['sp', 'Speed', 'rng', 0, 4, 0.05, 1, '×'], late = ['at', 'Begins after', 'rng', 0, 20, 0.05, 0, 's'], quick = (d) => ['in', 'Comes in', 'rng', 0, 12, 0.02, d, 's'], P = (y) => [P3[0], ['y', 'Down', 'rng', 0, 1, 0.005, y]], colr = (d) => ['col', 'Colour', 'col', d];
   const grown = (c) => (c.t < c.f.at ? 0 : c.f.in > 0.01 ? clamp((c.t - c.f.at) / c.f.in, 0, 1) : 1);
