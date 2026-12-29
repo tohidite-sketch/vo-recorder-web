@@ -5,7 +5,7 @@ import * as M from '../core/model.js';
 import * as D2 from '../pack/draw.js';
 import { half } from '../render/frame.js';
 import { drawReal, isReal, ready3, want3, project, rayAt, touch3, planeOf, placeOf, boxOf, perPx } from '../render/stage3.js';
-import { fill, h, btn, ib, icon, shapeIcon, menu, drag, toast, finger, penNear } from './dom.js';
+import { fill, h, btn, ib, icon, shapeIcon, menu, drag, toast, finger, penNear } from './dom.js'; import { glass, settlePage } from './fingers.js';
 import { num, chips, sec, hint } from './controls.js';
 import { setReal, MIRRORS, mirrorOf, setMirror } from './real.js';
 import * as K from './make.js';
@@ -145,7 +145,7 @@ function finishLine() {
 }
 
 /* ---- hands ---- */
-const at = (e) => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; }, inside = (L, x, y) => { let c = false; for (let i = 0, j = L.length - 1; i < L.length; j = i++) if (L[i][1] > y !== L[j][1] > y && x < ((L[j][0] - L[i][0]) * (y - L[i][1])) / (L[j][1] - L[i][1]) + L[i][0]) c = !c; return c; };
+let offY = 0; const at = (e) => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top + (e.pointerType === 'mouse' ? 0 : offY)]; }, inside = (L, x, y) => { let c = false; for (let i = 0, j = L.length - 1; i < L.length; j = i++) if (L[i][1] > y !== L[j][1] > y && x < ((L[j][0] - L[i][0]) * (y - L[i][1])) / (L[j][1] - L[i][1]) + L[i][0]) c = !c; return c; };
 /** what is written under the pointer. The object can stand in front of it */
 function pick(c, x, y) { const hit = touch3(A.P, obj(), A.t, A.media, c, x, y), L = kids().filter((k) => !k.hidden && !k.locked).map((k, n) => ({ k, n, q: corners(c, k) })).filter((o) => o.q && inside(o.q.q, x, y)).map((o) => ({ ...o, z: (spot(c, o.k.on, x, y) || [0, 0, 1e9])[2] })).filter((o) => !hit || o.z < hit.dist + R0() * 0.03).sort((a, b) => (Math.abs(a.z - b.z) > R0() * 0.004 ? a.z - b.z : b.n - a.n)); return L.length ? L[0].k : null; }
 const near = (p, x, y) => p[2] > 30 && Math.hypot(p[0] - x, p[1] - y) < (finger() ? 24 : 12);
@@ -153,7 +153,7 @@ function hover(e) { if (pts.has(e.pointerId)) { pts.set(e.pointerId, [e.clientX,
 function pinch() { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2; line = null; if (!pin) { pin = { d, x, y, V: { ...V } }; return; } V.dist = Math.max(0.12, Math.min(6, (pin.V.dist * pin.d) / d)); const k = cam(); V.x = pin.V.x - ((x - pin.x) * k.dist) / k.f; V.y = pin.V.y - ((y - pin.y) * k.dist) / k.f; dirty = true; }
 const force = (e) => (e.pressure > 0 ? e.pressure : 0.12);
 function down(e) {
-  e.preventDefault(); if (!A.deck || (e.pointerType === 'touch' && penNear(S().draw ? 900 : 350))) return; if (e.isPrimary) { pts.clear(); pin = null; } if (A.playing) emit('stop'); tween = null; pts.set(e.pointerId, [e.clientX, e.clientY]); const off = (q) => { if (q.pointerId !== e.pointerId) return; pts.delete(e.pointerId); if (pts.size < 2) pin = null; removeEventListener('pointerup', off, true); removeEventListener('pointercancel', off, true); }; addEventListener('pointerup', off, true); addEventListener('pointercancel', off, true); if (pts.size > 1) return pinch(); const two = () => pts.size > 1;
+  e.preventDefault(); if (!A.deck || (e.pointerType === 'touch' && penNear(S().draw ? 900 : 350))) return; if (e.pointerType !== 'mouse') { settlePage(); offY = glass(e); } if (e.isPrimary) { pts.clear(); pin = null; } if (A.playing) emit('stop'); tween = null; pts.set(e.pointerId, [e.clientX, e.clientY]); const off = (q) => { if (q.pointerId !== e.pointerId) return; pts.delete(e.pointerId); if (pts.size < 2) pin = null; removeEventListener('pointerup', off, true); removeEventListener('pointercancel', off, true); }; addEventListener('pointerup', off, true); addEventListener('pointercancel', off, true); if (pts.size > 1) return pinch(); const two = () => pts.size > 1;
   const [x, y] = at(e), c = cam(), s = S(), it = mine(), turn = () => { const v0 = { ...V }, w0 = way(V.yaw, V.pitch), T0 = add(add(add([0, 0, 0], w0.r, V.x), w0.d, V.y), w0.w, V.z || 0), shift = e.button > 0 || e.shiftKey; drag(e, { move: (dx, dy) => { if (two()) return; if (shift) { V.x = v0.x - (dx * c.dist) / c.f; V.y = v0.y - (dy * c.dist) / c.f; } else { V.yaw = v0.yaw - dx * 0.4; V.pitch = Math.max(-90, Math.min(90, v0.pitch + dy * 0.35)); const w = way(V.yaw, V.pitch); V.x = dot(T0, w.r); V.y = dot(T0, w.d); V.z = dot(T0, w.w); } dirty = true; }, up: (moved) => { if (!moved && !e.button && !two() && it) select([A.deck.id]); } }); };
   if (e.button) return turn();
   if (s.surf) { const q = touch3(A.P, obj(), A.t, A.media, c, x, y); if (!q) return toast('Press on the object itself.'); const n = unit([q.nw[0], -q.nw[1], -q.nw[2]]), r = Math.abs(n[1]) > 0.96 ? [1, 0, 0] : unit(cross([0, 1, 0], n)), d = unit(cross(r, n)).map((v) => +v.toFixed(5)); s.on = { f: 'free', c: [q.at[0], -q.at[1], -q.at[2]].map((v) => +(v / R0()).toFixed(5)), r: r.map((v) => +v.toFixed(5)), d: dot(d, [0, -1, 0]) < 0 && Math.abs(n[1]) < 0.96 ? d.map((v) => -v) : d, n: n.map((v) => +v.toFixed(5)), off: LIFT }; s.surf = false; s.ink = null; straight(); draws(); dirty = true; return; }

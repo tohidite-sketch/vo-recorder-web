@@ -81,15 +81,22 @@ const N = '48', F = { ...LIVESH, ...EDGESH, ...WORNSH, ...HLSH,
   leakon: `vec4 fx(vec2 u){float a=res.x/res.y,j=h1(gl_FragCoord.xy),T=t*q1;vec2 v=u*vec2(a,1.);float n=fb3(vec2(v.x*.9-T*.5,v.y*.8+T*.23)),n2=fb3(vec2(v.x*1.7+T*.31,v.y*1.3-T*.42+8.));float L=0.,M=0.;for(int i=0;i<2;i++){float s=float(i);if(q3<2.5&&s>0.)break;float x=q3<.5||(q3>2.5&&s<.5)?u.x:q3>1.5&&q3<2.5?u.y:1.-u.x;x=(x*(q3>1.5&&q3<2.5?1.:a))/q0+(n-.5)*.75+.12*sin(T*.9+s*2.);L+=exp(-max(x,0.)*2.6)*(.65+.8*n2);M+=exp(-pow(x-.16-.22*sin(T*.63+s)-(n2-.5)*.3,2.)*9.)*(.35+n);}float pu=1.-q2*.6*(.5+.5*sin(t*2.1+sin(t*.8)*2.));vec3 c=c0*L*.95+c1*M*.9+vec3(1.,.96,.88)*pow(L*M,1.2)*.5;c*=pu;c=1.-exp(-c*1.35);c+=(j-.5)*.012;float m=max(c.r,max(c.g,c.b));return vec4(c,m);}`,
   bokeh: `vec4 fx(vec2 u){return A(u);}`,
 };
+let lostAt = 0, triedAt = 0; const backs = [];
+/** f is called when the graphics have come back */
+export const onBack = (f) => backs.push(f);
+/** the graphics are gone just now */
+export const glLost = () => !!lostAt || !!(gl && gl.isContextLost());
+/** waits until they are back. False: they did not come */
+export async function glReady() { for (let i = 0; i < 40 && glLost(); i++) { start(); if (!glLost()) break; await new Promise((r) => setTimeout(r, 200)); } return !glLost(); }
 let c = null, gl = null, failed = false, tA, tB, prog = new Map(), CW = 0, CHh = 0;
 function start() {
-  if (gl) return !gl.isContextLost(); if (failed) return false;
+  if (gl && gl.isContextLost()) { /* an iPad can take the graphics away and never give them back: then a new start is made */ const n = performance.now(); if (!lostAt) lostAt = n; if (n - lostAt < 700 || n - triedAt < 1500) return false; triedAt = n; gl = null; } if (gl) return true; if (failed) return false;
   try {
     c = document.createElement('canvas'); c.width = c.height = 16; gl = c.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' }); if (!gl) throw new Error('no WebGL 2');
     const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    const mk = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); return t; }; tA = mk(); tB = mk(); CW = CHh = 16; prog = new Map(); helps = new Map(); tF = sfNow = null;
-    c.addEventListener('webglcontextlost', (e) => { e.preventDefault(); }); c.addEventListener('webglcontextrestored', () => { gl = null; failed = false; }); return true;
-  } catch (e) { console.info('Effects are drawn the simple way:', e.message); failed = true; gl = null; return false; }
+    const mk = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); return t; }; tA = mk(); tB = mk(); CW = CHh = 16; prog = new Map(); helps = new Map(); tF = sfNow = null; if (lostAt) { lostAt = 0; for (const f of backs) setTimeout(f, 0); }
+    c.addEventListener('webglcontextlost', (e) => { e.preventDefault(); }); c.addEventListener('webglcontextrestored', () => { gl = null; failed = false; lostAt = lostAt || 1; for (const f of backs) setTimeout(f, 0); }); return true;
+  } catch (e) { console.info('Effects are drawn the simple way:', e.message); failed = !lostAt; gl = null; return false; }
 }
 function program(name) {
   let P = prog.get(name); if (P !== undefined) return P; const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(name + ': ' + gl.getShaderInfoLog(x)); return x; };

@@ -659,3 +659,27 @@ html[data-ui=touch] .k9 button{height:36px}html[data-ui=touch] .sv9 .ib{width:34
 .stage .drv{left:50%;right:auto;top:10px;bottom:auto;transform:translateX(-50%);padding:4px;gap:4px;flex-wrap:nowrap}.stage .drv.onpic{left:auto;transform:none}.md9{display:flex;align-items:center;gap:6px;height:28px;padding:0 10px 0 8px;border-radius:8px;font-size:12.5px;font-weight:600;color:var(--ink);flex:none}.md9:hover{background:var(--ctl)}.md9 .i{width:16px;height:16px}html[data-ui=touch] .md9{height:38px;font-size:13.5px}
 
 .mst{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:4px 0 8px}.mst button{display:grid;gap:3px;justify-items:center;padding:4px 4px 6px;border-radius:9px;background:var(--ctl);border:0;font-size:12px;line-height:1.15;color:inherit}.mst button i{width:100%;height:46px;background:#3b4148 center/contain no-repeat;border-radius:6px}.mst button.on{outline:2px solid var(--key,#f2b705);outline-offset:-1px}
+
+.ppad { display: flex; align-items: center; justify-content: center; height: 120px; border: 2px dashed var(--line-2, #8a7f77); border-radius: 12px; touch-action: none; user-select: none; -webkit-user-select: none; margin: 10px 0; }
+.ptest { font: 12px/1.5 ui-monospace, monospace; white-space: pre-wrap; min-height: 150px; margin: 0; }
+.d9 .sn { stroke: var(--key); stroke-width: 1.2; opacity: .9; }
+.nf.snp { box-shadow: inset 0 0 0 1.5px var(--key); }
+.al9 { display: grid; gap: 7px; }
+.al6 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
+.al6 .ib { width: auto; height: 32px; background: var(--ctl); border-radius: 8px; }
+.al9 .row { margin: 0; }
+.al9 .row .btn { flex: 1; min-width: 0; white-space: nowrap; padding: 0 6px; font-size: 12.5px; }
+.pt9 .pi9 { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: var(--key); color: var(--key-ink, #1b1714); }
+html[data-ui=touch] .al6 .ib { height: 42px; }
+html[data-ui=touch] .al6 .ib svg { width: 22px; height: 22px; }
+.fkp { position: fixed; inset: 0; z-index: 60; background: #000; display: flex; flex-direction: column; outline: 0; }
+.fk9 { position: relative; flex: 1; min-height: 0; overflow: hidden; cursor: zoom-in; touch-action: none; user-select: none; -webkit-user-select: none; }
+.fk9.in { cursor: zoom-out; }
+.fk9 .pic { position: absolute; margin: 0; max-width: none; max-height: none; border-radius: 0; box-shadow: none; }
+.fb9 { display: flex; align-items: center; gap: 8px; padding: 6px 12px calc(6px + env(safe-area-inset-bottom, 0px)); background: var(--panel, #26211e); }
+.fi9 { flex: 1; min-width: 0; text-align: center; color: var(--mut); font-size: 13px; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+html[data-ui=touch] .car { position: relative; }
+html[data-ui=touch] .car::after { content: ""; position: absolute; inset: -5px -8px -5px -12px; }
+.al9 .seg button { padding: 0 2px; font-size: 12.5px; white-space: nowrap; }
+html[data-ui=touch] .railt { width: 22px; }
+html[data-ui=touch] .railt::after { content: ""; position: absolute; inset: -8px -6px -8px -14px; }

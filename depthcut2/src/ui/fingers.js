@@ -3,7 +3,13 @@ import { killDrags } from './dom.js';
 let settle = () => {}; /** puts the page back where it belongs when nobody is typing */ export const settlePage = () => settle();
 /* where the glass is touched and where Safari says it was: after the keyboard these two can differ. The difference is measured while nothing was typed yet */
 const still0 = new Map(); let typed = false; addEventListener('focusin', () => { if (typing()) typed = true; }); addEventListener('orientationchange', () => { still0.clear(); typed = false; });
-export function glass(e) { const k = innerWidth + 'x' + innerHeight, d = e.screenY - e.clientY; if (!isFinite(d) || document.documentElement.dataset.os !== 'ios') return 0; if (!typed) { still0.set(k, d); return 0; } const a = still0.get(k); if (a == null || typing()) return 0; const o = d - a; return Math.abs(o) > 1 && Math.abs(o) < 400 ? o : 0; }
+let last = 0; /** the finger and the pencil are measured apart, as they need not report the same place */
+export function glass(e) {
+  const kind = e.pointerType === 'pen' ? 'pen' : 'touch', k = kind + innerWidth + 'x' + innerHeight, d = e.screenY - e.clientY; if (!isFinite(d) || e.pointerType === 'mouse' || document.documentElement.dataset.os !== 'ios') return 0; if (!typed) { still0.set(k, d); return 0; } if (typing()) return 0; let a = still0.get(k);
+  if (a == null) { /* this one never touched the screen before the first typing: it counts only when it tells the same as the other */ const b = still0.get((kind === 'pen' ? 'touch' : 'pen') + innerWidth + 'x' + innerHeight), o = b == null ? 0 : d - b; if (last && Math.abs(o - last) < 3) return last; if (!last) still0.set(k, d); return 0; }
+  const o = d - a, r = Math.abs(o) > 1 && Math.abs(o) < 400 ? o : 0; last = r; return r;
+}
+addEventListener('pointerdown', (e) => { if (!typed) glass(e); }, true);
 const LINES = '.tv,.strip,.rvw', FIXED = 'input[type=range],.nf,.sw,.seg', PRESS = '.insp .scr button';
 const rolls = (e, y) => { const s = getComputedStyle(e), o = y ? s.overflowY : s.overflowX; return (o === 'auto' || o === 'scroll') && (y ? e.scrollHeight > e.clientHeight + 1 : e.scrollWidth > e.clientWidth + 1); };
 const typing = () => { const a = document.activeElement; return !!a && (a.isContentEditable || /^(TEXTAREA|SELECT)$/.test(a.tagName) || (a.tagName === 'INPUT' && !/^(range|checkbox|radio|button|color|file)$/.test(a.type))); };

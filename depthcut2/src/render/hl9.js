@@ -10,6 +10,8 @@ export const HL9 = {
   rim: ['Light from behind', 0, { c: '#ffbd52', str: 1, bg: 0.45 }, 'c str w bg'], back: ['Dark background', 0, { str: 1, bg: 1 }, 'bg str w'], line: ['Line of light', 0, { c: '#ffc768', str: 1, bg: 0.4, din: 1.4 }, 'c str w bg sp'], sticker: ['Paper sticker', 0, { c: '#f9f7f2', str: 1, bg: 0.1 }, 'c w str bg'], chalk: ['Chalk line', 0, { c: '#fffaf0', str: 1, bg: 0.3, din: 1.3 }, 'c str w bg'], shine: ['Moving shine', 0, { c: '#ffedc8', str: 1, bg: 0.15 }, 'c str w bg sp'],
   marker: ['Highlighter pen', 1, { c: '#ffdb21', str: 1, bg: 0, din: 0.6, rows: 1, on: 'l' }, 'c str bg rows on'], ring: ['Pen circle', 1, { c: '#c71217', str: 1, bg: 0, din: 0.7 }, 'c str w bg'], under: ['Pen underline', 1, { c: '#c71217', str: 1, bg: 0, din: 0.6 }, 'c str w bg'], spot: ['Soft spotlight', 1, { str: 1, bg: 0.8, soft: 0.5 }, 'str bg soft'], lift: ['Lifted out', 1, { c: '#f9f7f2', str: 1, bg: 0.6 }, 'c str w bg'], sweep: ['Light sweep', 1, { c: '#fff2d6', str: 1, bg: 0 }, 'c str w sp'],
 };
+/** these need something behind the thing they mark, so a backdrop has no use for them */
+export const BEHIND = new Set(['rim', 'back', 'line', 'sticker', 'chalk']);
 const cv = new Map();
 /** a sheet of its own, cleared */
 function tmp(n, w, h) { w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h)); let c = cv.get(n); if (!c) { c = document.createElement('canvas'); cv.set(n, c); } if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } const q = c.getContext('2d'); q.setTransform(1, 0, 0, 1, 0, 0); q.globalAlpha = 1; q.globalCompositeOperation = 'source-over'; q.filter = 'none'; q.shadowColor = 'rgba(0,0,0,0)'; q.shadowBlur = q.shadowOffsetX = q.shadowOffsetY = 0; q.clearRect(0, 0, w, h); return q; }

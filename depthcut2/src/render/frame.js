@@ -20,7 +20,7 @@ import { loopAt, along, reveal, goesOut } from './moves.js';
 import { drawLight } from './light.js';
 import { levelOf, between, starred } from '../core/timed.js';
 import { narrow, expand } from './expand.js';
-import { shade } from './gl.js';
+import { glLost, onBack, shade } from './gl.js';
 import { drawPart, mkPt } from './parts.js'; import { shapeAt, trace } from '../core/mask.js'; import { cutOf, objOf, outlineOf } from '../core/cut.js'; import { focusAt, amount } from '../core/focus.js';
 import { quadOn, want3, ready3, isReal, inReal, backdrop, drawReal, shotCam, project, placeOf, bodyOf, ballHalf, touch3, pointOn, turned, farOf, axesOf } from './stage3.js';
 
@@ -414,7 +414,9 @@ const twiceSeen = new Map(); const again = (id, key) => { const y = twiceSeen.ge
 const STILLFX = new Set('glow shadow stroke blur color fill gradient halftone rgb rays pixel duo tint vig tex'.split(' ')), laid = new Map(); let laidPx = 0; const FX_OK = new Set([...EDGE_OK, 'layers', 'glide']);
 const dupe = (c) => { const o = document.createElement('canvas'); o.width = c.width; o.height = c.height; o.getContext('2d').drawImage(c, 0, 0); return o; };
 function lay(g, r, dx, dy, f) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); if (hasFilter) g.filter = 'none'; for (const o of r.ops) { g.globalAlpha = o.a; g.globalCompositeOperation = o.op; g.drawImage(o.c, r.px + (o.x - r.px) * f + dx, r.py + (o.y - r.py) * f + dy, o.w * f, o.h * f); } g.restore(); }
+onBack(() => { laid.clear(); laidPx = 0; prints.clear(); twiceSeen.clear(); });
 function keptFx(g, P, it, t, X, v, draw, late) {
+  if (glLost()) return false;
   if (X.final || X.thumb || X.mb || X.hlIn || !stillThing(it, X.media)) return false; for (const q in it) if (q[0] !== '_' && !FX_OK.has(q)) return false; const L = it.look; if (L.wig || L.tex || (L.rough && L.rough.on) || L.mblur || (it.layers || []).some((x) => x.on !== false && ((!STILLFX.has(x.type) && !(D.FXT2[x.type] && D.FXT2[x.type].worn && !(x.f && x.f.mv > 0))) || (x.type === 'tex' && x.f && x.f.boil > 0)))) return false;
   const G = geom(P, it, t, X.media, X.st), I = inout(it, t, X.nx), s = P.scenes[G.scene]; if (I.a < 0.999 || I.k !== 1 || I.dx || I.dy || I.rot || I.bl || I.wipe < 1 || I.sx !== 1 || (it.space === 'world' && s && s.lights && s.lights.on) || !(G.sc > 1e-3)) return false;
   const M = g.getTransform(), W = g.canvas.width, H = g.canvas.height, fast = NOW && NOW.fast, px = M.a * G.X + M.c * G.Y + M.e, py = M.b * G.X + M.d * G.Y + M.f, fr = fast ? '' : (px % 1).toFixed(2) + ',' + (py % 1).toFixed(2), id = (it._b || it.id) + '|' + nest + '|' + W + (it._s ?? ''), src = it.media && X.media.get(it.media);

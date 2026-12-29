@@ -6,7 +6,7 @@ import { plan as moPlan, planOpen as moOpen, mid as moMid } from './morph.js';
 import { shade as glShade, rgb3 } from '../render/gl.js';
 import { live, need as needLive } from '../render/live9.js';
 import { more } from '../render/fxmore.js';
-import { draw9, behind9, reach9, HL9 } from '../render/hl9.js';
+import { BEHIND, draw9, behind9, reach9, HL9 } from '../render/hl9.js';
 import { edges9, edgeReach } from '../render/edge9.js';
 import { worn9 } from '../render/worn9.js';
 import { callouts, cleanCo, coHalf, coBoxes, coFonts, CON, COFN, COFAM } from '../render/callout9.js';
@@ -472,7 +472,8 @@ let HLOV={none:'None',shine:'Shine sweep',flicker:'Flicker',pulse:'Glow pulse',t
 let HLSPOT={none:'None',dim:'Dim the rest',blur:'Blur the rest',pop:'Pop the part out'};
 function hlWin(el,h){const len=el.end-el.start,a=clamp(+h.at||0,0,len),d=+h.dur>0?Math.min(+h.dur,len-a):len-a;return[el.start+a,el.start+a+d]}
 function hlLive(h){return !!h.k9||h.edge!=='none'||h.ov!=='none'||(h.region&&h.spot!=='none')}
-function hlActive(el,t){return !isL(el)&&!isN(el)&&el.fx&&el.fx.some(h=>{const[a,b]=hlWin(el,h);return hlLive(h)&&t>=a&&t<=b})}
+const hlFits=(el,h)=>!isL(el)||!!h.region||!BEHIND.has(h.k9);
+function hlActive(el,t){return !isN(el)&&el.fx&&el.fx.some(h=>{const[a,b]=hlWin(el,h);return hlFits(el,h)&&hlLive(h)&&t>=a&&t<=b})}
 function rleEnc(bits){const out=[];let v=bits[0],n=0;for(let i=0;i<bits.length;i++){if(bits[i]===v)n++;else{out.push(n);v=bits[i];n=1}}out.push(n);return (bits[0]?'1':'0')+':'+out.join(',')}
 function rleDec(str,len){const k=str.indexOf(':'),a=new Uint8Array(len);let v=str[0]==='1',p=0;str.slice(k+1).split(',').forEach(n=>{n=+n;if(v)a.fill(1,p,p+n);p+=n;v=!v});return a}
 let maskCache=new Map();
@@ -494,9 +495,9 @@ function regionBox(r){const p=r.kind==='pts'?r.pts:regionPts(r);if(!p)return{x:r
 /** how far a new highlight has come in (0 … 1): softly in and softly out, but not where the thing itself comes or goes with it */
 function hlEnv(el,h,t){const[a,b]=hlWin(el,h),pen=/^(line|chalk|marker|ring|under)$/.test(h.k9),din=pen?.12:+h.din>0?+h.din:.45,end=Math.abs(b-el.end)<1e-3&&!(+h.dout>0),fo=+h.dout>0?+h.dout:.35;return clamp(Math.min((t-a)/din+(h.at>0||!end?0:.02),end?1:(b-t)/fo),0,1)}
 /** what is behind a highlighted thing steps back. Called before the thing is drawn */
-function hlBehind(g,el,t){for(const h of el.fx){if(!h.k9||h.region)continue;const[a,b]=hlWin(el,h);if(t<a||t>b)continue;const M=g.getTransform();behind9(g,h,hlEnv(el,h,t),Math.hypot(M.a,M.b)*Math.min(P.size[0],P.size[1])/1080)}}
+function hlBehind(g,el,t){if(isL(el))return;for(const h of el.fx){if(!h.k9||h.region)continue;const[a,b]=hlWin(el,h);if(t<a||t>b)continue;const M=g.getTransform();behind9(g,h,hlEnv(el,h,t),Math.hypot(M.a,M.b)*Math.min(P.size[0],P.size[1])/1080)}}
 let antsPat=null;
-function drawHL(g,el,t,o){const list=el.fx.filter(h=>{const[a,b]=hlWin(el,h);return hlLive(h)&&t>=a&&t<=b}),u9=Math.min(P.size[0],P.size[1])/1080;
+function drawHL(g,el,t,o){const list=el.fx.filter(h=>{const[a,b]=hlWin(el,h);return hlFits(el,h)&&hlLive(h)&&t>=a&&t<=b}),u9=Math.min(P.size[0],P.size[1])/1080;
  const ext=Math.max(0,...list.map(h=>h.k9?reach9(h)*u9:h.edge==='none'?0:(+h.edgeW||6)*(h.edge==='sticker'?2.4:h.edge==='glow'||h.edge==='neon'?3.2:1.6)));
  if(o.record){const G=elGeom(el,t);boxes.push({id:el.id,x0:G.X-G.bw,x1:G.X+G.bw,y0:G.Y-G.bh,y1:G.Y+G.bh})}
  const{x0,y0,w,h,M}=devBox(g,el,t,30+ext);if(w<2||h<2)return;
@@ -737,7 +738,7 @@ function gpuInit(){if(GPU.ok!==null)return GPU.ok;GPU.ok=false;if(GPU.off)return
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.disable(gl.BLEND);gl.clearColor(0,0,0,0);
   GPU.loc={H:gl.getUniformLocation(pr,'H'),S:gl.getUniformLocation(pr,'S'),T:gl.getUniformLocation(pr,'T')};gl.uniform1i(GPU.loc.T,0);
   try{const di=gl.getExtension('WEBGL_debug_renderer_info');GPU.name=String(di?gl.getParameter(di.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER)).replace(/^ANGLE \(|\)$/g,'')}catch(e){}
-  c.addEventListener('webglcontextlost',e=>{e.preventDefault();GPU.ok=false});c.addEventListener('webglcontextrestored',()=>{GPU.ok=null;GPU.gl=null;flushCaches('graphics chip restored')});
+  c.addEventListener('webglcontextlost',e=>{e.preventDefault();GPU.ok=false;setTimeout(()=>{if(GPU.gl&&GPU.gl.isContextLost()){GPU.ok=null;GPU.gl=null;flushCaches('graphics chip started again')}},1800)});c.addEventListener('webglcontextrestored',()=>{GPU.ok=null;GPU.gl=null;flushCaches('graphics chip restored')});
   Object.assign(GPU,{gl,c,v2,prog:pr,tex});GPU.ok=true}catch(e){console.warn('GPU drawing not available:',e);GPU.ok=false}return GPU.ok}
 function sqToQuad(P4){const[[x0,y0],[x1,y1],[x2,y2],[x3,y3]]=P4,dx1=x1-x2,dx2=x3-x2,dy1=y1-y2,dy2=y3-y2,sx=x0-x1+x2-x3,sy=y0-y1+y2-y3,den=dx1*dy2-dx2*dy1;if(Math.abs(den)<1e-9)return null;
  const gg=(sx*dy2-dx2*sy)/den,hh=(dx1*sy-sx*dy1)/den;return[[x1-x0+gg*x1,x3-x0+hh*x3,x0],[y1-y0+gg*y1,y3-y0+hh*y3,y0],[gg,hh,1]]}
@@ -1012,7 +1013,7 @@ function rigGLInit(){if(RGL.tried)return RGL.gl;RGL.tried=true;try{const c=docum
  const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,'attribute vec2 p;attribute vec2 t;attribute float a;uniform vec2 S;varying vec2 v;varying float va;void main(){v=t;va=a;gl_Position=vec4(p.x/S.x*2.0-1.0,1.0-p.y/S.y*2.0,0.0,1.0);}'));
  gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,'precision mediump float;uniform sampler2D T;varying vec2 v;varying float va;void main(){gl_FragColor=texture2D(T,v)*va;}'));gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))return null;
  const tex=gl.createTexture(),buf=gl.createBuffer();RGL.gl=gl;RGL.c=c;RGL.v2=v2;RGL.pr=pr;RGL.tex=tex;RGL.buf=buf;RGL.aP=gl.getAttribLocation(pr,'p');RGL.aT=gl.getAttribLocation(pr,'t');RGL.aA=gl.getAttribLocation(pr,'a');RGL.uS=gl.getUniformLocation(pr,'S');RGL.max=gl.getParameter(gl.MAX_TEXTURE_SIZE);
- c.addEventListener('webglcontextlost',e=>{e.preventDefault();RGL.gl=null;RGL.tried=true;RGL.texs=null});return gl}catch(e){console.warn('rig gl',e);RGL.gl=null;return null}}
+ c.addEventListener('webglcontextlost',e=>{e.preventDefault();RGL.gl=null;RGL.tried=true;RGL.texs=null;setTimeout(()=>{RGL.tried=false},1800)});return gl}catch(e){console.warn('rig gl',e);RGL.gl=null;return null}}
 function rigTex(gl,img){RGL.texs=RGL.texs||new Map();let t=RGL.texs.get(img);const v=img._rigv||0;if(t&&t.v===v){gl.bindTexture(gl.TEXTURE_2D,t.t);return}
  if(!t){if(RGL.texs.size>=10){const[k0,t0]=RGL.texs.entries().next().value;gl.deleteTexture(t0.t);RGL.texs.delete(k0)}t={t:gl.createTexture(),v:-1};RGL.texs.set(img,t)}
  gl.bindTexture(gl.TEXTURE_2D,t.t);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);
@@ -1645,7 +1646,7 @@ void main(){vec2 p=vec2(gl_FragCoord.x,sz.y-gl_FragCoord.y);float x=dot(p,n),r=d
    const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
    const mk=()=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);return t};tA=mk();tB=mk();
    gl.useProgram(prog);['TA','TB','sz','n','L2','off','s','R','shd','lit','bmix','bcol','tr','grn'].forEach(k=>U[k]=gl.getUniformLocation(prog,k));gl.uniform1i(U.TA,0);gl.uniform1i(U.TB,1);
-   c.addEventListener('webglcontextlost',e=>{e.preventDefault();X.ok=false;X.failed=true});X.ok=true}catch(e){console.warn('page turn on the GPU unavailable:',e);X.failed=true}return X.ok}
+   c.addEventListener('webglcontextlost',e=>{e.preventDefault();X.ok=false;X.failed=true;setTimeout(()=>{X.failed=false},1800)});X.ok=true}catch(e){console.warn('page turn on the GPU unavailable:',e);X.failed=true}return X.ok}
  X.draw=function(g,A,B,w,h,P2){if(!init())return false;if(c.width!==w)c.width=w;if(c.height!==h)c.height=h;gl.viewport(0,0,w,h);gl.useProgram(prog);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tA);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,A);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,tB);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,B);
   gl.uniform2f(U.sz,w,h);gl.uniform2f(U.n,P2.nx,P2.ny);gl.uniform2f(U.L2,P2.L2[0],P2.L2[1]);gl.uniform2f(U.off,P2.off[0],P2.off[1]);gl.uniform1f(U.s,P2.s);gl.uniform1f(U.R,P2.R);gl.uniform1f(U.shd,P2.shd);gl.uniform1f(U.lit,P2.lit);gl.uniform1f(U.bmix,P2.bmix);gl.uniform1f(U.tr,P2.tr||0);gl.uniform1f(U.grn,P2.grn==null?.5:P2.grn);gl.uniform3f(U.bcol,...P2.bcol);
