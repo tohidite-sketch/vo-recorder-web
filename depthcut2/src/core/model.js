@@ -11,6 +11,7 @@ import { aim, keepOn, nowOn, settle } from './focus.js';
 import { clamp } from './ease.js';
 import { valueAt, keyTimes, changeAt, setKey, glideAt } from './keys.js';
 import { flowAt, flows } from './flow.js';
+import { wayAt, begin as beginWay } from './way.js';
 import { inside } from './stretch.js';
 
 export const FORMAT = 6;
@@ -31,8 +32,8 @@ export const PROPS = {
 export const KEYS = Object.keys(PROPS);
 export const CAM = {
   x: { d: 0, n: 'Slide', min: -3000, max: 3000, step: 5, u: 'px' },
-  y: { d: 0, n: 'Rise', min: -2000, max: 2000, step: 5, u: 'px' },
-  z: { d: 0, n: 'Travel in', min: -5, max: 5, step: 0.01 },
+  y: { d: 0, n: 'Up and down', min: -2000, max: 2000, step: 5, u: 'px' },
+  z: { d: 0, n: 'Closer', min: -5, max: 5, step: 0.01 },
   zoom: { d: 50, n: 'Lens', min: 14, max: 200, step: 1, u: 'mm' },
   pan: { d: 0, n: 'Pan', min: -180, max: 180, step: 0.5, u: '°' },
   tilt: { d: 0, n: 'Tilt', min: -180, max: 180, step: 0.5, u: '°' },
@@ -95,7 +96,7 @@ const FADES = { op: 1, bri: 1, blur: 1 };
 /** captions: one text item that says another line at every moment. it.caps = { list: [{ a, b, w: [[word, from, to], …] }] }, on the project's clock. Gives the line at time t as a plain text item */
 export function capAt(it, t) { const L = it.caps.list; let lo = 0, hi = L.length - 1, l = null; while (lo <= hi) { const m = (lo + hi) >> 1; if (t < L[m].a) hi = m - 1; else if (t >= L[m].b) lo = m + 1; else { l = L[m]; break; } } return l && l.w.length ? { ...it, caps: null, text: l.w.map((w) => w[0]).join(' '), start: l.a, end: l.b, capw: l.w.map((w) => [w[1] - l.a, w[2] - l.a]) } : null; }
 /** glide: one flowing move through every keyframe of this item, instead of stopping at each */
-export function valuesAt(it, t) { const o = {}, G = it.glide; for (const q of KEYS) { const tr = it.k[q], d = it.a[q] ?? PROPS[q].d; const fl = !G && tr && flows(tr); let v = G && tr && tr.length > 1 ? glideAt(tr, t, d, G.begin && !FADES[q], G.end && !FADES[q] ? 3 : 0) : fl ? flowAt(tr, t, d) : valueAt(tr, t, d); if (!fl) { o[q] = v; continue; } if (q === 'op') v = clamp(v, 0, 1); else if (q === 'blur' || q === 'sc') v = Math.max(0, v); o[q] = v; } return o; }
+export function valuesAt(it, t) { const o = {}, G = it.glide, Y = it.way ? wayAt(it, t) : null; for (const q of KEYS) { if (Y && q in Y) { o[q] = q === 'sc' || q === 'sx' || q === 'sy' ? Math.max(0, Y[q]) : Y[q]; continue; } const tr = it.k[q], d = it.a[q] ?? PROPS[q].d; const fl = !G && tr && flows(tr); let v = G && tr && tr.length > 1 ? glideAt(tr, t, d, G.begin && !FADES[q], G.end && !FADES[q] ? 3 : 0) : fl ? flowAt(tr, t, d) : valueAt(tr, t, d); if (!fl) { o[q] = v; continue; } if (q === 'op') v = clamp(v, 0, 1); else if (q === 'blur' || q === 'sc') v = Math.max(0, v); o[q] = v; } return o; }
 /* ---- any other setting that moves: a track named '~' + where the value is, '~look.glow', '~tx.track', '~color' ---- */
 export const GEN = '~';
 const isGen = (q) => q.charCodeAt(0) === 126;
@@ -106,7 +107,7 @@ export const genGet = (it, path) => path.split('.').reduce((o, k) => (o == null 
 function genInto(c, src, path, v) { const P = path.split('.'); let o = c; for (let i = 0; i < P.length - 1; i++) { const k = P[i], was = o[k]; if (was == null || typeof was !== 'object') return; if (was === (src.get(o) || o)[k] || !src.has(was)) { const n = Array.isArray(was) ? [...was] : { ...was }; src.set(n, was); o[k] = n; } o = o[k]; } o[P.at(-1)] = v; }
 export const genPut = (it, path, v) => { const P = path.split('.'); let o = it; for (let i = 0; i < P.length - 1; i++) { if (o[P[i]] == null || typeof o[P[i]] !== 'object') return; o = o[P[i]]; } o[P.at(-1)] = v; };
 /** the value of one track at time t, the way the item passes through its keyframes */
-export function trackAt(it, tr, t, d) { if (!tr || !tr.length) return d; if (typeof tr[0].v !== 'number') return valueAt(tr, t, d); const G = it.glide; return G && tr.length > 1 ? glideAt(tr, t, d, false, 0) : flows(tr) ? flowAt(tr, t, d) : valueAt(tr, t, d); }
+export function trackAt(it, tr, t, d) { if (!tr || !tr.length) return d; if (typeof tr[0].v !== 'number') return valueAt(tr, t, d); if (it.way) { const q = tr === it.k.sx ? 'sx' : tr === it.k.sy ? 'sy' : null, Y = q && wayAt(it, t); if (Y && q in Y) return Y[q]; } const G = it.glide; return G && tr.length > 1 ? glideAt(tr, t, d, false, 0) : flows(tr) ? flowAt(tr, t, d) : valueAt(tr, t, d); }
 /** the item as it is at time t: every setting that moves has its value of that moment */
 export function at(it, t) {
   const k = it.k; if (!k) return it; let gen = false; for (const q in k) if (isGen(q)) { gen = true; break; }
@@ -218,7 +219,7 @@ export function splitScene(P, t) {
 export function joinScenes(P, i, j) {
   for (let n = i + 1; n <= j; n++) {
     const A = P.scenes[i], B = P.scenes[i + 1]; if (!B) break;
-    const d = A.dur, B2 = structuredClone(B); shiftCam(B2, d);
+    const d = A.dur, B2 = structuredClone(B); shiftCam(B2, d); if (A.cam.way || B2.cam.way) { beginWay(A.cam); beginWay(B2.cam); }
     if (B2.cam.on && A.cam.on) for (const q of CAMK) { const kb = B2.cam.k[q], va = valueAt(A.cam.k[q], d, A.cam.a[q]), vb = B2.cam.a[q]; if (kb || va !== vb) { A.cam.k[q] = (A.cam.k[q] || [{ t: 0, v: va }]).filter((k) => k.t < d); A.cam.k[q].push({ t: d - 1e-3, v: va }, { t: d, v: kb ? kb[0].v : vb, e: 'hold' }, ...(kb || []).filter((k) => k.t > d)); } }
     { const had = P.items.some((x) => x.who && x.who.scene === A.id); for (const x of P.items) if (!had && x.who && x.who.scene === B.id) x.who.scene = A.id; }
     A.moves.push(...B2.moves); A.out = B.out; A.dur = r3(A.dur + B.dur); P.scenes.splice(i + 1, 1);

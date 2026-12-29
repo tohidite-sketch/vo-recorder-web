@@ -111,4 +111,4 @@ export function cutSec(it, prop) {
 /* the way back works inside the tools too */
 hooks.free = (it) => unfollow([it]);
 hooks.cutSec = (it) => cutSec(it);
-hooks.undo = () => { if (!S || !A.mode || A.mode.k !== 'sel9') return false; back(); return true; };
+{ const more = hooks.undo; hooks.undo = () => { if (!S || !A.mode || A.mode.k !== 'sel9') return !!more && more(); back(); return true; }; }

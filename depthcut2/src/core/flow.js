@@ -3,8 +3,9 @@
 //   k.gs how much of its speed the move keeps at this key, 0 to 1 (1 when it is not there)
 //   k.z  this key only ended a pause; the pause is being glided through, so the key is passed over
 import { mix, progress, sortKeys, felt, feltSlope } from './keys.js';
+import { setNode, nodeOf, MID, OLD } from './way.js';
 export const GROUPS = { pos: ['Position', ['x', 'y']], sc: ['Scale', ['sc']], st: ['Width and height', ['sx', 'sy']], rot: ['Rotation', ['rot']], op: ['Opacity', ['op']], dz: ['Depth (Z)', ['dz']], tilt: ['3D turn', ['rx', 'ry']], blur: ['Blur', ['blur']], bri: ['Brightness', ['bri']] };
-export const CGROUPS = { move: ['Slide', ['x', 'y']], z: ['Travel', ['z']], lens: ['Lens', ['zoom']], turn: ['Pan and tilt', ['pan', 'tilt', 'roll']], focus: ['Focus', ['focus', 'fstop']] };
+export const CGROUPS = { move: ['Slide', ['x', 'y']], z: ['Closer', ['z']], lens: ['Lens', ['zoom']], turn: ['Turn', ['pan', 'tilt', 'roll']], focus: ['Focus', ['focus', 'fstop']] };
 /** the view of a map: where it looks, how close, how tilted and turned */
 export const MGROUPS = { place: ['Place', ['lon', 'lat']], zm: ['Zoom', ['zm']], tl: ['Tilt', ['tl']], tn: ['Turn', ['tn']] };
 /** styles that only exist on the internet map; the others can use it too */
@@ -61,8 +62,8 @@ export function gaps(o0, lo, hi, L) {
 }
 export function setGapAt(o, G, on, L) {
   perKey(o); for (const [q, tr] of num(o, L || usedGroups(o))) {
-    if (G.kind === 'start') { const i = FADE[q] ? -1 : startsAt(tr, G.b); if (i < 0) continue; if (on) { tr[i].g = 2; for (let n = 0; n < i; n++) tr[n].z = 1; } else { delete tr[i].g; for (let n = 0; n < i; n++) delete tr[n].z; } continue; }
-    if (G.kind === 'end') { const i = FADE[q] ? -1 : stopsAt(tr, G.a); if (i < 0) continue; if (on) { tr[i].g = isCam(o) ? 2 : 3; for (let n = i + 1; n < tr.length; n++) tr[n].z = 1; } else { delete tr[i].g; for (let n = i + 1; n < tr.length; n++) delete tr[n].z; } continue; }
+    if (G.kind === 'start') { const i = FADE[q] ? -1 : startsAt(tr, G.b); if (i < 0) continue; if (on) { tr[i].g = 2; for (let n = 0; n < i; n++) tr[n].z = 1; } else { delete tr[i].g; if (tr[i].m) delete tr[i].m.v; for (let n = 0; n < i; n++) delete tr[n].z; } continue; }
+    if (G.kind === 'end') { const i = FADE[q] ? -1 : stopsAt(tr, G.a); if (i < 0) continue; if (on) { tr[i].g = isCam(o) ? 2 : 3; for (let n = i + 1; n < tr.length; n++) tr[n].z = 1; } else { delete tr[i].g; if (tr[i].m) delete tr[i].m.v; for (let n = i + 1; n < tr.length; n++) delete tr[n].z; } continue; }
     /* in the middle: whatever moves next sets off where the last movement ended, so that nothing stands still */
     const n = startsAt(tr, G.b), b = tr[n]; if (!b) { if (!on) for (const k of tr) if (k.t > G.a + EPS && k.t < G.b + EPS) delete k.z; continue; }
     if (on) { let k = tr.find((x) => near(x.t, G.a)); if (!k) { k = { t: G.a, v: b.v, e: 'inout', w: 1 }; tr.push(k); } if (stopsAt(tr, G.a) >= 0) k.g = 1; for (const x of tr) if (x.t > G.a + EPS && x.t < G.b + EPS) x.z = 1; sortKeys(tr); }
@@ -71,10 +72,13 @@ export function setGapAt(o, G, on, L) {
 }
 /** a keyframe where one movement goes straight over into the next: null when there is none, otherwise whether it flows through */
 const both = (o, t, L) => num(o, L || usedGroups(o)).map(([, tr]) => [tr, tr.findIndex((k) => near(k.t, t))]).filter(([tr, i]) => i > 0 && i < tr.length - 1 && !same(tr[i - 1].v, tr[i].v) && !same(tr[i].v, tr[i + 1].v));
-export function through(o0, t, L) { const o = eachKey(o0), B = both(o, t, L); return B.length ? B.some(([tr, i]) => tr[i].g) : null; }
-export function setThrough(o, t, on, L) { perKey(o); for (const [tr, i] of both(o, t, L)) { delete tr[i].gs; if (on) tr[i].g = 1; else delete tr[i].g; } }
+export function through(o0, t, L) { if (o0.way && onWay(o0, t, L)) { const s = share(o0, t, L); return s == null ? null : s > 0; } const o = eachKey(o0), B = both(o, t, L); return B.length ? B.some(([tr, i]) => tr[i].g) : null; }
+/** movements in space use the way (core/way.js); only maps, fades and settings keep the plain switch */
+const onWay = (o, t, L) => !o.map && num(o, L || usedGroups(o)).some(([q, tr]) => !OLD[q] && q[0] !== '~' && tr.some((k) => near(k.t, t)));
+export function setThrough(o, t, on, L) { if (onWay(o, t, L)) return setNode(o, t, on ? { v: MID, c: 1, w: 0 } : { v: 0, c: 0, w: 0 }); perKey(o); for (const [tr, i] of both(o, t, L)) { delete tr[i].gs; if (on) tr[i].g = 1; else delete tr[i].g; } }
 /** how much of its speed it keeps at a keyframe between two movements: 0 a full stop, 1 it passes at full speed; null when there are not two movements */
-export function share(o0, t, L) { const o = eachKey(o0), B = both(o, t, L); return B.length ? Math.max(...B.map(([tr, i]) => (tr[i].g ? tr[i].gs ?? 1 : 0))) : null; }
-export function setShare(o, t, v, L) { perKey(o); for (const [tr, i] of both(o, t, L)) { delete tr[i].gs; if (v < 0.005) delete tr[i].g; else { tr[i].g = 1; if (v < 0.995) tr[i].gs = Math.round(v * 100) / 100; } } }
+const cornerAt = (o, t) => Object.values(o.k).some((tr) => tr.some((k) => near(k.t, t) && k.m && k.m.c > 0));
+export function share(o0, t, L) { const o = eachKey(o0), B = both(o, t, L); if (o.way && B.length && onWay(o, t, L)) return Math.min(1, Math.max(...B.map(([tr, i]) => nodeOf(tr[i], i, tr.length - 1).v)) / MID); return B.length ? Math.max(...B.map(([tr, i]) => (tr[i].g ? tr[i].gs ?? 1 : 0))) : null; }
+export function setShare(o, t, v, L) { if (onWay(o, t, L)) return setNode(o, t, { v: v * MID, w: 0, ...(v > 0.004 && !cornerAt(o, t) ? { c: 1 } : {}) }); perKey(o); for (const [tr, i] of both(o, t, L)) { delete tr[i].gs; if (v < 0.005) delete tr[i].g; else { tr[i].g = 1; if (v < 0.995) tr[i].gs = Math.round(v * 100) / 100; } } }
 /** the first and the last keyframe when there is no vacant part next to them: { kind, on } */
 export function edgeAt(o0, t, lo, hi, L) { const o = eachKey(o0), V = movesOf(o, L); if (!V.length) return null; const firm = num(o, L || usedGroups(o)).filter(([q]) => !FADE[q]), one = (kind, f, x) => { const K = firm.map(([, tr]) => tr[f(tr, x)]).filter(Boolean); return K.length ? { kind, a: x, b: x, on: K.some((k) => k.g) } : null; }; return near(t, V[0][0]) && V[0][0] - lo <= EPS ? one('start', startsAt, V[0][0]) : near(t, V.at(-1)[1]) && hi - V.at(-1)[1] <= EPS ? one('end', stopsAt, V.at(-1)[1]) : null; }

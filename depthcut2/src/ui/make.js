@@ -1,10 +1,11 @@
 // New things for the timeline: everything the Add tab can place at the playhead.
-import { A, commit, newSpan, select, emit } from './state.js';
+import { A, commit, newSpan, select, emit, hooks, item } from './state.js';
 import { toast } from './dom.js';
 import * as M from '../core/model.js';
 import * as D from '../pack/draw.js';
 import { view_ as view, setEnv } from '../pack/env.js';
-import { marksOf } from '../pack/marks.js';
+import { marksOf, MSTY } from '../pack/marks.js';
+import { geom, render } from '../render/frame.js';
 import { fixItem, mkHL } from '../pack/upgrade.js';
 import { newModel } from '../pack/model.js';
 import { setFree } from './selbar.js';
@@ -25,7 +26,10 @@ export function light(k) { const [a, b] = span(k === 'flash' ? 1.2 : 0), [W, H] 
 const MKT = { circle: 0.8, circle2: 1.2, box: 0.9, brack: 0.7, star: 1, wave: 0.8, scrub: 0.8, line2: 0.7, cross: 0.5, tick: 0.45, rays: 0.5, strike: 0.35 };
 /** the strokes of a ready mark: the first one, and the others after it */
 export const strokes = (kind, hw) => { const [pts, ...more] = marksOf(kind, hw); return more.length ? { pts, more } : { pts }; };
-export function mark(kind, pts, at, name) { const [a, b] = span(), hl = kind === 'hl'; return put(M.mkItem('mark', a, b, { name: name || D.MKN[kind], mk: { kind, ...(pts ? { pts } : strokes(kind)), color: hl ? '#ffd21f' : A.pen.mark || '#e0322a', w: hl ? 34 : 10, ink: A.pen.mink || 'marker', din: MKT[kind] || 0.55 }, a: at || {}, look: hl ? { blend: 'multiply' } : {}, space: 'screen' }), 'Added a mark'); }
+export function mark(kind, pts, at, name) { const [a, b] = span(), hl = kind === 'hl', st = A.pen.mst && MSTY[A.pen.mst] ? A.pen.mst : 'bold', it = M.mkItem('mark', a, b, { name: name || D.MKN[kind], mk: { kind, ...(pts ? { pts } : strokes(kind)), color: hl ? '#ffe01f' : st === 'chalk' ? '#ffffff' : A.pen.mark || '#ff2a1c', ...(hl ? { w: 50, ink: 'marker' } : MSTY[st][1]), din: MKT[kind] || 0.55 }, a: at || {}, look: hl ? { blend: 'multiply' } : {}, space: 'screen' }); fixItem(it); if (hl) onDark(it); return put(it, 'Added a mark'); }
+/** a highlighter looks at what lies under it: on something dark it glows and turns light words dark, on paper it works like ink */
+hooks.under = () => { const it = item(); if (it && it.type === 'mark' && it.mk && it.mk.kind === 'hl') onDark(it); };
+export function onDark(it) { try { if (it.mk.bg) { if (it.mk.bg === 'dark') it.mk.dk = 1; else delete it.mk.dk; return; } const P = A.P, t = Math.max(it.start, Math.min(it.end - 1e-3, A.t)), G = geom(P, it, t, A.media), k = 160 / P.size[0], c = document.createElement('canvas'); c.width = 160; c.height = Math.round(P.size[1] * k); const was = it.hidden; it.hidden = true; try { render(c.getContext('2d', { willReadFrequently: true }), P, t, { media: A.media, draft: true, thumb: true, mbl: 0 }); } finally { if (was) it.hidden = was; else delete it.hidden; } const w = Math.max(2, G.hw * G.sc * k * 1.6), h = Math.max(2, G.hh * G.sc * k), x = Math.round(Math.max(0, G.X * k - w / 2)), y = Math.round(Math.max(0, G.Y * k - h / 2)), d = c.getContext('2d').getImageData(x, y, Math.round(w), Math.round(h)).data; const L = []; for (let i = 0; i < d.length; i += 4) L.push((d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) / 255); L.sort((a, b) => a - b); /* the words are the smaller part, so the middle value is what lies behind them */ const dk = L[L.length >> 1] < 0.68; if (!!it.mk.dk !== dk) { if (dk) it.mk.dk = 1; else delete it.mk.dk; return true; } } catch (e) { console.warn('highlighter', e); } return false; }
 export function callout(kind) { if (kind === 'contrast') return emit('selpart', { spot: 1 }); const big = kind === 'big'; if (big) kind = 'label'; const [a, b] = span(), W = A.P.size[0], k = W / 1920, z = (n) => Math.round(n * k), C = { focus: { pts: [[-420 * k, -60 * k], [420 * k, 60 * k]], rad: z(320) }, text: { text: 'The court said the order was *not valid* and set it aside.', tw: z(1100), fs: z(70) }, rings: { text: 'Water rose to 5 feet', r1: z(330), pole: z(260), fs: z(46) }, tape: { text: '26 July 2005', fs: z(66) }, label: big ? { st: 'big', text: 'Dabbawala', sub: 'Mumbai, 26 July 2005', fs: z(118), tx: z(-760), ty: 0 } : { text: 'Name or thing', sub: 'A second line for a short fact', fs: z(56), tx: z(-560), ty: z(190) } }; return put(M.mkItem('callout', a, b, { name: big ? 'Big label' : D.CON[kind], co: D.cleanCo({ v: 2, kind, ...C[kind] }), space: 'screen', out: { k: 'fade', d: 0.4 }, a: { tape: { x: 0.74, y: 0.78 }, rings: { x: 0.7, y: 0.74 }, label: { x: big ? 0.73 : 0.72, y: big ? 0.5 : 0.36 } }[kind] || {} }), 'Added a callout'); }
 export function character(o = {}) { const [a, b] = span(); return put(M.mkItem('char', a, b, { name: 'Character', size: Math.round(A.P.size[1] * 0.72), a: { x: 0.5, y: 0.54 }, cb: { parts: [] }, rig: { kind: 'parts', mode: 'place', show: true }, ...structuredClone(o) }), 'Added a character'); }
 /** a big model says so once, in plain words */
