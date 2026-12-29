@@ -4,7 +4,7 @@ import * as M from '../core/model.js';
 import * as D from '../pack/draw.js';
 import { render } from '../render/frame.js';
 import { mkHL } from '../pack/upgrade.js';
-import { BEHIND, HL9 } from '../render/hl9.js';
+import { HL9 } from '../render/hl9.js';
 import { h, icon } from './dom.js';
 import { moving, film } from './motion.js';
 import { own } from './cards.js';
@@ -42,7 +42,7 @@ let open = false, cat = 'ready'; try { cat = localStorage.getItem('dc2-fxcat') |
 export const picking = () => open; export const setPicking = (v, c) => { open = v; if (c) cat = c; };
 /** the groups to choose from and what is in the one that is open. pick: (entry), tile: how one looks, mine: own looks, pickPic: opens the list of the person's pictures, redo: draws it again */
 export function picker(it, { pick, mine, pickPic, tools, tile, grid, redo }) {
-  const G0 = groups(), G = it && it.plate ? { ...G0, hl: [G0.hl[0], Object.fromEntries(Object.entries(G0.hl[1]).map(([n, L]) => [n, L.filter((x) => !BEHIND.has(x.hl))]))] } : G0, T = { ...Object.fromEntries(Object.entries(G).map(([k, [n]]) => [k, n])), ...(mine.length ? { mine: 'My own' } : {}) }, one9 = tile || ((n, f, im, ic) => h('div.mvt', null, h('button', { type: 'button', title: n, onclick: f }, im || h('i.mv0', null, icon(ic || 'img')), h('span', null, n)))), rows9 = grid || ((...k) => h('div.mvg.tr', null, k)), L = (Q) => rows9(Q.map((x) => one9(x.n, (e) => pick(x, e), fxPic(x), 'fx')));
+  const G0 = groups(), G = G0, T = { ...Object.fromEntries(Object.entries(G).map(([k, [n]]) => [k, n])), ...(mine.length ? { mine: 'My own' } : {}) }, one9 = tile || ((n, f, im, ic) => h('div.mvt', null, h('button', { type: 'button', title: n, onclick: f }, im || h('i.mv0', null, icon(ic || 'img')), h('span', null, n)))), rows9 = grid || ((...k) => h('div.mvg.tr', null, k)), L = (Q) => rows9(Q.map((x) => one9(x.n, (e) => pick(x, e), fxPic(x), 'fx')));
   if (!T[cat]) cat = 'ready'; const go = redo || (() => emit('sel')), body = cat === 'mine' ? [rows9(mine.map((p) => { const x = { n: p.name, L: p.L, R: p.L.map((q) => [q.type, q.f, q.blend, q.amt]) }; return one9(p.name, (e) => pick(x, e), fxPic(x), 'fx'); })), tools] : Array.isArray(G[cat][1]) ? [L(G[cat][1]), cat === 'paper' && pickPic && rows9(one9('Use my own picture', pickPic, null, 'img'))] : Object.entries(G[cat][1]).map(([n, Q]) => [h('div.sub', null, n), L(Q)]);
   if (tile) return h('div.fxpick.inadd', null, h('div.pad', null, h('select.sel', { 'aria-label': 'Kind of effect', onchange: (e) => { cat = e.target.value; try { localStorage.setItem('dc2-fxcat', cat); } catch { /* not remembered */ } go(); } }, Object.entries(T).map(([k, n]) => h('option', { value: k, selected: k === cat }, n)))), body);
   return h('div.fxpick', null, h('div.cats', null, Object.entries(T).map(([k, n]) => h('button', { type: 'button', cls: k === cat ? 'on' : '', onclick: () => { cat = k; try { localStorage.setItem('dc2-fxcat', k); } catch { /* not remembered */ } go(); } }, n))), body);

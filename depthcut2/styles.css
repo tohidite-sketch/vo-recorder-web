@@ -683,3 +683,6 @@ html[data-ui=touch] .car::after { content: ""; position: absolute; inset: -5px -
 .al9 .seg button { padding: 0 2px; font-size: 12.5px; white-space: nowrap; }
 html[data-ui=touch] .railt { width: 22px; }
 html[data-ui=touch] .railt::after { content: ""; position: absolute; inset: -8px -6px -8px -14px; }
+.gr9s.held :is(.gq,.gn):not(.on){opacity:.3}.gr9s.fine .on{stroke-dasharray:3 2.5}.gr9s{touch-action:none}button.cv9{padding:2px 7px;margin:-2px -7px -2px 0;border-radius:6px;font:inherit;font-weight:650;color:var(--ink)}button.cv9:hover{background:var(--ctl)}input.cv9{width:58px;text-align:right}
+.s9g .ib:disabled{opacity:.35}
+.run9{display:grid;place-items:center;flex:none;opacity:.7}.run9 svg.i{width:15px;height:15px}

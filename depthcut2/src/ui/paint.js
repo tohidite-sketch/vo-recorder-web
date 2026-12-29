@@ -21,8 +21,8 @@ export function pasteLook(L, W = on9) {
     if (W.adj && it.type === 'image' && clip.type === 'image') { it.adj = cp(clip.adj); if (!it.adj) delete it.adj; }
     if (W.fx && it.type !== 'part' && it.type !== 'fx' && clip.type !== 'part') { it.layers = cp(clip.layers); if (!it.layers) delete it.layers; const own = (it.hl || []).filter((x) => x.region); it.hl = [...own, ...cp(clip.hl)]; if (!it.hl.length) delete it.hl; }
     if ((W.move || W.io) && !lay && it.k && !it.caps) giveMotion(it, clip.m, { move: W.move, io: W.io && it.type !== 'mark' && it.type !== 'ink' });
-    if (W.size && !lay) { if (same && it.type !== 'group' && it.size && clip.size) it.size = clip.size; if (it.k && !it.plate) for (const q of ['sc', 'sx', 'sy']) if (clip.v[q] != null) set(it, q, clip.v[q]); }
-    if (W.place && !lay && it.k && !it.plate) for (const q of ['x', 'y', 'rot']) if (clip.v[q] != null) set(it, q, clip.v[q]); if (W.depth && !lay && it.k && !it.plate && it.space === 'world') { it.depth = clip.depth; if (clip.v.dz != null) set(it, 'dz', clip.v.dz); }
+    if (W.size && !lay) { if (same && it.type !== 'group' && it.size && clip.size && !!it.plate === clip.size < 9) it.size = clip.size; if (it.k) for (const q of ['sc', 'sx', 'sy']) if (clip.v[q] != null) set(it, q, clip.v[q]); }
+    if (W.place && !lay && it.k) for (const q of ['x', 'y', 'rot']) if (clip.v[q] != null) set(it, q, clip.v[q]); if (W.depth && !lay && it.k && it.space === 'world') { it.depth = clip.depth; if (clip.v.dz != null) set(it, 'dz', clip.v.dz); }
   }
   commit(L.length > 1 ? `Painted ${L.length} items` : 'Painted like ' + (M.byId(A.P, clip.from) ? nameOf(M.byId(A.P, clip.from)) : 'the other item')); return true;
 }

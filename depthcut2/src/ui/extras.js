@@ -49,7 +49,7 @@ export function addPart(name) {
 export function blast() { const [a, b] = newSpan(), put = (n, k, o, x) => { const it = M.mkItem('part', a, b, { name: n, space: 'world', pt: mkPt(k, o), ...(x || {}) }); it.in = { k: 'none', d: 0.3 }; it.out = { k: 'none', d: 0.3 }; A.P.items.push(it); return it; }; const s = item(), from = s && canSend(s) ? { from: 'obj', obj: s.id } : { from: 'point' }; const L = [put('Sparks of the blast', 'spark', { ...from, burst: 1, n: 260, spread: 360, life: 1.5, pre: false }), put('Ash after the blast', 'ash', { n: 230, wind: 40, pre: false }), put('Embers', 'ember', { n: 70 })]; select([L[1].id]); commit('Added ash after a blast'); }
 export const partTiles = (tile) => [...Object.entries(SETUPS).map(([n, [k, o, x]]) => tile(n, () => addPart(n), partPic(k, o, x, n), 'fx')), tile('Ash after a blast', blast, partPic('ash', { n: 300 }, null, 'Ash after a blast'), 'fx')];
 /** can particles come out of this? */
-const canSend = (x) => !!x && !x.caps && !x.on && !x.plate && !x.ins && !['fx', 'adj', 'part', 'legacy', 'nul'].includes(x.type) && !x.who;
+const canSend = (x) => !!x && !x.caps && !x.on && !x.ins && !['fx', 'adj', 'part', 'legacy', 'nul'].includes(x.type) && !x.who;
 export function partSec(it, prop) {
   const q = it.pt, Q = KINDS[q.k], N = (n, p, k) => plain(n, p, q, k), pt = q.from === 'point' || q.from === 'obj', o = q.obj && M.byId(A.P, q.obj), re = (l) => commit(l);
   const objs = () => A.P.items.filter((x) => canSend(x) && x.start < it.end && x.end > it.start && !x.parent);
@@ -60,7 +60,7 @@ export function partSec(it, prop) {
 }
 
 /* ---- the repeater ---- */
-export const canRepeat = (it) => !!it && !it.caps && !it.on && !it.main && !it.who && !it.plate && !it.ins && !['fx', 'adj', 'part', 'nul', 'legacy', 'light'].includes(it.type);
+export const canRepeat = (it) => !!it && !it.caps && !it.on && !it.main && !it.who && !it.ins && !['fx', 'adj', 'part', 'nul', 'legacy', 'light'].includes(it.type);
 export const REPS = {
   'Army in rows': { k: 'grid', n: 60, cols: 10, back: 0.55, gx: 0.35, gy: 0.2, stag: true, rnd: 0.06, rs: 0.05, lag: 0.6 }, Crowd: { k: 'grid', n: 90, cols: 14, back: 0.4, gx: -0.1, gy: 0.05, stag: true, rnd: 0.55, rs: 0.28, rr: 3, mix: true, lag: 1.5 }, 'Circle of flags': { k: 'circle', n: 12, r: 1.9, face: true, every: 0.06 },
   'A row': { k: 'row', n: 5 }, 'A grid': { k: 'grid', n: 20, cols: 5 }, 'Fading trail': { k: 'row', n: 8, gx: -0.55, mid: false, ds: 0.45, dop: 0.05 }, Fan: { k: 'circle', n: 9, sweep: 150, a0: -165, r: 1.5, face: true }, 'One by one': { k: 'row', n: 6, every: 0.18 },
@@ -95,7 +95,7 @@ export function repeatSec(it) {
 /* ---- one thing inside another ---- */
 export const isHolder = (it) => !!(it && it.hold);
 /** can a go inside b? */
-export const fits = (a, b) => !!a && !!b && a !== b && holds(b) && !a.caps && !a.plate && !a.main && !a.who && !a.on && !a.hold && !a.cut && !a.ins && a.parent !== b.id && ['image', 'text', 'shape', 'chart', 'map', 'group', 'ink', 'mark', 'callout', 'char'].includes(a.type) && !(a.type === 'image' && a.m3) && a.type !== 'group';
+export const fits = (a, b) => !!a && !!b && a !== b && holds(b) && !a.caps && !a.main && !a.who && !a.on && !a.hold && !a.cut && !a.ins && a.parent !== b.id && ['image', 'text', 'shape', 'chart', 'map', 'group', 'ink', 'mark', 'callout', 'char'].includes(a.type) && !(a.type === 'image' && a.m3) && a.type !== 'group';
 /** makes it fill the holder: without empty corners, or whole when it is words */
 function fill9(k, h0) { const t = Math.max(h0.start, Math.min(h0.end - 1e-3, A.t)), [rw, rh] = roomOf(A.P, h0, t), free = { ...k, parent: null, ins: null, space: 'screen', a: { ...k.a, sc: 1, sx: 1, sy: 1, rot: 0 }, k: {} }, G = geom(A.P, free, Math.max(k.start, Math.min(k.end - 1e-3, t)), A.media), whole = k.type === 'text' || k.type === 'shape' || k.type === 'ink' || k.type === 'mark'; const s = whole ? Math.min((rw * 1.5) / Math.max(1, G.hw), (rh * 1.5) / Math.max(1, G.hh)) * 0.66 : Math.max(rw / Math.max(1, G.hw), rh / Math.max(1, G.hh)) * 1.01; Object.assign(k.a, { x: 0.5, y: 0.5, sc: M.r3(s), rot: 0 }); for (const q of ['x', 'y', 'sc', 'rot']) delete k.k[q]; k.ins = { ...(k.ins || {}), hw: M.r3(rw), hh: M.r3(rh) }; }
 export function putIn(k, b, label) { if (!fits(k, b)) return false; if (k.fo) delete k.fo; if (k.fp) { delete k.fp; delete k.k['~fp.p']; } k.parent = b.id; k.space = 'screen'; k.depth = 0; k.hidden = false; b.hold = b.hold || { soft: 0 }; k.ins = {}; fill9(k, b); if (k.start < b.start) { const d = b.start - k.start; k.trim = k.type === 'image' ? (k.trim || 0) + d : k.trim; k.start = b.start; } if (k.end > b.end || k.end <= k.start) k.end = b.end; const I = A.P.items, n = I.indexOf(b); I.splice(I.indexOf(k), 1); I.splice(I.indexOf(b), 0, k); void n; if (label !== false) { select([b.id]); commit(label || `Put ${nameOf(k)} inside ${nameOf(b)}`); } return true; }

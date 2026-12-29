@@ -4,6 +4,7 @@ import { KEY } from './look.js';
 import { A, on, emit, select, commit, item, items, copySel, paste, clipped, duplicate, removeSel, groupSel, sceneI, redraw, inside } from './state.js';
 import { target, pickAt, openGroup } from './groups.js';
 import * as M from '../core/model.js';
+import { canRun, isRun, through } from './through.js';
 import { geom, hit } from '../render/frame.js';
 import { h, fill, cap, icon, ib, menu, toast, finger, touch, drag, enter } from './dom.js';
 import { addNull, followMenu } from './link.js';
@@ -22,19 +23,19 @@ export function mountSel(o) { V = o; bar = h('div.selb', { role: 'toolbar', 'ari
 export const rowSlot = () => (slot = h('div.sels'));
 
 /* ---- fixed on the screen, or free in the scene ---- */
-const canFix = (i) => !i.bh && !i.caps && !i.who && !i.on && !i.plate && i.type !== 'fx' && (i.type !== 'adj' || (hasArea(i) && !i.fo)) && !i.ins && i.type !== 'group' && i.type !== 'legacy' && !(i.lt && i.lt.full);
+const canFix = (i) => !i.bh && !i.caps && !i.who && !i.on && i.type !== 'fx' && (i.type !== 'adj' || (hasArea(i) && !i.fo)) && !i.ins && i.type !== 'group' && i.type !== 'legacy' && !(i.lt && i.lt.full);
 /** an effect layer that works in an oval, a box or a shape of its own; one on the whole picture never moves anyway */
 function hasArea(i) { return !!(i.ar && i.ar.k); }
 export const fixable = (L) => L.flatMap((i) => (i.type === 'group' ? inside(i.id) : [i])).filter(canFix);
 export const isFixed = (L) => { const Q = fixable(L); return Q.length > 0 && Q.every((i) => i.space === 'screen'); };
-export function setFixed(L, v) { const Q = fixable(L); if (!Q.length) return; for (const i of Q) if ((i.space === 'screen') !== v) keepPlace(i, () => { i.space = v ? 'screen' : 'world'; if (v) i.depth = 0; }); commit(v ? 'Fixed on the screen' : 'Free in the scene'); toast(v ? 'Fixed on screen: the camera never moves it.' : 'Free: the camera can move past it.'); emit('sel'); }
+export function setFixed(L, v, quiet) { const Q = fixable(L); if (!Q.length) return; for (const i of Q) if ((i.space === 'screen') !== v) keepPlace(i, () => { i.space = v ? 'screen' : 'world'; if (v) i.depth = 0; }); if (quiet) return; commit(v ? 'Fixed on the screen' : 'Free in the scene'); toast(v ? 'Fixed on screen: the camera never moves it.' : 'Free: the camera can move past it.'); emit('sel'); }
 /** something new stands free in the scene, just where it was put on the screen */
 export function setFree(i) { if (canFix(i) && i.space === 'screen' && !i.stick) keepPlace(i, () => { i.space = 'world'; }); }
 
 export function ungroup(g) { const L = A.P.items.filter((k) => k.parent === g.id); L.forEach((k) => rehome(k, g.parent || null)); A.P.items = A.P.items.filter((k) => k !== g); select(L.map((k) => k.id)); commit('Ungrouped'); } on('ungroup', ungroup);
 /* ---- choosing several ---- */
 export function setMany(v) { A.many = v; if (v && A.tool !== 'pick') A.tool = 'pick'; if (v) toast('Tap everything you want, or drag a box around it.'); emit('tools'); drawSel(); }
-export const allHere = () => { const i = sceneI(); select(A.P.items.filter((x) => (x.parent || null) === (A.inG || null) && M.homeOf(A.P, x) === i && !x.locked && !x.caps && !x.who && x.type !== 'fx' && !x.plate && !x.main).map((x) => x.id)); };
+export const allHere = () => { const i = sceneI(); select(A.P.items.filter((x) => (x.parent || null) === (A.inG || null) && M.homeOf(A.P, x) === i && !x.locked && !x.caps && !x.who && x.type !== 'fx' && !x.main).map((x) => x.id)); };
 /** drags a box; everything it touches is selected */
 export function boxSelect(e, x, y, add) {
   const had = add ? [...A.sel] : []; let on_ = false; drag(e, { slop: 6, move: (dx, dy) => { on_ = true; const k = V.S(); box = [Math.min(x, x + dx / k), Math.min(y, y + dy / k), Math.max(x, x + dx / k), Math.max(y, y + dy / k)]; redraw(); }, cancel: () => { box = null; redraw(); }, up: () => { const b = box; box = null; if (!on_ || !b) { if (!add) select([], true); return redraw(); } const L = A.P.items.filter((i) => !i.locked && !i.hidden && !i.caps && !i.who && !i.on && !i.plate && !i.main && i.type !== 'fx' && i.type !== 'group' && A.t >= i.start && A.t < i.end).filter((i) => { const G = geom(A.P, i, A.t, A.media), r = (G.rot * Math.PI) / 180, w = Math.abs(G.hw * G.sc * Math.cos(r)) + Math.abs(G.hh * G.sc * Math.sin(r)), q = Math.abs(G.hw * G.sc * Math.sin(r)) + Math.abs(G.hh * G.sc * Math.cos(r)); return G.X + w > b[0] && G.X - w < b[2] && G.Y + q > b[1] && G.Y - q < b[3]; }).map((i) => (target(i) || {}).id).filter(Boolean); select([...new Set([...had, ...L])], !L.length && !had.length); redraw(); } });
@@ -60,7 +61,7 @@ let sig = '';
 export function drawSel(force) {
   if (!bar) return; const L = items(), n = L.length, out = !slot || !slot.isConnected || !slot.getClientRects().length && !slot.parentNode.getClientRects().length, busy = out && (A.playing || !!A.mode || A.tool !== 'pick'), show = A.P && !A.deck && !busy && !A.camOver && !A.brush && (n > 0 || A.many || (chip && clipped() > 0)), at = out ? dock : slot; if (bar.parentNode !== at) at.append(bar);
   dock.style.display = show && out ? '' : 'none'; bar.style.display = show ? '' : 'none'; if (!show) { sig = ''; return; }
-  const s = [A.sel.join(), A.many, chip, isFixed(L), n === 1 && focused(L[0]), L.map((i) => (i.fo ? i.fo.id : '') + i.locked + !!i.mo + !!i.hold + !!i.ins + hasArea(i)).join(), clipped(), touch(), out].join('|'); if (s !== sig || force) { const fresh = !sig; sig = s; fill(bar, ...content(L, n, out)); if (fresh) enter(bar, 'rise'); } if (out) placeIt();
+  const s = [A.sel.join(), isRun(L), A.many, chip, isFixed(L), n === 1 && focused(L[0]), L.map((i) => (i.fo ? i.fo.id : '') + i.locked + !!i.mo + !!i.hold + !!i.ins + hasArea(i)).join(), clipped(), touch(), out].join('|'); if (s !== sig || force) { const fresh = !sig; sig = s; fill(bar, ...content(L, n, out)); if (fresh) enter(bar, 'rise'); } if (out) placeIt();
 }
 function content(L, n, out) {
   const head = A.many && h('div.sbh', null, h('b', null, n ? `${n} selected` : finger() ? 'Tap what you want' : 'Click what you want'), h('button.btn', { type: 'button', cls: 'ghost', onclick: allHere }, 'Everything'), h('button.btn.key', { type: 'button', onclick: () => setMany(false) }, 'Done'));
@@ -69,17 +70,18 @@ function content(L, n, out) {
   if (open) row.push(cap(it.hold ? 'layers' : 'group', 'Open', () => openGroup(it), { tip: it.hold ? 'Work on what is inside (double-click)' : 'Open the group: work on its parts (double-click)' }));
   if (it && it.type === 'adj' && hasArea(it) && it.fo) row.push(cap('fix', 'Fixed on screen', () => toast('This layer follows an object. Turn the link off first.'), { short: 'Fixed', tip: 'This layer follows an object. Turn the link off first' }));
   if (F.length) row.push(cap('fix', 'Fixed on screen', () => setFixed(L, !fx), { on: fx, short: 'Fixed', tip: 'Fixed on screen: the camera never moves it, like a subtitle' }));
-  if (n > 1) row.push(cap('group', 'Group', () => groupSel() || toast('Pick at least two things that are not backdrops.'), { tip: 'Group: make these one item (Ctrl+G)' }), cap('nul', 'Null', () => addNull(L), { tip: 'Null: move these together, keep them separate' }), cap('stair', 'One by one', () => emit('onebyone'), { short: '1 by 1', tip: 'They start one after another' }));
-  else if (it && free && !open && it.type !== 'fx' && it.type !== 'adj' && it.type !== 'part' && !it.ins && !it.main && !it.plate) row.push(cap('link', it.fo ? 'Following' : 'Follow', (e) => followMenu(e.currentTarget, L), { on: it.fo ? true : null, short: 'Follow', tip: it.fo ? 'It goes along with something. Press to change that' : 'Go along with a null or another item' }));
+  if (canRun(L)) { const r9 = isRun(L); row.push(cap('runall9', r9 ? 'Only in this scene' : 'Run through all scenes', () => through(L, !r9), { on: r9, short: 'All scenes', tip: r9 ? 'It runs through all scenes. Press to keep it only in this one' : 'Its bar runs through every scene, and it has its own place in each' })); }
+  if (n > 1) row.push(cap('group', 'Group', () => groupSel() || toast('Pick at least two things that can be together.'), { tip: 'Group: make these one item (Ctrl+G)' }), cap('nul', 'Null', () => addNull(L), { tip: 'Null: move these together, keep them separate' }), cap('stair', 'One by one', () => emit('onebyone'), { short: '1 by 1', tip: 'They start one after another' }));
+  else if (it && free && !open && it.type !== 'fx' && it.type !== 'adj' && it.type !== 'part' && !it.ins && !it.main) row.push(cap('link', it.fo ? 'Following' : 'Follow', (e) => followMenu(e.currentTarget, L), { on: it.fo ? true : null, short: 'Follow', tip: it.fo ? 'It goes along with something. Press to change that' : 'Go along with a null or another item' }));
   if (it && canFocus(it)) row.push(cap('target', 'Focus', () => focusOn(it), { on: focused(it), tip: focused(it) ? 'It is in focus. Press for Focus off from here on' : 'The camera focuses on this from the playhead on. Everything nearer or farther goes soft' }));
   if (n === 2 && pairOf(L)) row.push(cap('layers', 'Inside', putTogether, { tip: 'Put one inside the other: the picture shows only in the words or the shape' }));
   if (it && it.ins) row.push(cap('out', 'Take out', () => takeOut(it), { tip: 'Take it out again, in the same place' }));
   if (it && it.type === 'group') row.push(cap('ungroup', 'Ungroup', () => ungroup(it), { tip: 'Take the group apart. Everything stays where it is' }));
   if (canMorph(it)) row.push(cap('morph', 'Change shape', (e) => emit('reshape', e.currentTarget, it), { on: it.mo ? true : null, short: 'Change', tip: 'Change shape: this shape turns into another one' }));
   if (it && isReal(it)) row.push(cap('ground', 'To ground', (e) => dropMenu(e.currentTarget, it), { short: 'Ground', tip: 'Down to the ground, at once or with a fall' }));
-  if (free) row.push(cap('copy', 'Copy', () => { if (copySel()) { chip = true; toast('Copied. Paste stands here when nothing is selected.'); } }, { tip: 'Copy (Ctrl+C)' }), n === 1 && cap('dup', 'Duplicate', duplicate, { short: 'Double', tip: 'Make a second one (Ctrl+D)' }), cap('trash', 'Delete', removeSel, { tip: 'Delete (Del)' }));
+  if (free) row.push(cap('copy', 'Copy', () => { if (copySel()) { chip = true; toast('Copied. Paste stands here when nothing is selected.'); } }, { tip: 'Copy (Ctrl+C)' }), cap('trash', 'Delete', removeSel, { tip: 'Delete (Del)' }));
   if (out) row.push(cap('dots', 'More', (e) => { const r = e.currentTarget.getBoundingClientRect(); emit('menu', { x: r.left, y: r.top - 8 }); }));
-  const k = row.filter(Boolean); return [head, k.length > 0 && h('div.sbr', { style: { '--n': String(k.length > 6 && !out ? Math.ceil(k.length / 2) : Math.max(4, k.length)) } }, k)];
+  const k = row.filter(Boolean); return [head, k.length > 0 && h('div.sbr', { style: { '--n': String(k.length > 5 && !out ? Math.ceil(k.length / 2) : Math.max(4, k.length)) } }, k)];
 }
 /** small steps with a finger, and the helpers of a keyboard: at the top of the Move tab */
 export const preciseSec = () => (finger() && !A.space ? h('section.sec.prc', null, h('h4', null, 'Precise'), h('div.sbr', { style: { '--n': '4' } }, step('prev', 'Left a little', -2, 0), step('next', 'Right a little', 2, 0), step('up', 'Up a little', 0, -2), step('down', 'Down a little', 0, 2)), h('div.sbr', { style: { '--n': '4' } }, flip('line', 'Straight', 'minus', 'Moves only across or only up and down'), flip('step', 'Steps', 'stair', 'Turns in steps of 15°'), flip('mid', 'Middle', 'center', 'Grows from its middle'), flip('snap', 'Snap', 'magnet', 'Holds on to the middle of the picture'))) : null);

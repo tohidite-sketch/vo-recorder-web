@@ -131,7 +131,7 @@ const OPEN = ['line', 'check'], r4 = (v) => Math.round(v * 1e4) / 1e4;
 /** what it is, as far as turning into something else goes: 'shut' an outline, 'open' a line with two ends, 'frame' a photo or video, or nothing */
 export function morphKind(it) {
   if (!it || it.locked) return null; if (it.type === 'shape' && it.sh && !it.dr) return it.shape === 'pen' ? (it.sh.closed && (it.sh.nodes || []).length > 2 ? 'shut' : 'open') : it.shape === 'land' ? (it.sh.open ? 'open' : 'shut') : OPEN.includes(it.shape) ? 'open' : 'shut';
-  if (it.type === 'image' && it.media && !it.m3 && !it.main && !it.plate && !it.who && !it.rig) { const a = A.media.get(it.media); return a && (a.kind === 'image' || a.kind === 'video') ? 'frame' : null; }
+  if (it.type === 'image' && it.media && !it.m3 && !it.main && !it.who && !it.rig) { const a = A.media.get(it.media); return a && (a.kind === 'image' || a.kind === 'video') ? 'frame' : null; }
   if (it.type === 'mark' && it.mk && it.mk.kind !== 'hl' && it.mk.pts.length > 1) return 'open'; if (it.type === 'ink' && it.strokes.length === 1 && !it.strokes[0].hl && it.strokes[0].pts.length > 2) return closedInk(it.strokes[0].pts) ? 'shut' : 'open'; return null;
 }
 export const canMorph = (it) => !!morphKind(it);
@@ -193,7 +193,7 @@ export function mySec(it) {
 }
 /* ---- several things, one after another ---- */
 export function stagger(L, gapS, base) { L.forEach((i, n) => { const s = M.r3(Math.min(base + n * gapS, i.end - 0.1)), d = s - i.start; if (Math.abs(d) < 1e-6) return; for (const q in i.k) for (const k of i.k[q]) k.t = M.r3(k.t + d); i.start = s; }); }
-export function oneByOne(L) { L = L.filter((x) => !x.locked && !x.caps && !x.main && !x.plate); if (L.length < 2) return toast('Select at least two things first.'); const base = Math.min(...L.map((i) => i.start)); stagger(L, 0.15, base); commit('One after another'); seek(base); emit('playfor', 0.15 * L.length + 1); toast('They start 0.15 s after each other. Change it in the panel on the right.'); }
+export function oneByOne(L) { L = L.filter((x) => !x.locked && !x.caps && !x.main); if (L.length < 2) return toast('Select at least two things first.'); const base = Math.min(...L.map((i) => i.start)); stagger(L, 0.15, base); commit('One after another'); seek(base); emit('playfor', 0.15 * L.length + 1); toast('They start 0.15 s after each other. Change it in the panel on the right.'); }
 /* ---- how a move runs, in plain words ---- */
 export const FEEL = { inout: 'Soft', 'bz(0.7,0,0.1,1)': 'Fast', spring: 'Bounce', linear: 'Steady' };
 export const feelPic = (k) => film('feel:' + k, () => feel1(k));

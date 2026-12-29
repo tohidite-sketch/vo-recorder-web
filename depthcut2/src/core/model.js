@@ -75,14 +75,15 @@ export function mkItem(type, start, end, o = {}) {
   return it;
 }
 export function mkProject(o = {}) {
-  return Object.assign({ app: 'Depth Cut', format: FORMAT, nz: 1, /* nearer things are in front */ ov2: 1, /* overlays keep to the order of the rows */ name: 'Untitled', size: [1920, 1080], fps: 30, shutter: 0.5, camBlur: true, scenes: [mkScene({ name: 'Scene 1' })], items: [], markers: [], comments: [], voice: null, main: null, chars: [], styles: [] }, o);
+  return Object.assign({ app: 'Depth Cut', format: FORMAT, nz: 1, /* nearer things are in front */ ov2: 1, free: 1, /* backgrounds are ordinary pictures */ /* overlays keep to the order of the rows */ name: 'Untitled', size: [1920, 1080], fps: 30, shutter: 0.5, camBlur: true, scenes: [mkScene({ name: 'Scene 1' })], items: [], markers: [], comments: [], voice: null, main: null, chars: [], styles: [] }, o);
 }
 
 /* ---- time ---- */
 export function starts(P) { const a = []; let t = 0; for (const s of P.scenes) { a.push(t); t += s.dur; } a.total = t; return a; }
 export const total = (P) => P.scenes.reduce((n, s) => n + s.dur, 0);
 export function sceneAt(P, t) { let e = 0; for (let i = 0; i < P.scenes.length; i++) { e += P.scenes[i].dur; if (t < e - 1e-6) return i; } return Math.max(0, P.scenes.length - 1); }
-export const homeOf = (P, it) => sceneAt(P, it.start + NEAR);
+/** the scene something is in. What runs through several scenes is in the one that is looked at */
+export const homeOf = (P, it) => { const r = clock.any && runOf(P, it); if (!r) return sceneAt(P, it.start + NEAR); const i = clock.side ?? sceneAt(P, clock.t ?? clock.now ?? 0); return Math.max(sceneAt(P, r.start + NEAR), Math.min(sceneAt(P, r.end - 0.02), i)); };
 export const frame = (P, t) => Math.round(t * P.fps) / P.fps;
 
 /* ---- values ---- */
@@ -122,7 +123,7 @@ export function atAll(P, t) { let any = false; const L = P.items.map((i) => { co
 export const poseTimes = (o) => keyTimes(Object.values(o.k));
 
 /** change a property at time t (keys it when the item is animated) */
-export function setProp(o, q, t, v, { auto = false, start = 0, table = PROPS } = {}) {
+export function setProp(o, q, t, v, { auto = false, start = 0, table = PROPS } = {}) { if (o.old9 && ['x', 'y', 'sc', 'rot', 'sx', 'sy'].includes(q)) delete o.old9;
   const g = isGen(q), tr = o.k[q] || (o.k[q] = []), old = valueAt(tr, t, g ? genGet(o, q.slice(1)) : o.a[q] ?? table[q].d);
   if (!changeAt(tr, t, old, v, { poseTimes: poseTimes(o), autoKey: auto, start })) g ? genPut(o, q.slice(1), v) : (o.a[q] = v);
   if (!tr.length) delete o.k[q];
@@ -199,20 +200,21 @@ function syncMain0(P) {
 }
 
 /** captions belong to the voice, not to a scene: they always span the video */
-export function syncCaps(P) { const T = total(P); for (const i of P.items) if (i.caps) { i.start = 0; i.end = t3(T); i.parent = null; } }
+export function syncCaps(P) { syncRuns(P); const T = total(P); for (const i of P.items) if (i.caps) { i.start = 0; i.end = t3(T); i.parent = null; } }
 /** music that runs to the end of the video follows its length */
 export function syncSound(P) { const T = total(P); for (const s of P.sounds || []) if (s.full) s.d = r3(Math.max(0.1, T - s.at)); }
 
 /* ---- scene edits ---- */
 /** shift everything that begins at or after time T */
-export function ripple(P, T, dt) { for (const s of P.sounds || []) if (s.kind === 'fx' && s.at >= T - NEAR) s.at = r3(s.at + dt); for (const it of P.items) { if (!it.caps && it.start >= T - NEAR) shiftItem(it, dt); } for (const m of P.markers) if (m.t >= T - NEAR) m.t = r3(m.t + dt); for (const c of P.comments) if (c.t >= T - NEAR) c.t = r3(c.t + dt); }
+export function ripple(P, T, dt, more) { /* more: a scene came in between; long bars over that place take it in */ const long = clock.any || P.items.some((x) => x.run) ? runSet(P) : null; if (long) for (const x of P.items) if (long.has(x.id)) { if (more && x.start < T - NEAR && x.end > T + NEAR) x.end = t3(x.end + dt); } for (const s of P.sounds || []) if (s.kind === 'fx' && s.at >= T - NEAR) s.at = r3(s.at + dt); for (const it of P.items) { if (!it.caps && it.start >= T - NEAR && !(it.run && it.run.a)) shiftItem(it, dt); } for (const m of P.markers) if (m.t >= T - NEAR) m.t = r3(m.t + dt); for (const c of P.comments) if (c.t >= T - NEAR) c.t = r3(c.t + dt); }
 function shiftCam(s, dt, drop) { for (const q in s.cam.k) s.cam.k[q].forEach((k) => (k.t += dt)); s.moves.forEach((m) => (m.at += dt)); if (drop) s.moves = s.moves.filter((m) => m.at + m.dur > 0 || /^(goto|around|fly|path)$/.test(m.k)); /* after these the camera stays where it went */ }
 export function splitScene(P, t) {
   const a = starts(P), i = sceneAt(P, t), s = P.scenes[i], u = frame(P, t - a[i]), min = 1 / P.fps;
   if (u < min || s.dur - u < min) return -1;
   const n = structuredClone(s); n.id = uid('s'); n.cont = s.id; n.dur = s.dur - u; s.dur = u; n.name = s.name; { const on = nowOn(s.cam, u); shiftCam(n, -u, true); if (on && on.id) { if (n.cam.k.focus) keepOn(n.cam, 0, on); else aim(n.cam, 0, n.cam.a.focus, on.id, on.n); } settle(n.cam); settle(s.cam); } s.out = cutOut();
   P.scenes.splice(i + 1, 0, n);
-  for (const it of [...P.items]) if (it.plate && it.start < a[i] + u - NEAR && it.end > a[i] + u + NEAR) { const c = structuredClone(it); c.id = uid('i'); c.start = t3(a[i] + u); it.end = t3(a[i] + u); for (const k of n.cam.k.focus || []) if (k.id === it.id) k.id = c.id; P.items.splice(P.items.indexOf(it) + 1, 0, c); }
+  for (const x of P.items) if (x.run && x.run.at && x.run.at[s.id]) x.run.at[n.id] = { ...x.run.at[s.id] };
+  for (const it of [...P.items]) if (it.plate && !runOf(P, it) && it.start < a[i] + u - NEAR && it.end > a[i] + u + NEAR) { const c = structuredClone(it); c.id = uid('i'); c.start = t3(a[i] + u); it.end = t3(a[i] + u); for (const k of n.cam.k.focus || []) if (k.id === it.id) k.id = c.id; P.items.splice(P.items.indexOf(it) + 1, 0, c); }
   for (const it of [...P.items]) if (it.who && it.who.scene === s.id) { const c = structuredClone(it); c.id = uid('i'); c.who.scene = n.id; P.items.splice(P.items.indexOf(it) + 1, 0, c); }
   return i + 1;
 }
@@ -227,8 +229,8 @@ export function joinScenes(P, i, j) {
 }
 export function removeScene(P, i) {
   if (P.scenes.length < 2) return false;
-  const a = starts(P)[i], d = P.scenes[i].dur, gone = new Set(P.items.filter((x) => !x.caps && x.start >= a - NEAR && x.start < a + d - NEAR).map((x) => x.id));
-  P.items = P.items.filter((x) => !gone.has(x.id)); for (const it of P.items) { if (gone.has(it.parent)) it.parent = null; if (!it.caps && it.start < a && it.end > a) it.end = t3(Math.max(a, it.end - d)); }
+  const a = starts(P)[i], d = P.scenes[i].dur, long = runSet(P), gone = new Set(P.items.filter((x) => !x.caps && !(long.has(x.id) && x.end > a + d + NEAR) && x.start >= a - NEAR && x.start < a + d - NEAR).map((x) => x.id));
+  P.items = P.items.filter((x) => !gone.has(x.id)); for (const it of P.items) { if (gone.has(it.parent)) it.parent = null; if (!it.caps && it.start < a && it.end > a) it.end = t3(Math.max(a, it.end - d)); else if (long.has(it.id) && it.start >= a - NEAR && it.start < a + d - NEAR) { it.start = a; it.end = t3(it.end - d); } }
   if (P.sounds) P.sounds = P.sounds.filter((x) => x.kind !== 'fx' || x.at < a - NEAR || x.at >= a + d - NEAR); P.scenes.splice(i, 1); ripple(P, a + d, -d); return true;
 }
 export function resizeScene(P, i, dur) {
@@ -240,8 +242,56 @@ export function resizeScene(P, i, dur) {
 }
 export function duplicateScene(P, i) {
   const a = starts(P)[i], s = P.scenes[i], n = structuredClone(s), end = a + s.dur, map = {}; n.id = uid('s'); n.name = s.name + ' copy'; const aim = n.moves;
-  const cp = P.items.filter((x) => !x.caps && x.start >= a - NEAR && x.start < end - NEAR).map((x) => structuredClone(x)), sn = (P.sounds || []).filter((x) => x.kind === 'fx' && x.at >= a - NEAR && x.at < end - NEAR).map((x) => ({ ...x, id: uid('n'), at: r3(x.at + s.dur) })); ripple(P, end, s.dur); if (sn.length) P.sounds.push(...sn); P.scenes.splice(i + 1, 0, n);
-  cp.forEach((c) => { map[c.id] = uid('i'); }); aim.forEach((m) => { if (m.el) m.el = map[m.el] || m.el; }); cp.forEach((c) => { c.id = map[c.id]; if (c.who) { if (c.who.scene) c.who.scene = n.id; c.who.of = map[c.who.of] || c.who.of; } c.parent = map[c.parent] || c.parent; if (c.stick) c.stick = { ...c.stick, id: map[c.stick.id] || c.stick.id }; if (c.on) c.on = { ...c.on, id: map[c.on.id] || c.on.id }; for (const q of ['fo', 'fp']) if (c[q]) c[q] = { ...c[q], id: map[c[q].id] || c[q].id }; for (const q of ['cut', 'ar']) if (c[q] && c[q].of) c[q].of = map[c[q].of] || c[q].of; shiftItem(c, s.dur); P.items.push(c); }); for (const k of n.cam.k.focus || []) if (k.id) k.id = map[k.id] || k.id; if (n.cam.fo) n.cam.fo = { ...n.cam.fo, id: map[n.cam.fo.id] || n.cam.fo.id };
+  const long = runSet(P), cp = P.items.filter((x) => !x.caps && !long.has(x.id) && x.start >= a - NEAR && x.start < end - NEAR).map((x) => structuredClone(x)), sn = (P.sounds || []).filter((x) => x.kind === 'fx' && x.at >= a - NEAR && x.at < end - NEAR).map((x) => ({ ...x, id: uid('n'), at: r3(x.at + s.dur) })); ripple(P, end, s.dur, true); if (sn.length) P.sounds.push(...sn); P.scenes.splice(i + 1, 0, n);
+  cp.forEach((c) => { map[c.id] = uid('i'); }); aim.forEach((m) => { if (m.el) m.el = map[m.el] || m.el; }); cp.forEach((c) => { c.id = map[c.id]; if (c.who) { if (c.who.scene) c.who.scene = n.id; c.who.of = map[c.who.of] || c.who.of; } c.parent = map[c.parent] || c.parent; if (c.stick) c.stick = { ...c.stick, id: map[c.stick.id] || c.stick.id }; if (c.on) c.on = { ...c.on, id: map[c.on.id] || c.on.id }; for (const q of ['fo', 'fp']) if (c[q]) c[q] = { ...c[q], id: map[c[q].id] || c[q].id }; for (const q of ['cut', 'ar']) if (c[q] && c[q].of) c[q].of = map[c[q].of] || c[q].of; shiftItem(c, s.dur); P.items.push(c); }); for (const x of P.items) if (x.run && x.run.at && x.run.at[s.id]) { const q = x.run.at[s.id]; x.run.at[n.id] = { ...q, a: map[q.a] || q.a }; } for (const k of n.cam.k.focus || []) if (k.id) k.id = map[k.id] || k.id; if (n.cam.fo) n.cam.fo = { ...n.cam.fo, id: map[n.cam.fo.id] || n.cam.fo.id };
+}
+/* ---- things that run through several scenes: one bar, and its own place among the rows in every scene ----
+   it.run = { a: 1 from the start of the video, z: 1 to its end, d: 'top' | 'low' where it stands in a scene that knows nothing else, at: { scene: { a: the row right under it ('' = none), n: how many rows are under it } }, T: how long the video was } */
+/** the moment that is looked at, for what is in more than one scene. side: the scene that is being drawn */
+export const clock = { t: null, side: null, any: false };
+/** what something belongs to, one step up: its group, what it was cut out of, or the object its mask goes along with */
+const hangsOn = (x) => x.parent || (x.who && x.who.of) || (x.on && x.on.id) || (x.fo && (x.cut || (x.ar && x.ar.k === 'cut')) && x.fo.id) || null;
+/** the thing with the long bar that it belongs to (often itself), or null */
+export function runOf(P, it) { if (!clock.any) return null; let q = it; for (let n = 0; q && n < 9; n++) { if (q.run) return q; const id = hangsOn(q); q = id ? byId(P, id) : null; } return null; }
+/** it and everything that hangs on it, in the order of the rows */
+export function blockOf(P, r) { const S = new Set([r.id]); for (let n = 0, more = true; more && n < 9; n++) { more = false; for (const x of P.items) { const h = !S.has(x.id) && hangsOn(x); if (h && S.has(h)) { S.add(x.id); more = true; } } } return P.items.filter((x) => S.has(x.id)); }
+/** everything that belongs to long bars: scenes that come, go or move leave it alone */
+export function runSet(P) { const S = new Set(); for (const r of P.items) if (r.run) for (const x of blockOf(P, r)) S.add(x.id); return S; }
+const spanOfScene = (P, i) => { const a = starts(P)[i]; return [a, a + P.scenes[i].dur]; }, inSpan = (x, a, b) => x.start < b - 1e-3 && x.end > a + 1e-3;
+/** the project with its rows in the order they have in scene i. Without long bars it is the project itself */
+export function ordered(P, i) {
+  clock.any = P.items.some((x) => x.run); if (!clock.any || !P.scenes[i]) return P; const sid = P.scenes[i].id, R = P.items.filter((x) => x.run), B = new Map(R.map((r) => [r, blockOf(P, r)])), all = new Set([...B.values()].flat()); let L = P.items.filter((x) => !all.has(x)); const [a, b] = spanOfScene(P, i), base = new Set(L), row = (x) => base.has(x) && !x.caps && !x.parent && !x.on && !x.who && inSpan(x, a, b);
+  const after = (id) => { let n = -1; const t = byId(P, id); if (!t) return -1; const S = new Set(blockOf(P, t).map((x) => x.id)); L.forEach((x, k) => { if (S.has(x.id)) n = k; }); return n; }, put = (r, at) => { L.splice(at, 0, ...B.get(r)); wait.delete(r); }, wait = new Set(R), firstRow = () => 0;
+  for (const r of [...R].reverse()) { const p = r.run.at && r.run.at[sid]; if (p ? p.a === '' : r.run.d === 'low') put(r, firstRow()); } for (let n = 0, more = true; more && n < 60; n++) { more = false; for (const r of [...wait]) { const p = r.run.at && r.run.at[sid]; if (!p || !p.a) continue; const k = after(p.a); if (k >= 0) { put(r, k + 1); more = true; } } }
+  for (const r of [...wait]) { const p = r.run.at && r.run.at[sid]; if (!p) { put(r, L.length); continue; } /* the row under it was deleted: it keeps to as many rows as before */ let k = 0, n = 0; L.forEach((x, j) => { if (row(x) && n < p.n) { n++; k = j + 1; } }); put(r, k); } return { ...P, items: L };
+}
+/** notes where the long bars stand in scene i when its rows are in the order of L */
+export function placeRuns(P, i, L) { const s = P.scenes[i], [a, b] = spanOfScene(P, i), pos = (id) => L.findIndex((x) => x.id === id), top = (x) => !x.caps && !x.on && !x.who && inSpan(x, a, b) && (!x.parent || !byId(P, x.parent)) && !(x.fo && (x.cut || (x.ar && x.ar.k === 'cut')) && byId(P, x.fo.id)); for (const r of P.items) { if (!r.run || !inSpan(r, a, b)) continue; const own = new Set(blockOf(P, r).map((x) => x.id)); let under = '', n = 0; for (let k = 0; k < pos(r.id); k++) { const x = L[k]; if (own.has(x.id) || !top(x)) continue; under = x.id; if (!x.run) n++; } r.run.at = { ...(r.run.at || {}), [s.id]: { a: under, n } }; } }
+/** what runs along: a bar that ended with r ends with it again */
+function along(P, r, s0, e0) { for (const x of blockOf(P, r)) { if (x === r) continue; if (Math.abs(x.start - s0) < 0.05) x.start = r.start; if (Math.abs(x.end - e0) < 0.05) x.end = r.end; } }
+/** the thing that gets the long bar when it is asked for `it` */
+export const runRoot = (P, it) => { let q = it; for (let n = 0; q && n < 9; n++) { const id = hangsOn(q), up = id && byId(P, id); if (!up || up.main) return up && up.main ? null : q; q = up; } return q; };
+export const canRun = (P, it) => { const r = it && runRoot(P, it); return !!r && !r.caps && !r.main && r.type !== 'legacy'; };
+/** it runs through the whole video from now on. i: the scene it is in */
+export function runThrough(P, it, i) {
+  const r = runRoot(P, it), L = ordered(P, i).items, [a, b] = spanOfScene(P, i), k = L.indexOf(r), rows = L.filter((x) => !x.caps && !x.parent && !x.on && !x.who && inSpan(x, a, b) && !blockOf(P, r).includes(x)), below = rows.filter((x) => L.indexOf(x) < k).length, d = below * 2 >= rows.length && rows.length && below ? 'top' : rows.length ? 'low' : r.plate || r.depth > 0.3 ? 'low' : 'top'; const s0 = r.start, e0 = r.end, B = blockOf(P, r), dt = -r.start; for (const x of B) shiftItem(x, dt);
+  const T = t3(total(P)), e1 = r.end; r.start = 0; r.end = T; r.run = { a: 1, z: 1, d, at: {}, T }; void s0; void e0; along(P, r, 0, e1); clock.any = true; placeRuns(P, i, L); return r;
+}
+/** it is only in scene i again, at the place it has there */
+export function onlyHere(P, it, i) { const r = runOf(P, it); if (!r) return; const L = ordered(P, i).items, [a, b] = spanOfScene(P, i), e0 = r.end, B = blockOf(P, r); for (const x of B) shiftItem(x, a - r.start); const e1 = r.end; r.end = t3(b); delete r.run; along(P, r, r.start, e1); void e0; for (const x of B) if (x.end > r.end) x.end = r.end; for (const x of B) if (x.start > r.end - 0.05) x.start = r.start; P.items = L; clock.any = P.items.some((x) => x.run); return r; }
+/** after every change: bars that go to the end of the video still do, unless their end was pulled away */
+export function syncRuns(P) {
+  clock.any = false; const T = t3(total(P)); for (const r of P.items) { const R = r.run; if (!R) continue; clock.any = true; const s0 = r.start, e0 = r.end, same = R.T == null || Math.abs(R.T - T) < 0.004; if (same) { R.a = r.start < 0.04 ? 1 : 0; R.z = Math.abs(r.end - T) < 0.04 || r.end > T ? 1 : 0; } if (R.a) r.start = 0; if (R.z) r.end = T; R.T = T; if (r.start !== s0 || r.end !== e0) along(P, r, s0, e0); if (R.at) for (const id of Object.keys(R.at)) if (!P.scenes.some((s) => s.id === id)) delete R.at[id]; }
+  for (const r of P.items) if (r.lap) lapped(r);
+}
+/** a video that begins again when it is over: its pieces are laid one after the other up to the end of its bar. it.lap = { base: its pieces once, len } */
+export function lapped(it) { const { base, len } = it.lap, need = it.end - it.start; if (!(len > 0.2)) return; const o = []; for (let n = 0; n * len < need + 0.05 && n < 400; n++) for (const p of base) o.push({ ...p, t: r3(p.t + n * len) }); it.pcs = o; it.trim = 0; }
+/** a full picture that has nothing behind it: it stays behind everything, and never lets the frame run empty */
+export function atBack(P, it) { if (it.low) return true; const n = P.items.indexOf(it), z = it.depth || 0, F = P.size[0] * 1.3889; for (let i = 0; i < P.items.length; i++) { const x = P.items[i]; if (x === it || x.hidden || x.caps || x.who || x.on || x.ins || x.bh || ['fx', 'adj', 'group', 'nul', 'light', 'legacy', 'part'].includes(x.type) || x.start >= it.end - 1e-3 || x.end <= it.start + 1e-3) continue; if (x.space !== 'world') { if (i < n && !x.parent) return false; continue; } const y = (x.depth || 0) + ((x.a && x.a.dz) || 0) / F; if (y > z + 1e-4 || (Math.abs(y - z) <= 1e-4 && i < n)) return false; } return true; }
+/** backgrounds used to be something special. They are pictures like all others now, which fill the frame and stand at the back; what was made before looks the same */
+export function freePlates(P) {
+  const S = starts(P); for (const it of P.items) { if (!it.plate) continue; const i = sceneAt(P, it.start + NEAR), b = t3(S[i] + P.scenes[i].dur); if (it.end > b + 1e-3) it.end = b; else if (it.end < b - 1e-3 && !it.main && (!it.out || it.out.k === 'none')) it.end = b; } const pl = P.items.filter((x) => x.plate && !x.parent), rest = P.items.filter((x) => !pl.includes(x)); P.items = [...pl.sort((p, q) => (q.depth || 0) - (p.depth || 0)), ...rest];
+  P.scenes.forEach((s, i) => { const f = pl.filter((x) => sceneAt(P, x.start + NEAR) === i)[0]; if (f) { f.old9 = 1; if (!atBack(P, f)) f.low = 1; } }); return P;
 }
 /** depth 0..1 for the colour scale: 0 near, 1 far */
 export const depthN = (z) => clamp((Math.atan(z * 1.1) / Math.PI + 0.5 - 0.22) / 0.7, 0, 1);

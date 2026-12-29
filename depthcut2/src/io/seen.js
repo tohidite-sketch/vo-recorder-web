@@ -10,3 +10,6 @@ export async function personIn(img) {
 }
 /** both, one after the other. What cannot be found stays out */
 export async function seen(img) { const o = {}; try { o.person = await personIn(img); } catch (e) { console.warn(e); } try { o.depth = await depthIn(img); } catch (e) { console.warn(e); } stopAi(); return o; }
+
+/** the picture gets ready for the finder of objects. After this, ai('pick', …) answers quickly */
+export async function readPicture(d, w, h) { const L = await Promise.all([0, 1].map(async (i) => { const f = await fetch(`ai/pick-${i}.bin`); if (!f.ok) throw new Error('A file of the app is missing.'); return new Uint8Array(await f.arrayBuffer()); })); await ai('openPick', L, L.map((x) => x.buffer)); await ai('readPick', [d, w, h]); return true; }

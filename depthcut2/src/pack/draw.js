@@ -6,7 +6,7 @@ import { plan as moPlan, planOpen as moOpen, mid as moMid } from './morph.js';
 import { shade as glShade, rgb3 } from '../render/gl.js';
 import { live, need as needLive } from '../render/live9.js';
 import { more } from '../render/fxmore.js';
-import { BEHIND, draw9, behind9, reach9, HL9 } from '../render/hl9.js';
+import { draw9, behind9, reach9, HL9 } from '../render/hl9.js';
 import { edges9, edgeReach } from '../render/edge9.js';
 import { worn9 } from '../render/worn9.js';
 import { callouts, cleanCo, coHalf, coBoxes, coFonts, CON, COFN, COFAM } from '../render/callout9.js';
@@ -472,7 +472,7 @@ let HLOV={none:'None',shine:'Shine sweep',flicker:'Flicker',pulse:'Glow pulse',t
 let HLSPOT={none:'None',dim:'Dim the rest',blur:'Blur the rest',pop:'Pop the part out'};
 function hlWin(el,h){const len=el.end-el.start,a=clamp(+h.at||0,0,len),d=+h.dur>0?Math.min(+h.dur,len-a):len-a;return[el.start+a,el.start+a+d]}
 function hlLive(h){return !!h.k9||h.edge!=='none'||h.ov!=='none'||(h.region&&h.spot!=='none')}
-const hlFits=(el,h)=>!isL(el)||!!h.region||!BEHIND.has(h.k9);
+const hlFits=()=>true;
 function hlActive(el,t){return !isN(el)&&el.fx&&el.fx.some(h=>{const[a,b]=hlWin(el,h);return hlFits(el,h)&&hlLive(h)&&t>=a&&t<=b})}
 function rleEnc(bits){const out=[];let v=bits[0],n=0;for(let i=0;i<bits.length;i++){if(bits[i]===v)n++;else{out.push(n);v=bits[i];n=1}}out.push(n);return (bits[0]?'1':'0')+':'+out.join(',')}
 function rleDec(str,len){const k=str.indexOf(':'),a=new Uint8Array(len);let v=str[0]==='1',p=0;str.slice(k+1).split(',').forEach(n=>{n=+n;if(v)a.fill(1,p,p+n);p+=n;v=!v});return a}

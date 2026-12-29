@@ -1,7 +1,7 @@
 // Fills in and checks everything the drawing library reads, whether a project comes from Depth Cut 1, from version 2.0 or from this one.
 import * as D from './draw.js';
 import { newModel, V0, P0 } from './model.js';
-import { cutOut, syncMain, LOOK, TX, mkItem, starts, t3 } from '../core/model.js';
+import { cutOut, syncMain, LOOK, TX, mkItem, starts, t3, freePlates } from '../core/model.js';
 import { view_, setEnv } from './env.js';
 const SH2 = { polygon: 'poly' }, OUT2 = { black: 'fadeblack', flash: 'fadewhite' };
 const HL = { region: null, edge: 'glow', edgeC: '#ffd21f', edgeW: 8, ov: 'shine', ovC: '#ffffff', spot: 'none', at: 0, dur: 0, speed: 1, din: 0, dout: 0 };
@@ -53,5 +53,5 @@ export function upgrade(P) {
   P.main = P.main || null; P.chars = P.chars || []; P.styles = P.styles || [];
   for (const s of P.scenes) { let o = s.out || {}; if (o.type === 'lcut' || o.type === 'jcut') o = { ...o, type: 'cut', snd: o.snd || { k: o.type[0], d: 0.7 } }; s.out = Object.assign(cutOut(), o, { type: OUT2[o.type] || o.type || 'cut' }); if (['left', 'right', 'up', 'down'].includes(o.dir) && !('edge' in o)) { s.out.tdir = o.dir; s.out.dir = 'auto'; } if (s.lights) s.lights = D.cleanLights(s.lights); }
   lampsOf(P);
-  const wasF = new Set(P.items.filter((x) => x.type === 'fx')); P.items.forEach(fixItem); if (!P.ov2) { /* overlays used to lie over everything, on whichever row they were */ P.ov2 = 1; const F = (x) => wasF.has(x); P.items = [...P.items.filter((x) => !F(x) && !x.caps), ...P.items.filter(F), ...P.items.filter((x) => x.caps)]; } syncMain(P); setEnv({ P }); for (const it of P.items) if (it.type === 'char') D.charSync(view_(it)); return P;
+  const wasF = new Set(P.items.filter((x) => x.type === 'fx')); P.items.forEach(fixItem); if (!P.ov2) { /* overlays used to lie over everything, on whichever row they were */ P.ov2 = 1; const F = (x) => wasF.has(x); P.items = [...P.items.filter((x) => !F(x) && !x.caps), ...P.items.filter(F), ...P.items.filter((x) => x.caps)]; } if (!P.free) { P.free = 1; freePlates(P); } syncMain(P); setEnv({ P }); for (const it of P.items) if (it.type === 'char') D.charSync(view_(it)); return P;
 }

@@ -1,7 +1,7 @@
 // Real 3D: a scene in which the objects have true depth. 3D models, pictures and text stand in one space and are seen by one camera.
 // World: x to the right, y down, z away from the camera, in project pixels. The frame itself is F away from the resting camera.
 import { clamp } from '../core/ease.js';
-import { valuesAt, starts, homeOf, personOf, behindOf, clipTime, PROPS, KEYS } from '../core/model.js';
+import { valuesAt, starts, homeOf, atBack, personOf, behindOf, clipTime, PROPS, KEYS } from '../core/model.js';
 import { spillPad, softRim, drawItem, half, inout, stand, rigAt, order, meanOf, openFor, geom } from './frame.js';
 import { load3D, stateAt, timeIn, viewAt, onModel, areaMats } from '../pack/model.js';
 import { view_ as view, assets, mark } from '../pack/env.js';
@@ -15,7 +15,7 @@ export const isReal = (it) => !!(it && it.type === 'image' && it.m3 && it.m3.rea
 /** the scene of an item is a Real 3D scene, and this item stands in it */
 export const inReal = (P, it) => { const s = P.scenes[homeOf(P, it)]; return !!(s && s.real) && it.space === 'world' && !it.caps && it.type !== 'fx'; };
 /** the farthest backdrop stays behind everything, so the picture never runs out when the camera turns */
-export const backdrop = (P, it) => !!it.plate && order(P, homeOf(P, it))[0] === it;
+export const backdrop = (P, it) => { if (!it.plate || it.space !== 'world') return false; const b = order(P, homeOf(P, it))[0]; return !!b && b.id === it.id && atBack(P, b); };
 
 /* ---- cameras: { p, r, d, w: its place and its three directions, f: focal length, cx, cy: middle, W, H: size of the picture } ---- */
 /** the three directions of a camera that is turned by pan, tilt and roll (degrees) */
@@ -53,8 +53,8 @@ export function boxOf(P, it, t, media) {
 export function axesOf(p) { const r = p.rot * R, a = p.rx * R, b = p.ry * R, f = (x, y, z) => { [x, y] = [x * Math.cos(r) - y * Math.sin(r), x * Math.sin(r) + y * Math.cos(r)]; [y, z] = [y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)]; return [x * Math.cos(b) + z * Math.sin(b), y, -x * Math.sin(b) + z * Math.cos(b)]; }; return [f(1, 0, 0), f(0, 1, 0), f(0, 0, 1)]; }
 /** a flat item: its middle, its size and its directions. Turned to the camera when it asks for that */
 /** the item in the world. it.mir: 1 mirrored, 'auto' mirrored whenever the camera sees its back, so that it can always be read */
-export function placeOf(P, it, t, media, cam) { const p = place0(P, it, t, media, cam); if (!p || !it.mir || it.plate) return p; return it.mir === 1 || (cam && dot(p.ax[2], add(p.at, cam.p, -1)) < 0) ? { ...p, ax: [p.ax[0].map((v) => -v), p.ax[1], p.ax[2]] } : p; }
-function place0(P, it, t, media, cam) { if (it.on) return writtenOn(P, it, t, media, cam); const p = stand(P, it, t, media), F = focalOf(P), at = [p.x, p.y, p.d * F]; let ax = axesOf(p); if (it.look.face && cam && !it.plate) { const T = turned(Math.atan2(at[0] - cam.p[0], at[2] - cam.p[2]) / R, Math.atan2(cam.p[1] - at[1], Math.hypot(at[0] - cam.p[0], at[2] - cam.p[2])) / R, p.rot); ax = [T.r, T.d, T.w]; } return { ...p, at, ax }; }
+export function placeOf(P, it, t, media, cam) { const p = place0(P, it, t, media, cam); if (!p || !it.mir) return p; return it.mir === 1 || (cam && dot(p.ax[2], add(p.at, cam.p, -1)) < 0) ? { ...p, ax: [p.ax[0].map((v) => -v), p.ax[1], p.ax[2]] } : p; }
+function place0(P, it, t, media, cam) { if (it.on) return writtenOn(P, it, t, media, cam); const p = stand(P, it, t, media), F = focalOf(P), at = [p.x, p.y, p.d * F]; let ax = axesOf(p); if (it.look.face && cam) { const T = turned(Math.atan2(at[0] - cam.p[0], at[2] - cam.p[2]) / R, Math.atan2(cam.p[1] - at[1], Math.hypot(at[0] - cam.p[0], at[2] - cam.p[2])) / R, p.rot); ax = [T.r, T.d, T.w]; } return { ...p, at, ax }; }
 const asp = (P, it, media) => half(P, it, media);
 /** a 3D object: middle, radius of the ball around it, and how it is turned (a matrix from its own space to the world, in three.js directions) */
 export function bodyOf(P, it, t, media) {

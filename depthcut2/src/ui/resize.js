@@ -6,7 +6,7 @@ import { drag, finger } from './dom.js';
 const aid = (k) => finger() && A.aid && A.aid[k];
 /** once something moves, a new size belongs to its moment: width and height get keyframes of their own */
 const moving = (it) => A.auto || Object.keys(it.k).length > 0, hasSt = (it) => (it.a.sx ?? 1) !== 1 || (it.a.sy ?? 1) !== 1;
-export const canStretch = (it) => !['nul', 'legacy', 'char', 'callout'].includes(it.type) && !(it.type === 'fx' && !(it.ar && it.ar.k)) && !(it.lt && it.lt.full) && !it.plate && !it.on && !it.who && !it.caps && !(it.m3 && it.m3.real);
+export const canStretch = (it) => !['nul', 'legacy', 'char', 'callout'].includes(it.type) && !(it.type === 'fx' && !(it.ar && it.ar.k)) && !(it.lt && it.lt.full) && !it.on && !it.who && !it.caps && !(it.m3 && it.m3.real);
 /** a stretch that does not move becomes the real size of a shape, a chart or a map */
 function bake(it) { const how = M.redrawn(it), n = how && M.at(it, A.t); if (n && n !== it) { it.size = r2(n.size); it[how].asp = Math.round(n[how].asp * 1e5) / 1e5; delete it.a.sx; delete it.a.sy; } }
 const R = Math.PI / 180, r2 = (v) => Math.round(v * 100) / 100, add = (it, q, d) => { it.a[q] = (it.a[q] ?? M.PROPS[q].d) + d; for (const k of it.k[q] || []) k.v += d; };
