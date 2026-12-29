@@ -4,6 +4,7 @@ import { setMedia } from '../pack/env.js';
 import { ANM_EXT, anmParse, addAnim, anmStop } from '../pack/pages.js';
 import { openModel } from '../pack/model.js';
 import { lighten } from './proxy.js';
+import { Roll } from './roll.js';
 import { addOwn } from '../pack/fonts.js';
 // Pictures, videos, sounds, animations and 3D models. Files are kept in the browser's own storage (IndexedDB), so a project reopens with its media.
 const DB = 'depthcut2'; let db = null;
@@ -31,7 +32,7 @@ export class Media {
   /** where the person is in a video, for every moment that was worked out */
   mattes(video) { return [...this.m.values()].filter((a) => a.kind === 'matte' && a.ready && a.of === video); }
   /** another project: let go of the files of the last one */
-  reset(id) { if (this.scope === id) return; for (const a of this.m.values()) { if (a.kind === 'anim') anmStop(a.name); for (const v of [a.full, a.light]) if (v) { v.pause(); v.removeAttribute('src'); v.load(); } if (a.url) URL.revokeObjectURL(a.url); } this.m.clear(); this.keyed.clear(); this.scope = id; }
+  reset(id) { if (this.scope === id) return; for (const a of this.m.values()) { if (a.kind === 'anim') anmStop(a.name); for (const v of [a.full, a.light]) if (v) { v.pause(); if (v === a.light && v.src) URL.revokeObjectURL(v.src); v.removeAttribute('src'); v.load(); } if (a.roll) { a.roll.close(); a.roll = null; } if (a.px) for (const q of Object.values(a.px)) if (q.bm && q.bm.close) q.bm.close(); if (a.url) URL.revokeObjectURL(a.url); } this.m.clear(); this.keyed.clear(); this.scope = id; }
   /** every player behind a video: the original and its light copy */
   players() { return this.list().flatMap((a) => (a.kind === 'video' ? [a.full, a.light].filter(Boolean) : [])); }
   /** files are kept per project, so two projects can both have a "1.png" */
@@ -52,7 +53,7 @@ export class Media {
     const kind = kindOf(name, blob.type), a = { name, kind, type: kind === 'video' ? 'video' : 'image', blob, url: URL.createObjectURL(blob), ready: false, w: 0, h: 0, dur: 0 }; this.m.set(name, a); if (keep) this.store(name, blob);
     try {
       if (kind === 'image') { const i = new Image(); i.src = a.url; await i.decode().catch(() => new Promise((r, j) => { i.onload = r; i.onerror = j; if (i.complete && i.naturalWidth) r(); })); a.el = i; a.w = i.naturalWidth || 1000; a.h = i.naturalHeight || 1000; a.thumb = this.thumb(i, a.w, a.h); }
-      else if (kind === 'video') { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = a.url; await new Promise((r, j) => { v.onloadeddata = r; v.onerror = () => j(new Error('This video format cannot be played here.')); setTimeout(() => j(new Error('This video took too long to open.')), 15000); }); a.full = v; shows(v); Object.defineProperty(a, 'el', { configurable: true, get: () => (a.light && !this.still && !this.whole ? a.light : a.full), set() {} }); a.w = v.videoWidth; a.h = v.videoHeight; a.dur = v.duration; v.onseeked = () => (this.scrub ? this.repaint() : this.changed()); /* while scrubbing only the picture changes, never the panels */ a.thumb = this.thumb(v, a.w, a.h); setTimeout(() => lighten(this, a), 1500); }
+      else if (kind === 'video') { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = a.url; await new Promise((r, j) => { v.onloadeddata = r; v.onerror = () => j(new Error('This video format cannot be played here.')); setTimeout(() => j(new Error('This video took too long to open.')), 15000); }); a.full = v; shows(v); Object.defineProperty(a, 'el', { configurable: true, get: () => (this.rolling && a.roll && a.roll.ready ? a.roll.c : a.light && !this.still && !this.whole ? a.light : a.full), set() {} }); a.w = v.videoWidth; a.h = v.videoHeight; a.dur = v.duration; v.onseeked = () => (this.scrub ? this.repaint() : this.changed()); /* while scrubbing only the picture changes, never the panels */ a.thumb = this.thumb(v, a.w, a.h); setTimeout(() => lighten(this, a), 1500); }
       else if (kind === 'model') { a.m3 = {}; this.changed(name); const m = await openModel(blob); a.m3.model = m.model; a.m3.info = m.info; a.m3.light = m.light; a.thumb = m.thumb; const c = document.createElement('canvas'); c.width = 16; c.height = 9; a.el = c; const P = () => this.P || { size: [1920, 1080] }; Object.defineProperties(a, { w: { get: () => P().size[0], set() {} }, h: { get: () => P().size[1], set() {} } }); }
       else { a.dur = 0; const b = await this.decode(name); a.dur = b.duration; a.peaks = peaks(b); }
       a.ready = true;
@@ -86,10 +87,20 @@ export class Media {
   /** green screen: cached for pictures, live for video */
   key(a, k, live) { const id = a.name + JSON.stringify(k); if (!live && this.keyed.has(id)) return this.keyed.get(id); const s = Math.min(1, (live ? 960 : 2000) / a.w), c = (live && this.keyed.get(id)) || document.createElement('canvas'); if (c.width !== Math.round(a.w * s)) { c.width = Math.round(a.w * s); c.height = Math.round(a.h * s); } const g = c.getContext('2d', { willReadFrequently: true }); g.clearRect(0, 0, c.width, c.height); g.drawImage(a.el, 0, 0, c.width, c.height); const d = g.getImageData(0, 0, c.width, c.height), p = d.data, n = parseInt(k.c.slice(1), 16), R = n >> 16, G = (n >> 8) & 255, B = n & 255, cb = -0.169 * R - 0.331 * G + 0.5 * B, cr = 0.5 * R - 0.419 * G - 0.081 * B, t0 = k.tol * 255, t1 = t0 + Math.max(1, k.soft * 255);
     for (let i = 0; i < p.length; i += 4) { const r = p[i], q = p[i + 1], b = p[i + 2], e = Math.hypot(-0.169 * r - 0.331 * q + 0.5 * b - cb, 0.5 * r - 0.419 * q - 0.081 * b - cr); if (e < t1) p[i + 3] *= e <= t0 ? 0 : (e - t0) / (t1 - t0); if (k.spill) { if (G > R && G > B) { const m = Math.max(r, b); if (q > m) p[i + 1] = q - (q - m) * k.spill; } else if (B > R && B > G) { const m = Math.max(r, q); if (b > m) p[i + 2] = b - (b - m) * k.spill; } } } g.putImageData(d, 0, 0); if (this.keyed.size > 60) this.keyed.clear(); this.keyed.set(id, c); return c; }
+  /**
+   * a big video that has a light copy: while editing, only the copy is used, so the original lets go of its pictures (on an iPad a 4K video
+   * holds a lot of memory). It opens again by itself when a frame is checked at full quality, or the finished video needs it
+   */
+  rest(a) { const v = a.full; if (!v || !a.light || a.asleep || this.still || this.whole || this.rolling || !v.paused) return; v.removeAttribute('src'); v.load(); a.asleep = true; }
+  async wake(a) { clearTimeout(a.nap); if (a.asleep) { const v = a.full; a.asleep = false; await new Promise((r) => { const z = setTimeout(r, 15000); v.onloadeddata = () => { clearTimeout(z); r(); }; v.src = a.url; }); } a.nap = setTimeout(() => this.rest(a), 30000); }
+  /** while the finished video is made, every video is read on picture by picture (see roll.js) */
+  async rollOf(a) { if (a.roll || a.noRoll) return a.roll; if (!a.opening) a.opening = Roll.open(a).catch((e) => { console.info('No reading on for', a.name + ':', e && e.message); return null; }).then((r) => { a.opening = null; if (!r) a.noRoll = true; else if (this.rolling) a.roll = r; else r.close(); return a.roll; }); return a.opening; }
+  /** making the finished video starts (true) or ends (false). Readers are kept a moment, as the next part usually follows at once */
+  roll(on) { clearTimeout(this.rollEnd); this.rolling = on; if (!on) this.rollEnd = setTimeout(() => { if (this.rolling) return; for (const a of this.m.values()) if (a.roll) { a.roll.close(); a.roll = null; } }, 4000); }
   /** put every video on screen at exactly time t (export, and the still preview). A file shown twice at once has one clock: the item on screen now sets it. */
   async seek(P, t) {
     const want = new Map(); for (const i0 of P.items) { const i = i0.who ? personOf(P, i0) : i0; if (!i || i.type !== 'image' || i0.hidden || t < i.start - 1 || t >= i.end + 1) continue; const a = this.m.get(i.media); if (!a || a.kind !== 'video' || !a.ready) continue; const m = clipTime(P, { ...i, who: null }, Math.min(Math.max(t, i.start), i.end - 1e-3)), far = Math.max(i.start - t, t - i.end, 0), w = want.get(a); if (m && (!w || far < w.far)) want.set(a, { far, s: m.s }); }
-    this.still = true; await Promise.all([...want].map(([a, { s }]) => { const w = Math.min(Math.max(0, s), a.dur - 0.05), v = a.el; if (Math.abs(v.currentTime - w) < 0.004 && !v.seeking) return null; return new Promise((r) => { const f = () => { clearTimeout(z); v.removeEventListener('seeked', f); r(); }, z = setTimeout(f, 2500); v.addEventListener('seeked', f); v.currentTime = w; }); }));
+    this.still = true; await Promise.all([...want].map(async ([a, { s }]) => { const w = Math.min(Math.max(0, s), a.dur - 0.05); if (this.rolling && (await this.rollOf(a))) { try { await a.roll.at(w); a.roll.ready = true; return; } catch (e) { console.warn('reading on', a.name, e); a.roll.close(); a.roll = null; a.noRoll = true; } } await this.wake(a); const v = a.el; if (Math.abs(v.currentTime - w) < 0.004 && !v.seeking) return null; return new Promise((r) => { const f = () => { clearTimeout(z); v.removeEventListener('seeked', f); r(); }, z = setTimeout(f, 2500); v.addEventListener('seeked', f); v.currentTime = w; }); }));
   }
 }
 /** remembers which moment of a video is really on the screen */
