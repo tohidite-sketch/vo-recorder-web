@@ -7,6 +7,11 @@ const SH2 = { polygon: 'poly' }, OUT2 = { black: 'fadeblack', flash: 'fadewhite'
 const HL = { region: null, edge: 'glow', edgeC: '#ffd21f', edgeW: 8, ov: 'shine', ovC: '#ffffff', spot: 'none', at: 0, dur: 0, speed: 1, din: 0, dout: 0 };
 export const mkHL = (o = {}) => ({ id: D.uid('h'), ...HL, ...o });
 /** print dots from before are the same thing as the halftone effect, so they join the list of effects */
+/** the rough edges from before are an effect now: what was cut paper is cut with scissors, the ink stamp is the rubber stamp, and the rest are the looks under Digital look off */
+export function roughToLayer(it) {
+  const E = it.look && it.look.rough; if (!E) return; delete it.look.rough; for (const q of Object.keys(it.k || {})) if (/^(~?look\.)rough\./.test(q)) delete it.k[q]; if (!E.on) return; const n = (v, d) => (Number.isFinite(+v) ? +v : d), k = { print: 'wprint', cut: 'escis', stamp: 'estamp', soft: 'wsoak', hand: 'whand', worn: 'wpaint' }[E.pre] || (n(E.wob, 0) > 0.35 ? 'whand' : 'wprint'), f = { ...D.fxDefaults(k), sd: 1 + (Math.round(n(E.seed, 3)) % 60) };
+  if (k[0] === 'w') Object.assign(f, { mv: Math.max(0, Math.min(12, n(E.boil, 0))), wn: E.pre ? 1 : Math.max(0.2, Math.min(2, n(E.ink, 0.3) / 0.3)) }); if (k === 'estamp') f.own = 'o'; const L = [{ id: D.uid('f'), type: k, on: true, blend: 'source-over', amt: 1, f }]; if (E.ec && E.ecw > 0) L.push({ id: D.uid('f'), type: 'stroke', on: true, blend: 'behind', amt: 1, f: { ...D.fxDefaults('stroke'), w: Math.max(1, Math.min(60, E.ecw)), col: E.ec } }); it.layers = [...L, ...(it.layers || [])];
+}
 export function dotsToLayer(it) { const L = it.look; if (!L || !(L.half > 0) || (it.k && (it.k['~look.half'] || it.k['look.half']))) return; it.layers = [...(it.layers || []), { id: D.uid('f'), type: 'halftone', on: true, blend: 'source-over', amt: 1, f: { ...D.fxDefaults('halftone'), cell: L.half, mode: 'own' } }]; delete L.half; }
 export function fixItem(it) {
   it.look = Object.assign(LOOK(), it.look);
@@ -21,7 +26,7 @@ export function fixItem(it) {
   if (it.type === 'fx') { /* an overlay from before is an effect layer with one effect */ const o = it.ov, id = D.uid('f'); it.type = 'adj'; it.in = o.fin > 0 ? { k: 'fade', d: o.fin } : { k: 'none', d: 0.3 }; it.out = o.fout > 0 ? { k: 'fade', d: o.fout } : { k: 'none', d: 0.3 }; it.layers = [{ id, type: 'over', on: true, blend: 'source-over', amt: 1, f: { ov: { ...o, fin: 0, fout: 0 } } }]; delete it.ov; for (const q of Object.keys(it.k || {})) if (q.startsWith('~ov.')) { const n = '~layers.0.f.ov.' + q.slice(4); it.k[n] = it.k[q]; delete it.k[q]; if (it.kn && it.kn[q]) { it.kn[n] = it.kn[q]; delete it.kn[q]; } } }
   if (it.layers) it.layers = D.cleanFxs(it.layers);
   dotsToLayer(it);
-  if (it.look.rough) it.look.rough = D.cleanEdge(it.look.rough);
+  roughToLayer(it);
   if (it.m3) { const m = newModel(it.m3); m.v = { ...V0, ...m.v }; for (const k in m.pt || {}) m.pt[k] = { keys: [], ...m.pt[k], v: { ...P0, ...m.pt[k].v } }; it.m3 = m; }
   if (it.hl) it.hl = it.hl.map((h) => mkHL(h));
   return it;

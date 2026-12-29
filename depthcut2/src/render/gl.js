@@ -3,6 +3,7 @@
 import { LIVESH } from './live9sh.js';
 import { EDGESH } from './edge9.js';
 import { HLSH } from './hl9.js';
+import { WORNSH } from './worn9.js';
 const HEAD = `#version 300 es
 precision highp float;precision highp int;uniform sampler2D TA,TB;uniform vec2 res,dir;uniform float CH,p,io,env,seed,el,t,q0,q1,q2,q3,q4,q5,q6,q7;uniform vec3 c0,c1;uniform vec4 bx;out vec4 o;const float PI=3.14159265;
 float h1(vec2 v){vec3 a=fract(vec3(v.xyx)*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
@@ -25,7 +26,7 @@ float way(vec2 u){return abs(dir.x)>.5?(dir.x<0.?1.-u.x:u.x):(dir.y<0.?1.-u.y:u.
 vec4 fx(vec2 u);
 void main(){vec2 u=vec2(gl_FragCoord.x,CH-gl_FragCoord.y)/res;vec4 c=fx(u);c.a=clamp(c.a,0.,1.);o=vec4(clamp(c.rgb,vec3(0),vec3(c.a)),c.a);}
 `;
-const N = '48', F = { ...LIVESH, ...EDGESH, ...HLSH,
+const N = '48', F = { ...LIVESH, ...EDGESH, ...WORNSH, ...HLSH,
   /* ---- movement with a real, seamless blur ---- */
   whip: `vec4 fx(vec2 u){float L=(el>.5?.4:.62)*pow(sin(PI*p),1.6),j=h1(gl_FragCoord.xy);vec4 s=vec4(0);float W=0.;for(int i=0;i<${N};i++){float f=(float(i)+j)/${N}.-.5,w=1.-abs(f)*1.1;vec2 k=u-dir*(io+f*L);float c=dot(k-.5,dir);s+=w*(c>-.5?A(k):B(k+dir));W+=w;}return s/W;}`,
   spin: `vec4 fx(vec2 u){float a=res.x/res.y,j=h1(gl_FragCoord.xy),e=p<.5?4.*p*p*p:1.-pow(-2.*p+2.,3.)/2.,sg=dir.x>.5||dir.y>.5?-1.:1.,an=sg*(p<.5?PI*e:-PI*(1.-e)),L=pow(env,1.3)*1.15,z=1.+.3*env,m=ss(.44,.56,p);vec2 v=(u-.5)*vec2(a,1.)/z;vec4 s=vec4(0);for(int i=0;i<${N};i++){float f=(float(i)+j)/${N}.-.5;vec2 k=rot(v,-an-f*L)/vec2(a,1.)+.5;s+=mix(m>0.&&m<1.?A(k):p<.5?A(k):vec4(0),m>0.?B(k):vec4(0),m);}return s/${N}.;}`,

@@ -33,7 +33,7 @@ export const items = () => A.sel.map((i) => M.byId(A.P, i)).filter(Boolean);
 export const sceneI = () => M.sceneAt(A.P, A.t);
 export const sceneU = () => A.t - M.starts(A.P)[sceneI()];
 const join = () => { if (!A.inG || !hooks.adopt) return; const n = A.P.items.filter((i) => !known.has(i.id) && !i.parent); n.forEach((i) => known.add(i.id)); if (n.length) hooks.adopt(n); };
-export function select(ids, sc = false) { join(); const o = ids.length ? M.byId(A.P, ids[0]) : null; /* a part can only be selected in its open group */ if (o) A.inG = o.parent && M.byId(A.P, o.parent) ? o.parent : null; A.sel = ids; A.snd = null; A.scene = sc && !ids.length; emit('sel'); A.dirty = true; }
+export function select(ids, sc = false) { A.camOver = false; join(); const o = ids.length ? M.byId(A.P, ids[0]) : null; /* a part can only be selected in its open group */ if (o) A.inG = o.parent && M.byId(A.P, o.parent) ? o.parent : null; A.sel = ids; A.snd = null; A.scene = sc && !ids.length; emit('sel'); A.dirty = true; }
 /** how far the playhead can go: to the end of the last scene, or of the whole main video while that is open */
 export const endT = () => (A.room && A.P.main ? Math.max(M.total(A.P), videoEnd(A.P)) : M.total(A.P));
 /** the playhead is where the video goes on but no scene is */

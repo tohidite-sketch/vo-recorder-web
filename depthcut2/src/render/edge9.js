@@ -1,7 +1,9 @@
 // Edges made of paper, fire, paint and ink, around a photo, a cut-out, a text or the whole picture.
 import { alphaOf, distance } from './field.js';
+/** how far each of them reaches over the shape, in units of the look */
+export const REACH = { etorn: 104, escis: 104, eburnt: 108, ephoto: 98, estamp: 8, ebrush: 2 };
 /* sf(u): how far the point lies inside the shape, in units of the look. P: the place in the same units */
-const ED = `uniform sampler2D SF;uniform vec3 c2;uniform float q8;
+export const ED = `uniform sampler2D SF;uniform vec3 c2;uniform float q8;
 float sf(vec2 u){return texture(SF,u).r/q0;}
 vec2 P;
 #define NZ(s,k) (fbm(P/(s)+float(k)*7.31+seed)-.5)
@@ -25,12 +27,16 @@ vec4 fx(vec2 u){P=(u*res-bx.xy)/q0;float b=sf(u)+q6,o=cut(P,b)-5.,i=o-15.-(lin(P
   estamp: ED + `vec4 fx(vec2 u){P=(u*res-bx.xy)/q0;vec2 w=vec2(NZ(9.,91),NZ(9.,95))*7.*q0/res;float m=0.;for(int i=0;i<5;i++){vec2 o=i==0?vec2(0):vec2(i==1?1.:i==2?-1.:0.,i==3?1.:i==4?-1.:0.);m+=A(u+w+o*1.1*q0/res).a;}m=ss(.38,.62,m/5.+NZ(5.,97)*.12);float d=sf(u+w),ink=.92-.34*ss(3.,13.,d)+NZ(180.,99)*.9,hol=ss(-.13,-.045,NZ(7.,101)+NZ(90.,105)*.55+.1-.09*q5),dots=ss(-.27,-.17,vn(P/3.)-.5+.06);if(q8<-.5){vec4 z=un(u+w);m*=.12+.88*ss(.72,.3,lum(z.rgb)+NZ(4.,33)*.25);}float a=clamp(m*clamp(ink,.25,1.)*mix(1.,hol,min(1.,q5*1.4))*mix(1.,dots,min(1.,q5)),0.,1.);vec3 c=q8>.5?pic(u):c0;if(el>.5)return vec4(c*a,a);return vec4(mix(c2,c,a),1.);}`,
 };
 /** the edges as effects. N: the helpers of the library */
-export function edges9(N) {
+/** what runs one of these shaders on an effect: (name, how far it lies inside, more settings, a second picture) */
+export function runner(N) {
   const { fxp, fxClear, shade, rgb3 } = N, keep = new Map();
   /* the same shape again: nothing has to be worked out */
   const field = (c, max) => { const A = alphaOf(c.src, c.w, c.h, max), id = (c.el && c.el.id ? c.el.id : '') + '|' + c.slot, o = keep.get(id); if (o && o.w === A.w && o.h === A.h && o.k === A.k && same(o.a, A.a)) return o; /* a picture that fills everything has its edge at the edge of the frame */ let open9 = 0; for (let i = 0; i < A.a.length; i++) if (A.a[i] < 128) open9++; const D = distance(A.a, A.w, A.h, !!c.full || open9 < A.a.length * 0.002); let top = 0; for (let i = 0; i < D.length; i++) { D[i] *= A.k; if (D[i] > top) top = D[i]; } const F = { ...A, data: D, top }; if (keep.size > 12) keep.clear(); keep.set(id, F); return F; }, same = (a, b) => { for (let i = 0; i < a.length; i += 3) if (Math.abs(a[i] - b[i]) > 1) return false; return true; };
   const size = (c) => { const b = Math.min(c.box.x1 - c.box.x0, c.box.y1 - c.box.y0) / c.K; return 1.49 * c.K * c.f.z * (c.unit || 1) * Math.min(1, Math.max(0.16, b / (420 * (c.unit || 1)))); };
-  const run = (name, inn, u = () => ({})) => (c) => { const F = field(c, 460), k9 = size(c), im = shade(name, c.w, c.h, c.src, null, { el: c.full ? 0 : 1, t: c.t, seed: c.f.sd * 3.7, bx: [c.box.x0, c.box.y0, Math.max(c.box.x0 + 1, c.box.x1), Math.max(c.box.y0 + 1, c.box.y1)], sf: F, q0: k9, /* thin things, such as letters, keep their body: the edge lies around them */ q6: c.full ? -inn : inn ? Math.max(0, Math.min(58, 78 - F.top / k9)) : 0, q7: c.f.sh == null ? 0 : c.f.sh * 2, c2: rgb3(c.f.bk), ...u(c) }); if (!im) return c.src; const o = fxp(c.slot, c.w, c.h), q = fxClear(o); q.drawImage(im, 0, 0, c.w, c.h, 0, 0, c.w, c.h); return o; };
+  return (name, inn, u = () => ({}), two) => (c) => { const F = field(c, 460), k9 = size(c), im = shade(name, c.w, c.h, c.src, two ? two(c, F) : null, { el: c.full ? 0 : 1, t: c.t, seed: c.f.sd * 3.7, bx: [c.box.x0, c.box.y0, Math.max(c.box.x0 + 1, c.box.x1), Math.max(c.box.y0 + 1, c.box.y1)], sf: F, q0: k9, /* thin things, such as letters, keep their body: the edge lies around them */ q6: c.full ? -inn : inn ? Math.max(0, Math.min(58, 78 - F.top / k9)) : 0, q7: c.f.sh == null ? 0 : c.f.sh * 2, c2: rgb3(c.f.bk || '#ffffff'), ...u(c) }); if (!im) return c.src; const o = fxp(c.slot, c.w, c.h), q = fxClear(o); q.drawImage(im, 0, 0, c.w, c.h, 0, 0, c.w, c.h); return o; };
+}
+export function edges9(N) {
+  const run = runner(N);
   const Z = ['z', 'Size', 'rng', 0.2, 4, 0.01, 1, '×'], S = ['sh', 'Shadow', 'rng', 0, 1, 0.01, 0.5], D = ['sd', 'Another edge', 'rng', 1, 60, 1, 3], K = (c) => ['bk', 'Behind it (whole picture)', 'col', c], M = (o) => ({ b: 'source-over', replace: true, edge: 1, ...o });
   return {
     etorn: M({ n: 'Torn paper', p: [Z, S, D, K('#c99a5b')], run: run('etorn', 26) }),
@@ -42,4 +48,4 @@ export function edges9(N) {
   };
 }
 /** how far they reach over the shape, in px */
-export const edgeReach = (type, f, K2) => ({ etorn: 104, escis: 104, eburnt: 108, ephoto: 98, estamp: 8, ebrush: 2 }[type] || 0) * 1.49 * K2 * f.z;
+export const edgeReach = (type, f, K2) => (REACH[type] || 0) * 1.49 * K2 * f.z;

@@ -1,4 +1,4 @@
-// The one list of effects: what there is, in twelve groups. Everything in it can go on one thing or on an effect layer.
+// The one list of effects: what there is, in groups. Everything in it can go on one thing or on an effect layer.
 import * as D from '../pack/draw.js';
 import { HL9 } from '../render/hl9.js';
 /* a recipe is a list of [effect, settings, blend, strength] */
@@ -69,6 +69,7 @@ export function groups() {
     bend: ['Bend and blur', [fx('blur', 0, { r: 14 }), fx('wave', 0, { amp: 14 }), fx('heat', 0, { s: 30, up: 0 }), fx('water'), fx('rings', 0, { s: 60, w: 120, ev: 1, sp: 300 }), fx('memory'), fx('rush', 'n', { s: 1.2 })]],
     paper: ['Paper', [ov('paper', 'Paper that moves', 'p', { id: 'paper' }, { amt: 1.8 }), ...Object.keys(TEX).map(tex), ov('lines', 0, 0, null, { amt: 0.9, p: { gap: 60, w: 6 } }), ov('grid', 0, 0, null, { amt: 0.9, p: { gap: 90, w: 4 } })]],
     edge: ['Edges', [fx('etorn', 'b#c99a5b'), fx('escis', 'b#c99a5b'), fx('eburnt', 'b#241a14'), fx('ebrush', 'b#f4ece0'), fx('ephoto', 'b#c99a5b'), fx('estamp', 't#f4ece0'), fx('stroke', 'e#5a626e', { w: 12 }), fx('shadow', 'e#cfd4da', { d: 26, soft: 22 }), fx('vig')]],
+    worn: ['Digital look off', [fx('wprint', 't#eee7d7'), fx('wpaint', 't#e6ded0'), fx('wcopy', 't#eee7d7', { own: 'i' }), fx('wscreen', 't#eee7d7'), fx('whand', 't#eee7d7'), fx('wtype', 't#eee7d7'), fx('wsoak', 't#eee7d7')]],
     hl: ['Highlight', { 'The whole thing': ['rim', 'back', 'line', 'sticker', 'chalk', 'shine'].map(hl), 'A part of it': ['marker', 'ring', 'under', 'spot', 'lift', 'sweep'].map(hl) }],
   }; return made;
 }

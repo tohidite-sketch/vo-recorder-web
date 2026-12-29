@@ -58,7 +58,7 @@ const flip = (k, name, ic, tip) => cap(ic, name, () => { aid[k] = !aid[k]; emit(
 /* ---- the buttons ---- */
 let sig = '';
 export function drawSel(force) {
-  if (!bar) return; const L = items(), n = L.length, out = !slot || !slot.isConnected || !slot.getClientRects().length && !slot.parentNode.getClientRects().length, busy = out && (A.playing || !!A.mode || A.tool !== 'pick'), show = A.P && !A.deck && !busy && (n > 0 || A.many || (chip && clipped() > 0)), at = out ? dock : slot; if (bar.parentNode !== at) at.append(bar);
+  if (!bar) return; const L = items(), n = L.length, out = !slot || !slot.isConnected || !slot.getClientRects().length && !slot.parentNode.getClientRects().length, busy = out && (A.playing || !!A.mode || A.tool !== 'pick'), show = A.P && !A.deck && !busy && !A.camOver && (n > 0 || A.many || (chip && clipped() > 0)), at = out ? dock : slot; if (bar.parentNode !== at) at.append(bar);
   dock.style.display = show && out ? '' : 'none'; bar.style.display = show ? '' : 'none'; if (!show) { sig = ''; return; }
   const s = [A.sel.join(), A.many, chip, isFixed(L), n === 1 && focused(L[0]), L.map((i) => (i.fo ? i.fo.id : '') + i.locked + !!i.mo + !!i.hold + !!i.ins + hasArea(i)).join(), clipped(), touch(), out].join('|'); if (s !== sig || force) { const fresh = !sig; sig = s; fill(bar, ...content(L, n, out)); if (fresh) enter(bar, 'rise'); } if (out) placeIt();
 }
