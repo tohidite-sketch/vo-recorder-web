@@ -9,7 +9,7 @@ export const CGROUPS = { move: ['Slide', ['x', 'y']], z: ['Closer', ['z']], lens
 /** the view of a map: where it looks, how close, how tilted and turned */
 export const MGROUPS = { place: ['Place', ['lon', 'lat']], zm: ['Zoom', ['zm']], tl: ['Tilt', ['tl']], tn: ['Turn', ['tn']] };
 /** styles that only exist on the internet map; the others can use it too */
-export const NETST = { sat: 1, streets: 1, city: 1 };
+export const NETST = { sat: 1, streets: 1, city: 1, terrain: 1, dark: 1, mono: 1 };
 export const netOn = (m) => !!(m.net || NETST[m.st] || m.steps.some((s) => s.k === 'look' && NETST[s.st]));
 const EPS = 1 / 120, same = (a, b) => a === b || Math.abs(a - b) < 1e-5, FADE = { op: 1, bri: 1, blur: 1, focus: 1, fstop: 1 };
 export const flows = (tr) => tr.some((k) => k.g || k.z);
