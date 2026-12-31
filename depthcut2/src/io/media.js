@@ -1,4 +1,5 @@
 import { clipTime, personOf } from '../core/model.js';
+import { withPics } from '../core/pics.js';
 import { readMatte, matteAt, maskOf } from './matte.js';
 import { setMedia } from '../pack/env.js';
 import { ANM_EXT, anmParse, addAnim, anmStop } from '../pack/pages.js';
@@ -99,7 +100,7 @@ export class Media {
   roll(on) { clearTimeout(this.rollEnd); this.rolling = on; if (!on) this.rollEnd = setTimeout(() => { if (this.rolling) return; for (const a of this.m.values()) if (a.roll) { a.roll.close(); a.roll = null; } }, 4000); }
   /** put every video on screen at exactly time t (export, and the still preview). A file shown twice at once has one clock: the item on screen now sets it. */
   async seek(P, t) {
-    const want = new Map(); for (const i0 of P.items) { const i = i0.who ? personOf(P, i0) : i0; if (!i || i.type !== 'image' || i0.hidden || t < i.start - 1 || t >= i.end + 1) continue; const a = this.m.get(i.media); if (!a || a.kind !== 'video' || !a.ready) continue; const m = clipTime(P, { ...i, who: null }, Math.min(Math.max(t, i.start), i.end - 1e-3)), far = Math.max(i.start - t, t - i.end, 0), w = want.get(a); if (m && (!w || far < w.far)) want.set(a, { far, s: m.s }); }
+    const want = new Map(); for (const i0 of withPics(P.items, t)) { const i = i0.who ? personOf(P, i0) : i0; if (!i || i.type !== 'image' || i0.hidden || t < i.start - 1 || t >= i.end + 1) continue; const a = this.m.get(i.media); if (!a || a.kind !== 'video' || !a.ready) continue; const m = clipTime(P, { ...i, who: null }, Math.min(Math.max(t, i.start), i.end - 1e-3)), far = Math.max(i.start - t, t - i.end, 0), w = want.get(a); if (m && (!w || far < w.far)) want.set(a, { far, s: m.s }); }
     this.still = true; await Promise.all([...want].map(async ([a, { s }]) => { const w = Math.min(Math.max(0, s), a.dur - 0.05); if (this.rolling && (await this.rollOf(a))) { try { await a.roll.at(w); a.roll.ready = true; return; } catch (e) { console.warn('reading on', a.name, e); a.roll.close(); a.roll = null; a.noRoll = true; } } await this.wake(a); const v = a.el; if (Math.abs(v.currentTime - w) < 0.004 && !v.seeking) return null; return new Promise((r) => { const f = () => { clearTimeout(z); v.removeEventListener('seeked', f); r(); }, z = setTimeout(f, 2500); v.addEventListener('seeked', f); v.currentTime = w; }); }));
   }
 }

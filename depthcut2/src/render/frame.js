@@ -11,8 +11,10 @@ import { drawInk, inkHalf, smoothed } from './ink.js';
 import * as D from '../pack/draw.js';
 import { wire, setEnv, view_ as view, elGeom } from '../pack/env.js';
 import { animPicture, readyPages } from '../pack/pages.js';
-import { modelPicture, fullModels, lightModels } from '../pack/model.js';
-import { drawMap, geo, settleMaps, maskFromGeo } from './map.js';
+import { modelPicture, fullModels, lightModels, modelOf } from '../pack/model.js';
+import { drawMap, geo, settleMaps, maskFromGeo, spotOn, lonOf, latOf } from './map.js';
+import { pointAt } from '../core/onmap.js';
+import { sizeNow, lone, hasPics } from '../core/pics.js';
 import { drawChart, chartReady } from './chart.js';
 import { walk } from '../core/route.js';
 import { heavyOn } from './lite.js';
@@ -84,7 +86,7 @@ export function half(P, it, media) {
   if (unit && it.id === unit.id) return [unit.G.hw, unit.G.hh];
   const [W, H] = P.size;
   switch (it.type) {
-    case 'image': if (tiled(it)) return it.plate ? [(W * it.size) / 2, (H * it.size) / 2] : [it.size / 2, (it.size * (it.tile.asp || 0.5625)) / 2]; { const m = dimOf(it, media), a = m ? m[1] / m[0] : it.asp || 0.5625; if (it.plate) { const iw = m ? m[0] : W, ih = m ? m[1] : H, k = Math.max(W / iw, H / ih) * it.size; return [(iw * k) / 2, (ih * k) / 2]; } return [it.size / 2, (it.size * a) / 2]; }
+    case 'image': if (tiled(it)) return it.plate ? [(W * it.size) / 2, (H * it.size) / 2] : [it.size / 2, (it.size * (it.tile.asp || 0.5625)) / 2]; { const m = dimOf(it, media), a = m ? m[1] / m[0] : it.asp || 0.5625; if (it._pn && hasPics(it) && !it.m3) { const [w, h] = sizeNow(it, it._pn, aspsOf(it, media, a)); if (!it.plate) return [(it.size * w) / 2, (it.size * h) / 2]; const k = Math.max(W / w, H / h) * it.size; return [(w * k) / 2, (h * k) / 2]; } if (it.plate) { const iw = m ? m[0] : W, ih = m ? m[1] : H, k = Math.max(W / iw, H / ih) * it.size; return [(iw * k) / 2, (ih * k) / 2]; } return [it.size / 2, (it.size * a) / 2]; }
     case 'text': return textHalf(it);
     case 'shape': if (it.cut) { const o = it.cut.on && objOf(P, it); return o ? half(P, o, media) : [it.size / 2, (it.size * (it.cut.asp || 1)) / 2]; } if (it.dr) return [it.size / 2, ((it.size * it.dr.h) / it.dr.w) / 2]; return it.shape === 'pillar' || it.shape === 'tree' ? [it.size / 2, H * 0.62] : D.shHalf(view(it));
     case 'ink': return inkHalf(it);
@@ -156,9 +158,34 @@ function groupSeen(P, g, t, media, st) {
   const u = clamp(t, g.start, g.end - 1e-3), B = base(P, g, u), c = Math.cos(-B.rot * R), s = Math.sin(-B.rot * R), b = [1e9, 1e9, -1e9, -1e9]; let n = 0; const all = P.items.filter((k) => k.parent === g.id && !k.hidden && k.type !== 'fx'), now = all.filter((k) => u >= k.start - 1e-4 && u < k.end + 1e-4); for (const k of now.length ? now : all) for (const [x, y] of cornersOf(geom(P, k, u, media, st))) { const X = x * c - y * s, Y = x * s + y * c; n++; b[0] = Math.min(b[0], X); b[1] = Math.min(b[1], Y); b[2] = Math.max(b[2], X); b[3] = Math.max(b[3], Y); }
   if (!n || !(b[2] - b[0] > 0.5) || B.sc < 1e-4) return null; const X = (b[0] + b[2]) / 2, Y = (b[1] + b[3]) / 2; return { X: X * c + Y * s, Y: -X * s + Y * c, sc: B.sc, rot: B.rot, op: B.op, blur: B.blur, bri: B.bri, rx: B.rx, ry: B.ry, hw: (b[2] - b[0]) / 2 / B.sc, hh: (b[3] - b[1]) / 2 / B.sc, kx: B.kx, ky: B.ky, dz: B.dz, scene: homeOf(P, g) };
 }
+/* ---- things that stand on a map ---- */
+/** half the height of a 3D object, when half its longest way through is 1 */
+const tall3 = (it) => { const m = modelOf(it); if (!m || !m.model || !window.DC3D) return 0.4; const M = m.model; if (M._tall == null) { const s = M.size; M._tall = s ? s[1] / (Math.hypot(...s) || 1) : 0.4; } return M._tall; };
+/** how steep one looks down on a 3D object on this map: on a flat map it stands up like a piece on a board */
+const steep = (Z) => (Z.live ? clamp(90 - (Z.v.p || 0), 12, 42) : 38);
+/** how many pixels of its own size one half of its longest way through takes */
+const unit3 = (P, it) => { const v = it.m3.v || {}, m = (((v.fov || 30) * R) / 2), asp = P.size[0] / P.size[1], F = asp < 1 ? Math.atan(Math.tan(m) * asp) : m, b = (1.04 / Math.sin(F)) * (v.dist || 1); return (it.size * P.size[1]) / P.size[0] / (2 * Math.tan(m) * b); };
+/** its place comes from the map; what it has of its own (size, turn, opacity, a loop) comes on top */
+function standing(P, it, t, mp0) {
+  const [W, H] = P.size, mt = clamp(t, mp0.start, mp0.end - 1e-3), mp = at(mp0, mt), B = base(P, mp0, mt), S = spotOn(mp, it, clamp(t, it.start, it.end)), v = valuesAt(it, clamp(t, it.start, it.end)), g = it.geo, r = B.rot * R, c = Math.cos(r) * B.sc, s = Math.sin(r) * B.sc, big = g.how === 'map' ? S.k / Math.max(1e-6, g.k0 || S.k) : clamp(S.near, 0.45, 1.9); let sc = v.sc * big, x = S.x, y = S.y - S.lift, rot = v.rot + B.rot, op = v.op * B.op * (S.hid ? 0 : 1);
+  if (S.out && B.sc * mp.size < W * 0.985) op = 0; if (it.m3) y -= tall3(it) * unit3(P, it) * Math.cos(steep(S.Z) * R) * v.sy * sc; else { if (g.foot) y -= half(P, it, files)[1] * v.sy * sc; if (g.face && S.deg != null) rot += S.deg - (S.Z.live ? S.Z.v.b || 0 : 0) + (g.turn || 0); }
+  let X = B.X + x * c - y * s + (v.x - 0.5) * W, Y = B.Y + x * s + y * c + (v.y - 0.5) * H; sc *= B.sc; if (it._c) { const q = it._c; X += q.x * sc; Y += q.y * sc; rot += q.r; sc *= q.s; op *= q.o; } if (it.lp && it.lp.k !== 'none') { const l = loopAt(it.lp, t - it.start); X += l.dx * big; Y += l.dy * big; rot += l.rot; sc *= l.sc; op *= l.op; }
+  const own = { ...it, space: mp.space, depth: mp.depth, plate: false }; return { it: own, X, Y, sc, rot, op, blur: v.blur + B.blur, bri: v.bri * B.bri, rx: it.m3 ? 0 : v.rx, ry: it.m3 ? 0 : v.ry, dz: B.dz, kx: v.sx, ky: v.sy, far: B.far, spot: S, map: B };
+}
+/** a 3D object on a map is seen as the camera of the map sees it, and looks where it goes */
+function turned9(P, it, tt) {
+  const mp0 = P.items.find((q) => q.id === it.geo.id && q.type === 'map'); if (!mp0) return it; const t = clamp(it.start + tt - (it.trim || 0), mp0.start, mp0.end - 1e-3), S = spotOn(at(mp0, t), it, t), g = it.geo, b = S.Z.live ? S.Z.v.b || 0 : 0, v = valuesAt(it, clamp(t, it.start, it.end)), deg = (g.face === false || S.deg == null ? 155 : S.deg) + (g.turn || 0) + v.ry; return { ...it, m3: { ...it.m3, keys: [], v: { fov: 30, dist: 1, x: 0, y: 0, ...it.m3.v, yaw: 180 + deg - b, pitch: clamp(steep(S.Z) + v.rx, 2, 89), roll: 0 }, follow: false, lightView: true, lightAz: -38, lightEl: 50, shadow: it.m3.shadow !== false && S.lift < 3, shadowOp: it.m3.shadowOp ?? 0.42 } };
+}
+/** the shadow on the ground under something that flies, and the line it leaves behind */
+function groundOf(g, P, it, t, X) {
+  const e = it.geo, mp0 = P.items.find((q) => q.id === e.id && q.type === 'map'); if (!mp0) return; const mt = clamp(t, mp0.start, mp0.end - 1e-3), S = spotOn(at(mp0, mt), it, clamp(t, it.start, it.end)), G = geom(P, mp0, mt, X.media, X.st), I = inout(it, t, X.nx), v = valuesAt(it, clamp(t, it.start, it.end)), a = clamp(G.op * v.op * I.a, 0, 1) * (X.alpha ?? 1); if (a < 0.01) return; const Z = S.Z, r = G.rot * R, c = Math.cos(r) * G.sc, s = Math.sin(r) * G.sc, put = (x, y) => [G.X + x * c - y * s, G.Y + x * s + y * c], u = P.size[1] / 1080, W = S.W;
+  const line = (from, to, col, w, dash) => { if (to - from < W.all * 1e-4) return; const n = Math.max(2, Math.ceil((90 * (to - from)) / W.all)), L = []; for (let i = 0; i <= n; i++) { const p = pointAt(it, W, from + ((to - from) * i) / n), lon = lonOf(p.mx), lat = latOf(p.my); if (Z.hid && Z.hid(lon, lat)) { L.push(null); continue; } const q = Z.at(lon, lat), up = p.h * Z.k * Z.near(lon, lat) * Z.up; if (Math.abs(q[0]) > 3e4 || Math.abs(q[1]) > 3e4) { L.push(null); continue; } L.push(put(q[0], q[1] - up)); } g.beginPath(); let on = false; for (const p of L) { if (!p) { on = false; continue; } on ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); on = true; } if (w > 2) { g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = (w + 4) * u; g.setLineDash(dash ? dash.map((q) => q * u) : []); g.stroke(); } g.strokeStyle = col; g.lineWidth = w * u; g.setLineDash(dash ? dash.map((q) => q * u) : []); g.stroke(); g.setLineDash([]); };
+  g.save(); g.lineCap = 'round'; g.lineJoin = 'round'; g.globalAlpha = a; const tw = e.tw || 7, tc = e.tc || '#ff5a3c'; if (W.all > 1e-9) { if (e.ahead) line(S.s, W.all, 'rgba(255,255,255,.85)', Math.max(2, tw * 0.5), [1, 12]); if (e.trail === 'line') line(0, S.s, tc, tw); if (e.trail === 'dash') line(0, S.s, tc, tw, [tw * 2.2, tw * 2.4]); }
+  if (S.lift > 3 && !S.hid) { const [hw] = half(P, it, X.media), rr = hw * v.sc * (e.how === 'map' ? S.k / Math.max(1e-6, e.k0 || S.k) : clamp(S.near, 0.45, 1.9)) * G.sc * (it.m3 ? 0.32 : 0.7), [x, y] = put(S.x, S.y), q = g.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, 'rgba(0,0,0,.5)'); q.addColorStop(0.55, 'rgba(0,0,0,.32)'); q.addColorStop(1, 'rgba(0,0,0,0)'); g.translate(x, y); g.scale(rr, rr * 0.58); g.fillStyle = q; g.beginPath(); g.arc(0, 0, 1, 0, 7); g.fill(); } g.restore();
+}
 /** where an item is before any camera looks at it: its own values, the path it goes along, its loop, its group and what it follows */
 export function base(P, it, t) {
-  it = at(it, t); const [W, H] = P.size, v = valuesAt(it, clamp(t, it.start, it.end)); let X = v.x * W, Y = v.y * H, { sc, rot, op, blur, bri, rx, ry, dz, sx: kx, sy: ky } = v;
+  it = at(it, t); const M9 = it.geo && !it._free && P.items.find((q) => q.id === it.geo.id && q.type === 'map'); if (M9) return standing(P, it, t, M9); if (it.geo && !it._free) { const W = P.size[0]; return { it, X: W / 2, Y: P.size[1] / 2, sc: 1, rot: 0, op: 0, blur: 0, bri: 1, rx: 0, ry: 0, dz: 0, kx: 1, ky: 1, far: 0 }; } const [W, H] = P.size, v = valuesAt(it, clamp(t, it.start, it.end)); let X = v.x * W, Y = v.y * H, { sc, rot, op, blur, bri, rx, ry, dz, sx: kx, sy: ky } = v;
   if (it.fp && it.fp.id && !loops.has(it.id)) { const o = P.items.find((x) => x.id === it.fp.id); if (o) { loops.add(it.id); try { const L = lineOf(P, o, clamp(t, o.start, o.end)), q = L && along(L, it.fp.rev ? 1 - it.fp.p : it.fp.p); if (q) { X = q.x + (it.fp.dx || 0); Y = q.y + (it.fp.dy || 0); if (it.fp.turn) rot += q.a / R + (it.fp.rev ? 180 : 0); } } finally { loops.delete(it.id); } } }
   if (it._c) { const c = it._c; if (c.ax != null) { X = c.ax; Y = c.ay; } X += c.x * sc * kx; Y += c.y * sc * ky; rot += c.r; sc *= c.s; op *= c.o; }
   if (it.lp && it.lp.k !== 'none') { const l = loopAt(it.lp, t - it.start); X += l.dx; Y += l.dy; rot += l.rot; sc *= l.sc; op *= l.op; }
@@ -223,10 +250,20 @@ export function inout(it, t, nx) {
 
 /* ---- drawing one item ---- */
 /** the picture behind an image item at its own time: file, video moment, animation or 3D model, with its cut-outs applied */
+/** the shapes of the pictures of one layer */
+const aspsOf = (it, media, a0) => (n) => { if (!n) return a0; const m = media && media.dims(it.pics[n - 1].media); return m ? m[1] / m[0] : a0; };
+/** two pictures of one layer in the same frame, while one changes into the other */
+function changing(P, it, tt, media, px) {
+  const N = it._pn, m0 = dimOf(it, media), [fw, fh] = sizeNow(it, N, aspsOf(it, media, m0 ? m0[1] / m0[0] : it.asp || 0.5625)), W = Math.max(8, Math.round(px)), H = Math.max(8, Math.round((px * fh) / fw)), c = tmp('pics' + nest + it.id, W, H), g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+  const pic = (n) => { const x = lone(it, n), u = n ? it.start + tt - (it.trim || 0) - x.start + (x.trim || 0) : tt; const s = pictureOf(P, x, u, media, Math.min(4096, px * 1.5)); if (!s) return; const sw = s.videoWidth || s.naturalWidth || s.width, sh = s.videoHeight || s.naturalHeight || s.height, e = n ? it.pics[n - 1] : { px: 0, py: 0, z: 1 }, k = Math.max(W / sw, H / sh) * (e.z || 1), w = sw * k, h = sh * k; g.drawImage(s, (W - w) / 2 + ((w - W) / 2) * (e.px || 0), (H - h) / 2 + ((h - H) / 2) * (e.py || 0), w, h); }, q = N.q, way = N.b != null ? it.pics[N.b - 1].way : '';
+  if (N.b == null) pic(N.a); else if (way === 'slide') { g.save(); g.translate(-q * W, 0); pic(N.a); g.restore(); g.save(); g.translate((1 - q) * W, 0); pic(N.b); g.restore(); } else if (way === 'flip') { const s = Math.abs(Math.cos(q * Math.PI)); g.save(); g.translate(W / 2, 0); g.scale(Math.max(0.004, s), 1); g.translate(-W / 2, 0); g.beginPath(); g.rect(0, 0, W, H); g.clip(); pic(q < 0.5 ? N.a : N.b); g.globalAlpha = 0.28 * (1 - s); g.fillStyle = '#000'; g.globalCompositeOperation = 'source-atop'; g.fillRect(0, 0, W, H); g.restore(); } else { pic(N.a); g.globalAlpha = q; pic(N.b); }
+  return c;
+}
 export function pictureOf(P, it, tt, media, px = 1280) {
+  if (it._pn && hasPics(it) && !it.m3 && (it._pn.a || it._pn.b != null)) return changing(P, it, tt, media, px);
   const a = media.get(it.media); if (!a) return null;
   if (a.kind === 'anim') return cut(it, a, animPicture(view(it), tt));
-  if (a.kind === 'model') return it.m3 ? cut(it, a, modelPicture(view(it), tt, px)) : null;
+  if (a.kind === 'model') return it.m3 ? cut(it, a, modelPicture(it.geo && !it._free ? { ...view(it), it: turned9(P, it, tt) } : view(it), tt, px)) : null;
   return cut(it, a, media.draw(it, tt, px), adjOf(P, it, tt));
 }
 /** the picture as its own editor left it: cut out, cropped, with its light and colour */
@@ -319,6 +356,7 @@ export function drawItem(g, P, it, t, X) {
   if (it.who && it.who.bg) return; if (it.type === 'image' && !it.who && !it.dressed && it.media) it = behindOf(P, it, t);
   if (it.on || it.hidden || (it.type === 'group' && !(unit && unit.id === it.id)) || it.type === 'nul' || it.type === 'fx' || it.type === 'adj' || (it.type === 'part' && it._s == null) || it.type === 'legacy' || (it.ins && !it._free && !it._peek) || t < it.start - 1e-6 || t >= it.end - 1e-6 && !X.keep) return; /* what is written on an object is drawn together with it, in Real 3D */
   if (it.parent) { const p = P.items.find((q) => q.id === it.parent); if (p && (p.hidden || t < p.start - 1e-6 || t > p.end + 1e-6)) return; }
+  if (it.geo && !it._free && !X.plain && !X.fxNo && !X.fxIn && !X.hlIn && !X.mb && !X.glowIn && !X.sheet9) groundOf(g, P, it, t, X);
   if (it.stick && it.stick.line !== false && !X.plain && !X.fxNo && !X.fxIn && !X.hlIn && !X.mb && !X.glowIn) toPoint(g, P, it, t, X);
   if (it.main || it.pcs || it.who) { if (!clipTime(P, it, t)) return; }
   if (X.dim) { const a = X.dim(it._b ? { ...it, id: it._b } : it); if (a < 1) X = { ...X, dim: null, alpha: (X.alpha ?? 1) * a }; }

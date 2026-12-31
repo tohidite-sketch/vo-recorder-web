@@ -16,7 +16,7 @@ export const useStage = (v) => { V = v; Nodes.useNodes(v, box, outlined); };
 let line = null, rect = null, live3 = false, near = null; const r3 = M.r3, R = Math.PI / 180;
 const tolOf = () => (finger() ? 24 : 12) / V.S();
 A.tool3 = 'orbit'; A.wand = 40; A.area3 = -1;
-export const isModel = (it) => !!(it && it.type === 'image' && it.m3 && !it.plate);
+export const isModel = (it) => !!(it && it.type === 'image' && it.m3 && !it.geo && !it.plate);
 const setup = () => setEnv({ P: A.P, st: M.starts(A.P) });
 /* ---- between the frame and an item's own space ---- */
 /* ---- ways of working added by other files: { text, done, bar, down, wheel, pinch, … } ---- */

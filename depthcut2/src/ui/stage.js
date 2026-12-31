@@ -1,4 +1,5 @@
 // The preview: drawing, playback, and everything done directly on the picture.
+import { withPics } from '../core/pics.js';
 import { KEY } from './look.js';
 import { A, on, emit, select, seek, commit, item, items, sceneI, sceneU, redraw, add, newSpan, endT, beyond, nowP } from './state.js';
 import * as M from '../core/model.js';
@@ -76,7 +77,7 @@ let turnS = 0, waitS = 0, setV = null; async function sound(v) { if (v && A.hush
 function follow(a, m, vol) { const v = a.el, off = Math.min(m.s, a.dur) - v.currentTime, d = Math.abs(off); if (d > 0.4 && !v.seeking) v.currentTime = Math.min(m.s, a.dur); const r = m.r * (d > 0.4 || d < 0.03 ? 1 : 1 + Math.max(-0.08, Math.min(0.08, off * 0.7))); if (Math.abs(v.playbackRate - r) > 0.004) v.playbackRate = r; const mute = A.hushed || !(vsrc && vsrc.lost.has(a.name)) || !(vol > 0); if (v.muted !== mute) v.muted = mute; if (!mute) v.volume = Math.min(1, vol); if (v.paused) v.play().catch(() => { v.muted = true; v.play().catch(() => {}); }); }
 function videos() {
   if (vsrc) vsrc.pl.tick(A.t);
-  const on = new Set(); for (const i of nowP().items) { const a = i.media && A.media.get(i.media); if (!a || a.kind !== 'video' || !a.ready || i.hidden || A.t < i.start || A.t >= i.end || on.has(a)) continue; const m = M.clipTime(A.P, i, A.t); if (!m) continue; on.add(a); follow(a, m, i.main ? (A.P.main.snd ? 0 : (A.P.main.vol ?? 1) * m.v) : i.mute ? 0 : (i.vol ?? 1) * m.v); }
+  const on = new Set(); for (const i of withPics(nowP().items, A.t)) { const a = i.media && A.media.get(i.media); if (!a || a.kind !== 'video' || !a.ready || i.hidden || A.t < i.start || A.t >= i.end || on.has(a)) continue; const m = M.clipTime(A.P, i, A.t); if (!m) continue; on.add(a); follow(a, m, i.main ? (A.P.main.snd ? 0 : (A.P.main.vol ?? 1) * m.v) : i.mute ? 0 : (i.vol ?? 1) * m.v); }
   if (A.P.main && A.P.main.media) { const a = A.media.get(A.P.main.media), m = M.pieceAt(A.P.main.pcs, A.t); if (a && a.ready && m && !on.has(a)) { on.add(a); follow(a, m, A.P.main.snd ? 0 : (A.P.main.vol ?? 1) * m.v); } }
   for (const a of A.media.list()) if (a.kind === 'video' && a.el && !on.has(a) && !a.el.paused) a.el.pause();
 }

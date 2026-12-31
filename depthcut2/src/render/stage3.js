@@ -11,7 +11,7 @@ export const focalOf = (P) => P.size[0] * 1.3889;
 /** the graphics part is loaded and works */
 export const ready3 = () => !!(window.DC3D && window.DC3D.renderer && !off); let off = false, asked = false;
 export function want3() { if (!window.DC3D && !asked) { asked = true; load3D().then(mark, () => (off = true)); } return ready3(); }
-export const isReal = (it) => !!(it && it.type === 'image' && it.m3 && it.m3.real && !it.plate && !it.who);
+export const isReal = (it) => !!(it && it.type === 'image' && it.m3 && it.m3.real && !it.geo && !it.plate && !it.who);
 /** the scene of an item is a Real 3D scene, and this item stands in it */
 export const inReal = (P, it) => { const s = P.scenes[homeOf(P, it)]; return !!(s && s.real) && it.space === 'world' && !it.caps && it.type !== 'fx'; };
 /** the farthest backdrop stays behind everything, so the picture never runs out when the camera turns */

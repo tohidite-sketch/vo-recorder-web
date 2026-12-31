@@ -13,6 +13,7 @@ import { valueAt, keyTimes, changeAt, setKey, glideAt } from './keys.js';
 import { flowAt, flows } from './flow.js';
 import { wayAt, begin as beginWay } from './way.js';
 import { inside } from './stretch.js';
+import { picsNow } from './pics.js';
 
 export const FORMAT = 6;
 export const PROPS = {
@@ -110,7 +111,8 @@ export const genPut = (it, path, v) => { const P = path.split('.'); let o = it; 
 /** the value of one track at time t, the way the item passes through its keyframes */
 export function trackAt(it, tr, t, d) { if (!tr || !tr.length) return d; if (typeof tr[0].v !== 'number') return valueAt(tr, t, d); if (it.way) { const q = tr === it.k.sx ? 'sx' : tr === it.k.sy ? 'sy' : null, Y = q && wayAt(it, t); if (Y && q in Y) return Y[q]; } const G = it.glide; return G && tr.length > 1 ? glideAt(tr, t, d, false, 0) : flows(tr) ? flowAt(tr, t, d) : valueAt(tr, t, d); }
 /** the item as it is at time t: every setting that moves has its value of that moment */
-export function at(it, t) {
+export function at(it, t) { const o = at0(it, t); return it.pics && it.pics.length ? { ...o, _pn: picsNow(it, clamp(t, it.start, it.end)) } : o; }
+function at0(it, t) {
   const k = it.k; if (!k) return it; let gen = false; for (const q in k) if (isGen(q)) { gen = true; break; }
   const how = redrawn(it), st = how && (k.sx || k.sy || (it.a.sx ?? 1) !== 1 || (it.a.sy ?? 1) !== 1); if (!gen && !st) return it;
   const o = { ...it, k: {} }, u = clamp(t, it.start, it.end), src = new Map([[o, it]]); for (const q in k) { if (!isGen(q)) o.k[q] = k[q]; else { const v = trackAt(it, k[q], u, undefined); if (v !== undefined) genInto(o, src, q.slice(1), v); } }
@@ -130,12 +132,12 @@ export function setProp(o, q, t, v, { auto = false, start = 0, table = PROPS } =
 }
 /** save a pose: key every property that already moves, or position + scale + rotation the first time */
 export function addPose(o, t, table = PROPS) {
-  const ks = Object.keys(o.k), qs = ks.some((q) => !isGen(q)) || (ks.length && table !== PROPS) ? ks : ks.length ? [...ks, 'x', 'y', 'sc', 'rot'] : table === PROPS ? ['x', 'y', 'sc', 'rot'] : ['x', 'y', 'z', 'zoom'];
+  const ks = Object.keys(o.k), qs = o.geo ? [...new Set([...ks, 'glon', 'glat'])] : ks.some((q) => !isGen(q)) || (ks.length && table !== PROPS) ? ks : ks.length ? [...ks, 'x', 'y', 'sc', 'rot'] : table === PROPS ? ['x', 'y', 'sc', 'rot'] : ['x', 'y', 'z', 'zoom'];
   for (const q of qs) { const tr = o.k[q] || (o.k[q] = []); setKey(tr, t, valueAt(tr, t, o.a[q] ?? table[q]?.d ?? 0)); }
 }
-export function removePose(o, t) { for (const q of Object.keys(o.k)) { o.k[q] = o.k[q].filter((k) => Math.abs(k.t - t) > 1 / 120); if (!o.k[q].length) delete o.k[q]; } }
+export function removePose(o, t) { for (const q of Object.keys(o.k)) { if (o.geo && (q === 'glon' || q === 'glat')) o.a[q] = valueAt(o.k[q], t, o.a[q]); o.k[q] = o.k[q].filter((k) => Math.abs(k.t - t) > 1 / 120); if (!o.k[q].length) delete o.k[q]; } }
 export function keysAt(o, t) { const r = []; for (const q in o.k) for (const k of o.k[q]) if (Math.abs(k.t - t) < 1 / 120) r.push(k); return r; }
-export function shiftItem(it, dt) { it.start = t3(it.start + dt); it.end = t3(it.end + dt); for (const q in it.k) for (const k of it.k[q]) k.t = r3(k.t + dt); if (it.shp) for (const g of it.shp) if (g.t != null) g.t = r3(g.t + dt); }
+export function shiftItem(it, dt) { it.start = t3(it.start + dt); it.end = t3(it.end + dt); for (const q in it.k) for (const k of it.k[q]) k.t = r3(k.t + dt); if (it.shp) for (const g of it.shp) if (g.t != null) g.t = r3(g.t + dt); if (it.pics) for (const p of it.pics) p.t = r3(p.t + dt); }
 
 /* ---- clips cut into pieces: {t: where it starts, s: from which second of the file, d: how much of the file, r: speed, v: volume} ---- */
 /* q: the speed at its end, when it gets faster or slower on the way */
