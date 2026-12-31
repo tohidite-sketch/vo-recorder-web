@@ -92,25 +92,31 @@ function view0(m, t, it) {
 /** a camera that goes with a route: it comes over to the head of the line as it starts, keeps on it, and goes back to the keyframes after it */
 const smooth9 = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 function follow9(m, t, it, o) { return along(m, t, it, follow8(m, t, it, o)); }
+/** after e it goes over to the next keyframe, and never before */
+const letGo = (T, e, next) => { if (next == null || T <= e) return 1; const a = Math.max(e, next - 0.9); return 1 - smooth9((T - a) / Math.max(0.05, next - a)); };
+const keyed = (it, q) => !!(it && it.k && it.k[q] && it.k[q].length);
 /** the camera of the map goes along with something that stands on it: m.fol = { id, fz: how close, ft: tilt, turn } */
 function along(m, t, it, o) {
-  const F = m.fol, x = F && it && items9().find((q) => q.id === F.id); if (!x || !x.geo || x.geo.id !== it.id) return o; const T = it.start + t, p = posAt(x, T), go = goesFrom(x), a = go ? Math.min(go[0], x.start + 0.01) : x.start; let w = a <= it.start + 0.06 ? 1 : smooth9((T - a + 0.8) / 0.8); const e = Math.min(x.end, go ? go[1] : x.end), next = it.k && it.k.lon ? (it.k.lon.find((k) => k.t > e + 1e-3) || {}).t : null; if (next != null) w *= 1 - smooth9((T - (next - 0.9)) / 0.9); if (w <= 0) return o;
-  const r = { ...o, mx: o.mx + (p.mx - o.mx) * w, my: o.my + (p.my - o.my) * w }; if (F.fz != null) r.s = 360 / 2 ** (Math.log2(360 / o.s) + (F.fz - Math.log2(360 / o.s)) * w); if (netOn(m)) { if (F.ft != null) r.p = (o.p || 0) + (F.ft - (o.p || 0)) * w; if (F.turn && p.deg != null) { const d = ((p.deg - (o.b || 0) + 540) % 360) - 180; r.b = (o.b || 0) + d * w; } } return r;
+  const F = m.fol, x = F && it && items9().find((q) => q.id === F.id); if (!x || !x.geo || x.geo.id !== it.id) return o; const T = it.start + t, p = posAt(x, T), go = goesFrom(x), a = go ? Math.min(go[0], x.start + 0.01) : x.start; let w = a <= it.start + 0.06 ? 1 : smooth9((T - a + 0.8) / 0.8); const e = F.back && go ? Math.min(x.end, go[1]) : x.end, next = it.k && it.k.lon ? (it.k.lon.find((k) => k.t > e + 1e-3) || {}).t : null; w *= letGo(T, e, next); if (w <= 0) return o;
+  const r = { ...o, mx: o.mx + (p.mx - o.mx) * w, my: o.my + (p.my - o.my) * w }; if (F.fz != null) r.s = 360 / 2 ** (Math.log2(360 / o.s) + (F.fz - Math.log2(360 / o.s)) * w); if (netOn(m)) { if (F.ft != null && !keyed(it, 'tl')) r.p = (o.p || 0) + (F.ft - (o.p || 0)) * w; if (F.turn && p.deg != null) { const d = ((p.deg - (o.b || 0) + 540) % 360) - 180; r.b = (o.b || 0) + d * w; } } return r;
 }
 function follow8(m, t, it, o) {
   const L = m.steps.filter((s) => s.k === 'route' && s.follow && s.pts && s.pts.length > 1 && t >= s.at - 0.7); if (!L.length) return o; const s = L.reduce((a, b) => (b.at >= a.at ? b : a)), h = headAt(s, t); if (!h) return o;
   const T = (it ? it.start : 0) + t, e = (it ? it.start : 0) + s.at + s.d, next = it && it.k && it.k.lon ? (it.k.lon.find((k) => k.t > e + 1e-3) || {}).t : null;
-  let w = smooth9((t - (s.at - 0.7)) / 0.7); if (next != null) w *= 1 - smooth9((T - (next - 0.9)) / 0.9); if (w <= 0) return o;
+  let w = smooth9((t - (s.at - 0.7)) / 0.7); w *= letGo(T, e, next); if (w <= 0) return o;
   const r = { ...o, mx: o.mx + (h.mx - o.mx) * w, my: o.my + (h.my - o.my) * w };
   if (s.fz != null) r.s = 360 / 2 ** (Math.log2(360 / o.s) + (s.fz - Math.log2(360 / o.s)) * w);
-  if (netOn(m)) { r.p = (o.p || 0) + ((s.ft ?? 55) - (o.p || 0)) * w; if (s.fturn) { let d = ((h.deg - (o.b || 0) + 540) % 360) - 180; r.b = (o.b || 0) + d * w; } }
+  if (netOn(m)) { if (!keyed(it, 'tl')) r.p = (o.p || 0) + ((s.ft ?? 55) - (o.p || 0)) * w; if (s.fturn) { let d = ((h.deg - (o.b || 0) + 540) % 360) - 180; r.b = (o.b || 0) + d * w; } }
   return r;
 }
 /** the view as the five numbers that can be keyed, T on the project's clock */
 export const viewVals = (it, T) => { const v = viewNow(it.map, T - it.start, it); return { lon: lonOf(v.mx), lat: latOf(v.my), zm: Math.log2(360 / v.s), tl: v.p, tn: v.b }; };
 const fine = (v) => +v.toFixed(6);
+/** is the camera going with something just now? */
+export function follows(it, T) { const m = it.map, t = T - it.start; if (!m.fol && !m.steps.some((s) => s.k === 'route' && s.follow)) return false; const a = view0(m, t, it), b = viewNow(m, t, it); return Math.hypot(a.mx - b.mx, a.my - b.my) > 1e-9 || (!!m.fol && !!items9().find((q) => q.id === m.fol.id && q.geo && T >= q.start && T <= q.end)); }
 /** change the view at time T: a keyframe there when the view is animated, else the view itself */
 export function setView(it, T, w) {
+  if ((w.lon != null || w.lat != null) && follows(it, T)) { w = { ...w }; delete w.lon; delete w.lat; if (!Object.keys(w).length) return; }
   if (hasView(it)) { const times = [...new Set(VQ.flatMap((q) => (it.k[q] || []).map((k) => k.t)))].sort((a, b) => a - b), now = viewVals(it, T); for (const q in w) { let tr = it.k[q]; if (!tr) { /* a new animation of this one value: it starts at the last keyframe of the view before now and keeps its value everywhere else, so it runs alongside the others and never waits for them */ const from = times.filter((x) => x < T - 1 / 120).pop(); tr = it.k[q] = from != null ? [{ t: from, v: fine(now[q]), e: 'inout' }] : []; } setKey(tr, T, fine(w[q])); } return; }
   const v = viewFor(it.map, T - it.start); if (w.lon != null) v.x = fine(w.lon); if (w.lat != null) v.y = fine(w.lat); if (w.zm != null) v.s = fine(360 / 2 ** w.zm); if (w.tl != null) v.p = +w.tl.toFixed(2); if (w.tn != null) v.b = +w.tn.toFixed(2);
 }
