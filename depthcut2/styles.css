@@ -699,3 +699,5 @@ html[data-ui=touch] .railt::after { content: ""; position: absolute; inset: -8px
 .pth{width:34px;height:26px;border-radius:5px;background:var(--well) center/cover;flex:none}
 .pmk{position:absolute;top:50%;width:24px;height:24px;margin:-12px 0 0 -12px;padding:0;border-radius:6px;border:2px solid var(--key);background:var(--well) center/cover;z-index:4;cursor:ew-resize}.pmk::after{content:"";position:absolute;inset:-7px -4px}html[data-ui=touch] .pmk{width:30px;height:30px;margin:-15px 0 0 -15px}
 .bad9{color:var(--bad)!important}
+
+.mst button i{height:58px}

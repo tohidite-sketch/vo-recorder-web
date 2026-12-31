@@ -31,7 +31,7 @@ export function perKey(o) {
 }
 /* ---- tracks: the properties that move, in groups ---- */
 const MFLAT = { place: MGROUPS.place, zm: MGROUPS.zm, ...GROUPS }, MNET = { ...MGROUPS, ...GROUPS };
-const groups0 = (o) => (isCam(o) ? CGROUPS : o.geo ? { place: ['Place on the map', ['glon', 'glat']], ...Object.fromEntries(Object.entries(GROUPS).filter(([, [, P]]) => !P.includes('x'))) } : o.map ? (netOn(o.map) ? MNET : MFLAT) : GROUPS), gens = new WeakMap();
+const groups0 = (o) => (isCam(o) ? CGROUPS : o.geo ? { place: ['Place on the map', ['glon', 'glat']], ...Object.fromEntries(Object.entries(GROUPS).filter(([, [, P]]) => !P.includes('x'))) } : o.map ? (netOn(o.map) || o.map.pro ? MNET : MFLAT) : GROUPS), gens = new WeakMap();
 /** the settings that move by themselves come after the usual ones, each with the name it has in the panel */
 export function groupsOf(o) { const base = groups0(o), L = Object.keys(o.k).filter((q) => q[0] === '~'); if (!L.length) return base; const key = L.join('|'), was = gens.get(o); if (was && was.key === key) return was.g; const g = { ...base }; for (const q of L) g[q] = [(o.kn && o.kn[q]) || q.slice(q.lastIndexOf('.') + 1), [q]]; gens.set(o, { key, g }); return g; }
 export const usedGroups = (o) => Object.entries(groupsOf(o)).filter(([, [, P]]) => P.some((q) => o.k[q] && o.k[q].length)).map(([k]) => k);
