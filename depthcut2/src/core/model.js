@@ -121,7 +121,19 @@ function at0(it, t) {
   return o;
 }
 /** the whole project as it is at time t */
-export function atAll(P, t) { let any = false; const L = P.items.map((i) => { const n = at(i, t); if (n !== i) any = true; return n; }); return any ? { ...P, items: L } : P; }
+/** a piece of something that was split keeps the clock of the whole (it.clk = [start, end]). So everything that runs with the time goes on as if it had never been cut, and only the piece's own time decides when it is seen */
+const pieceNow = (i, t) => (!i.clk ? i : t >= i.start - 1e-6 && t < i.end - 1e-6 ? { ...i, start: i.clk[0], end: i.clk[1], _win: [i.start, i.end] } : { ...i, start: i.clk[0], end: i.clk[1], hidden: true });
+/** cuts one element in two at time t. ids: the chosen ones. What belongs to them (a group's parts, what is inside, their masks) is cut with them. Returns the ids of the new pieces */
+export function splitItems(P, ids, t, isVideo = () => false) {
+  t = frame(P, t); const min = 1 / P.fps, made = []; for (const id of ids) {
+    const it = byId(P, id); if (!it || it.main || it.caps || it.who || it.locked || it.start > t - min || it.end < t + min) continue; const all = [it], more = (x) => { for (const k of P.items) if (!all.includes(k) && (k.parent === x.id || (k.fo && k.fo.id === x.id && (k.cut || (k.ar && k.ar.k === 'cut'))) || (x.map && k.geo && k.geo.id === x.id))) { all.push(k); more(k); } }; more(it); const map = new Map(all.map((x) => [x.id, uid('i')])), C = [];
+    for (const x of all) { const whole = x === it || (x.start < t - min && x.end > t + min); if (!whole && x.end <= t + min) continue; const c = structuredClone(x); c.id = map.get(x.id); if (c.parent) c.parent = map.get(c.parent) || c.parent; for (const q of ['fo', 'fp']) if (c[q] && map.has(c[q].id)) c[q].id = map.get(c[q].id); for (const q of [c.cut, c.ar]) if (q && map.has(q.of)) q.of = map.get(q.of); if (c.pt && map.has(c.pt.obj)) c.pt.obj = map.get(c.pt.obj); if (c.stick && map.has(c.stick.id)) c.stick.id = map.get(c.stick.id); if (c.rep && map.has(c.rep.line)) c.rep.line = map.get(c.rep.line); if (c.geo && map.has(c.geo.id)) c.geo.id = map.get(c.geo.id); if (c.map && c.map.fol && map.has(c.map.fol.id)) c.map.fol.id = map.get(c.map.fol.id);
+      if (whole) { const d = t - x.start, off = { k: 'none', d: 0.3 }; if (x.type === 'image' && isVideo(x)) { c.trim = r3((x.trim || 0) + d); if (c.lp) c.lp.o = r3((c.lp.o || 0) + d); c.wg0 = x.wg0 ?? x.start; c.start = t; if (c.look.glowT) c.look.glowT.at = r3(c.look.glowT.at - d); for (const f of c.layers || []) if (f.w && f.w.at != null) f.w.at = r3(f.w.at - d); } else if (x.type === 'map') { c.start = t; c.map.off = r3((c.map.off || 0) + d); c.map.steps = c.map.steps.filter((s) => !(s.end > 0 && s.at + s.end + 0.5 < d)).map((s) => ({ ...s, at: r3(s.at - d), ...(s.to && s.to.at != null && s.k === 'route' ? { to: { ...s.to, at: r3(s.to.at - d) } } : {}) })); x.map.steps = x.map.steps.filter((s) => s.at < d); if (c.lp) c.lp.o = r3((c.lp.o || 0) + d); } else { const K0 = x.clk || [x.start, x.end]; x.clk = [...K0]; c.clk = [...K0]; c.start = t; } x.end = t; c.in = { ...off }; x.out = { ...off }; if (x.rev && x.rev.k !== 'none') { /* it stays open */ } }
+      else { P.items.splice(P.items.indexOf(x), 1); } C.push([x, c, whole]); }
+    /* parts that come later belong to the second piece alone */ for (const [x, c] of C) { const at = P.items.indexOf(x); P.items.splice(at < 0 ? P.items.length : at + 1, 0, c); if (x === it) made.push(c.id); }
+  } return made;
+}
+export function atAll(P, t) { let any = false; const L = P.items.map((i) => { const p = pieceNow(i, t), n = at(p, t); if (n !== i) any = true; return n; }); return any ? { ...P, items: L } : P; }
 export const poseTimes = (o) => keyTimes(Object.values(o.k));
 
 /** change a property at time t (keys it when the item is animated) */
@@ -137,7 +149,7 @@ export function addPose(o, t, table = PROPS) {
 }
 export function removePose(o, t) { for (const q of Object.keys(o.k)) { if (o.geo && (q === 'glon' || q === 'glat')) o.a[q] = valueAt(o.k[q], t, o.a[q]); o.k[q] = o.k[q].filter((k) => Math.abs(k.t - t) > 1 / 120); if (!o.k[q].length) delete o.k[q]; } }
 export function keysAt(o, t) { const r = []; for (const q in o.k) for (const k of o.k[q]) if (Math.abs(k.t - t) < 1 / 120) r.push(k); return r; }
-export function shiftItem(it, dt) { it.start = t3(it.start + dt); it.end = t3(it.end + dt); for (const q in it.k) for (const k of it.k[q]) k.t = r3(k.t + dt); if (it.shp) for (const g of it.shp) if (g.t != null) g.t = r3(g.t + dt); if (it.pics) for (const p of it.pics) p.t = r3(p.t + dt); }
+export function shiftItem(it, dt) { it.start = t3(it.start + dt); it.end = t3(it.end + dt); if (it.clk) it.clk = it.clk.map((v) => r3(v + dt)); for (const q in it.k) for (const k of it.k[q]) k.t = r3(k.t + dt); if (it.shp) for (const g of it.shp) if (g.t != null) g.t = r3(g.t + dt); if (it.pics) for (const p of it.pics) p.t = r3(p.t + dt); }
 
 /* ---- clips cut into pieces: {t: where it starts, s: from which second of the file, d: how much of the file, r: speed, v: volume} ---- */
 /* q: the speed at its end, when it gets faster or slower on the way */

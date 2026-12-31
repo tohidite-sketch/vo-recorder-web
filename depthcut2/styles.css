@@ -701,3 +701,36 @@ html[data-ui=touch] .railt::after { content: ""; position: absolute; inset: -8px
 .bad9{color:var(--bad)!important}
 
 .mst button i{height:58px}
+
+/* the panel of a map */
+.mnow{display:flex;align-items:center;gap:10px;width:100%;padding:7px 11px 7px 7px;border-radius:9px;background:var(--ctl);text-align:left;margin-bottom:8px}
+.mnow>b{flex:1;font-weight:650}
+.mnow>span{color:var(--mut);font-size:12.5px;font-weight:600}
+.mnow i,.mymst i{position:relative;display:block;width:52px;height:32px;border-radius:6px;overflow:hidden;flex:none}
+.mnow u,.mymst u{position:absolute;left:30%;right:-8%;top:26%;bottom:-20%;border-radius:10px 0 0 0}
+.mnow em,.mymst em{position:absolute;left:52%;top:46%;width:13px;height:9px;border-radius:2px}
+.mymst{display:grid;gap:4px;margin:2px 0 8px}
+.mymst>div{display:flex;align-items:center;border-radius:8px;background:var(--ctl)}
+.mymst>div.on{outline:2px solid var(--key);outline-offset:-1px}
+.mymst>div>button:first-child{flex:1;display:flex;align-items:center;gap:10px;min-height:42px;padding:5px;text-align:left;font-weight:600}
+.ch.many{grid-template-columns:repeat(2,1fr)}
+.ch.many button{display:flex;align-items:center;gap:8px;text-align:left;padding:4px 9px;color:var(--mut)}
+.ch.many button svg{width:13px;height:13px;flex:none;opacity:.6}
+.ch.many button.on{background:var(--ctl2);color:var(--ink)}
+.ch.many button.on svg{color:var(--key);opacity:1}
+.laym{margin:8px 0;border-radius:9px;background:var(--raise);overflow:hidden}
+.layh{display:flex;align-items:center;gap:2px;padding:3px 4px 3px 11px;color:var(--mut);font-size:12px;font-weight:600}
+.layh>span{flex:1}
+.layr{display:flex;align-items:center;gap:9px;width:100%;min-height:34px;padding:0 11px;text-align:left;border-top:1px solid var(--panel)}
+.layr svg{width:15px;height:15px;flex:none;color:var(--mut)}
+.layr>span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.layr small{color:var(--mut);font-size:11.5px}
+.layr.off{opacity:.5}
+.mt2{display:grid;gap:1px;line-height:1.25}
+.mt2 b{font-weight:600}
+.mt2 small{color:var(--mut);font-size:11.5px;font-weight:450;white-space:normal}
+.fr9{display:flex;align-items:center;gap:4px}
+.fr9>:first-child{flex:1;min-width:0}
+html[data-ui=touch] .layr{min-height:44px}
+html[data-ui=touch] .mymst>div>button:first-child{min-height:48px}
+.ch.c2{grid-template-columns:repeat(2,1fr)}

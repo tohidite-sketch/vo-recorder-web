@@ -79,7 +79,7 @@ function content(L, n, out) {
   if (it && it.type === 'group') row.push(cap('ungroup', 'Ungroup', () => ungroup(it), { tip: 'Take the group apart. Everything stays where it is' }));
   if (canMorph(it)) row.push(cap('morph', 'Change shape', (e) => emit('reshape', e.currentTarget, it), { on: it.mo ? true : null, short: 'Change', tip: 'Change shape: this shape turns into another one' }));
   if (it && isReal(it)) row.push(cap('ground', 'To ground', (e) => dropMenu(e.currentTarget, it), { short: 'Ground', tip: 'Down to the ground, at once or with a fall' }));
-  if (free) row.push(cap('copy', 'Copy', () => { if (copySel()) { chip = true; toast('Copied. Paste stands here when nothing is selected.'); } }, { tip: 'Copy (Ctrl+C)' }), cap('trash', 'Delete', removeSel, { tip: 'Delete (Del)' }));
+  if (free) row.push(!(it.main || it.caps || it.who) && cap('cut', 'Split', () => emit('split9'), { tip: 'Split this element at the playhead (Q). Its movement goes on without a jump' }), cap('copy', 'Copy', () => { if (copySel()) { chip = true; toast('Copied. Paste stands here when nothing is selected.'); } }, { tip: 'Copy (Ctrl+C)' }), cap('trash', 'Delete', removeSel, { tip: 'Delete (Del)' }));
   if (out) row.push(cap('dots', 'More', (e) => { const r = e.currentTarget.getBoundingClientRect(); emit('menu', { x: r.left, y: r.top - 8 }); }));
   const k = row.filter(Boolean); return [head, k.length > 0 && h('div.sbr', { style: { '--n': String(k.length > 5 && !out ? Math.ceil(k.length / 2) : Math.max(4, k.length)) } }, k)];
 }

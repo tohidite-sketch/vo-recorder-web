@@ -21,7 +21,7 @@ function shaded(z, x, y, wait) {
   g.putImageData(I, 0, 0); done.set(k, { k, c, full, use: ++tick }); while (done.size > 280) { let q = null; for (const v of done.values()) if (!q || v.use < q.use) q = v; done.delete(q.k); q.c.width = 0; } return c;
 }
 /** which squares a view needs. B: [x0, y0, x1, y1] on the flat Earth (0 to 1), px: how many points of the finished picture the whole Earth is wide */
-function plan(B, px) { const f = clamp(Math.log2(px / S) - 0.45, 0, TOP), z1 = Math.ceil(f), z0 = Math.max(0, z1 - 1), q = z1 === z0 ? 1 : f - z0; return [[z0, 1 - q], [z1, q]].filter((v, i, L) => v[1] > 0.02 && L.findIndex((w) => w[0] === v[0]) === i); }
+function plan(B, px) { const f = clamp(Math.log2(px / S) - 0.8, 0, TOP), z1 = Math.ceil(f), z0 = Math.max(0, z1 - 1), q = z1 === z0 ? 1 : f - z0; return [[z0, 1 - q], [z1, q]].filter((v, i, L) => v[1] > 0.02 && L.findIndex((w) => w[0] === v[0]) === i); }
 const each = (B, z, f) => { const n = 2 ** z; for (let y = Math.max(0, Math.floor(B[1] * n)); y <= Math.min(n - 1, Math.floor(B[3] * n)); y++) for (let x = Math.floor(B[0] * n); x <= Math.floor(B[2] * n); x++) f(x, y, n); };
 /** draws the light and shadow. g is set so that the flat Earth is 1 wide; a: how strong */
 export function drawRelief(g, B, px, a) {
@@ -31,3 +31,13 @@ export function drawRelief(g, B, px, a) {
 }
 /** for a finished frame: waits for the squares of this view, but not for ever */
 export async function settleRelief(B, px) { for (let i = 0; i < 4; i++) { const W = []; for (const [z] of plan(B, px)) each(B, z, (x, y) => shaded(z, x, y, W)); if (!W.length || reliefOff()) return; await Promise.race([Promise.all(W), new Promise((r) => setTimeout(r, 14000))]); } }
+
+/* ---- water that rises: every place lower than the level is under water ---- */
+const wetPics = new Map(), rgb9 = (c) => { const n = parseInt(String(c).slice(1, 7), 16) || 0; return [n >> 16, (n >> 8) & 255, n & 255]; };
+function wetOne(z, x, y, L, col, wait) {
+  const n = 2 ** z; if (y < 0 || y >= n) return null; x = ((x % n) + n) % n; const T = load(z, x, y); if (wait && T && !T.h && !T.bad) wait.push(T.go); if (!T || !T.h) return null; const k = key(z, x, y), sig = L.toFixed(1) + col; let P = wetPics.get(k); if (P && P.sig === sig) { P.use = ++tick; return P.c; } if (!P) { const c = document.createElement('canvas'); c.width = c.height = S; P = { c, I: c.getContext('2d').createImageData(S, S) }; wetPics.set(k, P); while (wetPics.size > 60) { let q = null, qk = ''; for (const [w, v] of wetPics) if (v !== P && (!q || v.use < q.use)) { q = v; qk = w; } wetPics.delete(qk); } } P.sig = sig; P.use = ++tick;
+  const d = P.I.data, h = T.h, [r, g, b] = rgb9(col), e = Math.max(1.2, L * 0.035); for (let i = 0, j = 0; i < h.length; i++, j += 4) { const v = L - h[i]; if (v <= 0) { d[j + 3] = 0; continue; } const a = v < e ? v / e : 1, dp = 1 - Math.min(1, v / (L * 0.9 + 40)) * 0.42, f = v < e * 1.6 ? 0.34 * (1 - v / (e * 1.6)) : 0; d[j] = r * dp + (255 - r * dp) * f; d[j + 1] = g * dp + (255 - g * dp) * f; d[j + 2] = b * dp + (255 - b * dp) * f; d[j + 3] = a * 235; } P.c.getContext('2d').putImageData(P.I, 0, 0); return P.c;
+}
+/** the water at this level. g is set so that the flat Earth is 1 wide */
+export function drawFlood(g, B, px, L, col) { if (L <= 0) return; g.save(); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; const z = Math.round(clamp(Math.log2(px / S) - 0.35, 0, TOP + 1)), e = 0.5 / px; each(B, z, (x, y, n) => { const c = wetOne(z, x, y, L, col); if (c) g.drawImage(c, x / n, y / n, 1 / n + e, 1 / n + e); }); g.restore(); }
+export async function settleFlood(B, px) { for (let i = 0; i < 3; i++) { const W = [], z = Math.round(clamp(Math.log2(px / S) - 0.35, 0, TOP + 1)); each(B, z, (x, y) => { const T = load(z, x, y); if (T && !T.h && !T.bad) W.push(T.go); }); if (!W.length || reliefOff()) return; await Promise.race([Promise.all(W), new Promise((r) => setTimeout(r, 14000))]); } }

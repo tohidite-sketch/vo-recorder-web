@@ -1,5 +1,6 @@
 // Things that stand on a map: their place is kept in longitude and latitude, so it is never lost when the map moves, zooms, tilts or turns.
 // it.geo = { id: the map, how: 'same' | 'map' (its size), k0: how close the map was when it was put there, path: 'line' | 'curve' | 'road' | 'air', bend, ways: { 'a|b': the road between two places }, face: it looks where it goes, turn, foot, trail, tc, tw, ahead }
+// flat: it lies on the ground of the map, as if it were printed there
 // the places over time are ordinary keyframes: it.k.glon and it.k.glat; without them it.a.glon and it.a.glat
 import { clamp } from './ease.js';
 import { valueAt, glideAt } from './keys.js';

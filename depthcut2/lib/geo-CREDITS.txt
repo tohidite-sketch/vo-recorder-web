@@ -3,3 +3,5 @@ the state outlines of Jammu and Kashmir and Ladakh are completed to that outline
 Extra place names (straits, passes and towns) were added by hand and are approximate.
 Hindi names (hi.json): Natural Earth, public domain, with corrections of our own. The 3D objects (lib/objects, src/pack/objects.js) were made for Depth Cut.
 Mountains on the maps: Terrain Tiles by Mapzen on AWS Open Data (SRTM, GMTED2010, ETOPO1 and others), loaded from the internet when a map is shown. Paper on the maps: tex/CREDITS.txt.
+
+Rivers, lakes, seas, mountain ranges, deserts, plains, islands, peaks and passes (land.json): Natural Earth (naturalearthdata.com), public domain, with Hindi names and corrections of our own.
