@@ -37,5 +37,5 @@ export function tidy() {
 }
 export function alignSec(again) {
   const n = items().length; return sec('Align', h('div.al9', null, n > 1 && seg({ scene: 'Scene', each: 'Each other', last: 'Last pressed' }, to, (v) => { to = v; again(); }), h('div.al6', null, ['l', 'c', 'r', 't', 'm', 'b'].map((k) => ib('al' + k, NAMES[k], () => align(k)))),
-    n > 1 ? [h('div.row', null, btn('Same gaps across', () => gaps(0), 'ghost'), btn('Same gaps down', () => gaps(1), 'ghost')), btn('Tidy up', tidy, 'key full')] : btn('Centre in the scene', () => align('x'), 'key full')));
+    n > 1 ? [h('div.row', null, btn('Same gaps across', () => gaps(0), 'ghost'), btn('Same gaps down', () => gaps(1), 'ghost')), btn('Tidy up', tidy, 'full')] : btn('Centre in the scene', () => align('x'), 'full')));
 }

@@ -19,10 +19,12 @@ function light1(k) {
 /* ---- templates: the template itself with a few sample pictures in its empty places ---- */
 const sample = () => { for (const [k, c] of [['tp:a', 'c'], ['tp:b', 'a'], ['tp:c', 'b']]) if (!own.pics[k]) own.pics[k] = card(c, 520, 322); };
 const crop = (k, asp) => { const id = k + asp, s = own.pics[k]; if (own.pics[id] || !s) return own.pics[id] ? id : k; const c = document.createElement('canvas'), w = Math.min(s.width, s.height / asp); c.height = s.height; c.width = Math.round(w); own.pics[id] = card({ 'tp:a': 'c', 'tp:b': 'a', 'tp:c': 'b' }[k], c.width, c.height); return id; };
+/** a picture for the home page; tall ones are drawn here, as they will look in a Short */
+export const startPic = (k, tall) => (tall ? tpl1(k, true) : templateView(k));
 export const templateView = (k) => film(`tpl-${tlook().k}:${k}`, () => tpl1(k));
-function tpl1(k) {
-  sample(); const W = 1120, H = 694, d = Math.min(8, likes(k)); let R = null, P = null, holes = []; const make = () => { R = templateScene(k, d, W, H); P = M.mkProject({ size: [W, H], scenes: [M.mkScene({ dur: d, bg: '#1b1d21', ...R.scene })] }); if (R.keep) P.items = [M.mkItem('image', 0, d, { slot: 'Backdrop', plate: true, size: 1.1 })]; P.items.push(...R.items); holes = P.items.filter((x) => x.type === 'image' && !x.media); };
-  const e = moving((g, t) => { if (!P) { if (k === 'map' || k === 'route') geo(); make(); } if (own.pics['tp:a'] && own.pics['tp:b']) holes.forEach((x, i) => { if (x.media && own.pics[x.media]) return; const n = x.plate ? 'tp:a' : i % 2 ? 'tp:b' : 'tp:c'; x.media = x.asp && !x.plate ? crop(n, x.asp) : n; }); own.P = P; render(g, P, Math.min(d - 0.05, t), { media: own, draft: true, thumb: true, mbl: 0 }); A.media.P = A.P; return !!(own.pics['tp:a'] && own.pics['tp:b'] && own.pics['tp:c']) && (k !== 'map' && k !== 'route' || !!geoNow()); }, d + 0.4, d * 0.6); e._x.own = true; return e;
+function tpl1(k, tall) {
+  sample(); const [W, H] = tall ? [1080, 1920] : [1120, 694], d = Math.min(8, likes(k)); let R = null, P = null, holes = []; const make = () => { R = templateScene(k, d, W, H); P = M.mkProject({ size: [W, H], scenes: [M.mkScene({ dur: d, bg: '#1b1d21', ...R.scene })] }); if (R.keep) P.items = [M.mkItem('image', 0, d, { slot: 'Backdrop', plate: true, size: 1.1 })]; P.items.push(...R.items); holes = P.items.filter((x) => x.type === 'image' && !x.media); };
+  const e = moving((g, t) => { if (!P) { if (k === 'map' || k === 'route') geo(); make(); } if (own.pics['tp:a'] && own.pics['tp:b']) holes.forEach((x, i) => { if (x.media && own.pics[x.media]) return; const n = x.plate ? 'tp:a' : i % 2 ? 'tp:b' : 'tp:c'; x.media = x.asp && !x.plate ? crop(n, x.asp) : n; }); own.P = P; render(g, P, Math.min(d - 0.05, t), { media: own, draft: true, thumb: true, mbl: 0 }); A.media.P = A.P; return !!(own.pics['tp:a'] && own.pics['tp:b'] && own.pics['tp:c']) && (k !== 'map' && k !== 'route' || !!geoNow()); }, d + 0.4, d * 0.6, ...(tall ? [117, 208] : [])); e._x.own = true; return e;
 }
 
 /** every film of this file, by name */

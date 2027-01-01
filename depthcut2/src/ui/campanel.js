@@ -2,7 +2,7 @@
 import { A, on, emit, commit, redraw, sceneI, sceneU } from './state.js';
 import * as M from '../core/model.js';
 import { h, icon, ib, pop, hold, drag } from './dom.js';
-import { live, num } from './controls.js';
+import { live, num, helps, quiet } from './controls.js';
 import { camValues } from '../render/frame.js';
 import { camFollow } from './link.js';
 import { nameOf, thumbOf, iconOf } from './panels.js';
@@ -42,6 +42,7 @@ function focus9() {
 let last = '', held = null; const sign = () => { const s = sc(), c = s.cam, k = c.dof && nowOn(c, sceneU()); return [s.id, !!freeHere(), hereShot(), shotTimes(s).length, flatCam(), blurOn(), k ? k.t + '/' + k.id + k.off : c.dof, !!c.fo, shotTimes(s).some((t) => t < sceneU() - 1 / 120), shotTimes(s).some((t) => t > sceneU() + 1 / 120)].join(); };
 /** the parts that change with the playhead or with a view that is not saved are made anew on their own */
 function parts() { return { sv: save9(), fo: focus9() }; }
+const shotHelp = (t) => { const p = h('p.hint', { style: { margin: quiet() ? '6px 0 0' : 0 } }, t); return h('div.bl.wy9', null, quiet() && helps(h('h4', { style: { margin: 0 } }, 'How shots work'), [p], 'shots'), p); };
 export function camPanel(s, i, extra) {
   const c = s.cam, flat = flatCam(), T = shotTimes(s), qk = (k, n, f, on9, tip) => h('button', { type: 'button', cls: on9 ? 'on' : '', title: tip, 'aria-pressed': on9 == null ? null : String(!!on9), onclick: f }, svg(30, 18, Q[k]), n), P = parts(), perS = () => (A.P.size[0] / 120) * 1.1, perT = () => (flatCam() ? 20 / 32 : 90 / 48), thirds = (() => { const p = perS(), [w, q] = A.P.size, X = w / 6 / p, Y = q / 6 / p, r = (v) => Math.round(v * 10) / 10; return `<path class="gr" d="M${r(60 - X)} 0V80M${r(60 + X)} 0V80M0 ${r(40 - Y)}H120M0 ${r(40 + Y)}H120"/><rect class="gr" x="${r(60 - w / 2 / p)}" y="${r(40 - q / 2 / p)}" width="${r(w / p)}" height="${r(q / p)}" rx="2"/>`; })(); last = sign(); held = P;
   const kind = [['2', '2.5D', '<rect x="24" y="4" width="9" height="18" rx="1.500"/><rect x="37" y="4" width="9" height="18" rx="1.500" opacity=".55"/><path d="M8 13h9M14 10l3 3-3 3"/>', `2.5D camera: slides, comes closer and turns a little. Photos and text always face you`], ['3', '3D', '<path d="M29 4l9 4.500v9L29 22l-9-4.500v-9zM20 8.500l9 4.500 9-4.500M29 13v9"/>', '3D camera: turns all the way and goes around things']];
@@ -49,7 +50,7 @@ export function camPanel(s, i, extra) {
   const way = wayBox(c, { off: M.starts(A.P)[i], S: s, id: 'cam:' + s.id });
   return [h('div.c9', null, h('div.bl', null, h('div.k9', { role: 'group', 'aria-label': 'Which camera' }, kind.map(([q, t, g, tip]) => h('button', { type: 'button', cls: (q === '2') === flat ? 'on' : '', title: tip, 'aria-pressed': String((q === '2') === flat), onclick: () => setKind(q) }, svg(58, 26, g), t))), P.sv,
     h('div.qk9', null, qk('mov', 'Moves', (e) => pop(e.currentTarget, 'Camera moves', movePop), null, 'Ready moves: push in, slide, go around something'), qk('fol', 'Follow', (e) => camFollow(e.currentTarget), c.fo ? true : null, 'The camera goes along with a null or an item'), blur, qk('rst', 'Reset', resetCam, null, 'The camera back to its start position'))),
-    way ? h('div.bl.wy9', null, way) : h('div.bl.wy9', null, h('p.hint', { style: { margin: 0 } }, T.length ? 'One shot is saved. Move the playhead, frame the next shot and save again. The speed graph then appears here.' : 'Frame the picture and press Save this shot. Then move the playhead, frame the next one and save again. The camera goes from shot to shot.')),
+    way ? h('div.bl.wy9', null, way) : shotHelp(T.length ? 'One shot is saved. Move the playhead, frame the next shot and save again. The speed graph then appears here.' : 'Frame the picture and press Save this shot. Then move the playhead, frame the next one and save again. The camera goes from shot to shot.'),
     h('div.bl', null, h('div.pads', null, pad('Slide', 'x', 'y', perS, thirds + trail(perS()), FRAME9), pad('Turn', 'pan', 'tilt', perT, '<g class="gr"><ellipse cx="60" cy="40" rx="32" ry="32"/><ellipse cx="60" cy="40" rx="16" ry="32"/><path d="M60 8v64M28 40h64M32.500 24c16 7.500 39 7.500 55 0M32.500 56c16-7.500 39-7.500 55 0"/></g>', (x, y) => `<circle class="dt" cx="${x}" cy="${y}" r="6.500"/>`)), camNum('z', 'Closer'), camNum('roll', 'Roll'), !flat && around9()),
     h('div.bl', null, P.fo, c.dof && camNum('fstop', 'Blur amount')), h('div.bl', null, camNum('zoom', 'Lens'), h('div.l49', null, [18, 35, 50, 85].map((v) => { const b = h('button', { type: 'button', onclick: () => { put9('zoom', v); redraw(); commit('Lens'); if (freeHere()) endView(); } }, String(v)), show = () => b.classList.toggle('on', Math.abs(now('zoom') - v) < 0.5); show(); live().push(show); return b; })))), ...extra];
 }

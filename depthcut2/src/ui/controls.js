@@ -36,7 +36,14 @@ export function color(name, v, f) {
 const pairs = (m) => (Array.isArray(m) ? m : Object.entries(m));
 export const chips = (map, v, f, c = '') => h('div.ch', { cls: c }, pairs(map).map(([k, n]) => h('button', { type: 'button', cls: k === v ? 'on' : '', 'aria-pressed': String(k === v), onclick: () => f(k) }, n)));
 export const seg = (map, v, f) => h('div.seg', null, pairs(map).map(([k, n]) => h('button', { type: 'button', cls: String(k) === String(v) ? 'on' : '', onclick: () => f(k) }, n)));
-export const sec = (t, ...k) => h('section.sec', null, t && h('h4', null, t), k);
+/** longer help stands open for the first days with the app; after that it waits behind a small ? beside the title */
+const runs = (() => { try { const L = localStorage; let n = +(L.getItem('dc2-runs') || 0); if (!n && Object.keys(L).some((k) => k.startsWith('dc2-'))) n = 9; L.setItem('dc2-runs', String(Math.min(99, n + 1))); return n; } catch { return 9; } })(), asked = new Set();
+export const quiet = () => runs > 4;
+export function sec(t, ...k) { const K = k.flat(9).filter(Boolean), e = h('section.sec', null, t && h('h4', null, t), K); if (!t) return e; const H = K.filter((x) => x.nodeType === 1 && x.matches('p.hint:not(.cred):not(.bad):not(.stay)') && x.textContent.length > 62); if (H.length && K.length > H.length) helps(e.firstChild, H, t); return e; }
+/** puts a ? on a title that shows and hides its help */
+export function helps(title, H, key) { if (!quiet()) return title; const b = h('button.hq', { type: 'button', title: 'What is this?', 'aria-label': 'Help: ' + key, 'aria-expanded': String(asked.has(key)), onclick: (e) => { e.preventDefault(); e.stopPropagation(); asked.has(key) ? asked.delete(key) : asked.add(key); see(); } }, '?'), see = () => { const on = asked.has(key); b.classList.toggle('on', on); b.setAttribute('aria-expanded', String(on)); for (const x of H) x.classList.toggle('hid', !on); }; title.append(b); title.classList.add('hh'); see(); return title; }
+/** a section that is nothing but help */
+export const helpSec = (t, text) => { const p = hint(text), e = h('section.sec', null, h('h4', null, t), p); helps(e.firstChild, [p], t); return e; };
 export const put = (o, q, label) => (v) => { o[q] = v; commit(label); };
 /** a drop-down */
 export const pickOne = (name, map, v, f, sub) => h('label.pk', null, h('span', null, name, sub && h('small', null, sub)), h('select.sel', { 'aria-label': name, onchange: (e) => f(e.target.value) }, Object.entries(map).map(([k, n]) => h('option', { value: k, selected: String(v) === k }, n))));

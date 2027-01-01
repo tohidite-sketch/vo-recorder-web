@@ -734,3 +734,74 @@ html[data-ui=touch] .railt::after { content: ""; position: absolute; inset: -8px
 html[data-ui=touch] .layr{min-height:44px}
 html[data-ui=touch] .mymst>div>button:first-child{min-height:48px}
 .ch.c2{grid-template-columns:repeat(2,1fr)}
+
+/* ---- 2.40: yellow is only for the main button, the playhead and keyframes. What is switched on is light, a chosen tab is brown ---- */
+.tg.on i{background:var(--ink)}
+.tg.on i::after{background:var(--stage)}
+.vi.on,.qk9 button.on,.pwh.on,.x9.on,.edpcs button.on,.edb4.on,.tpc button.on,.tln .pill.on,.keyb.on,.btn.on9,.btn.on9:hover{background:var(--ink);color:var(--stage)}
+input[type=range]::-webkit-slider-runnable-track{background:linear-gradient(90deg,var(--ctl2) min(var(--v),var(--z)),var(--mut) min(var(--v),var(--z)) max(var(--v),var(--z)),var(--ctl2) max(var(--v),var(--z)))}
+.mvt span{white-space:normal;overflow:visible}
+html[data-ui=touch] .mvs{width:26px;height:26px;background:#0006;border-radius:0 8px 0 8px;right:0;top:0;opacity:.75}
+html[data-ui=touch] .mvs svg.i{width:14px;height:14px}
+html[data-ui=touch] .mvs::after{inset:0 0 -12px -12px}
+/* help behind a small ? */
+.hh{display:flex;align-items:center;gap:7px}
+.hq{width:18px;height:18px;border-radius:50%;background:var(--ctl);color:var(--mut);font-size:11px;font-weight:700;line-height:1;display:inline-grid;place-items:center;flex:none;position:relative}
+.hq::after{content:"";position:absolute;inset:-9px}
+.hq:hover,.hq.on{background:var(--ctl2);color:var(--ink)}
+html[data-ui=touch] .hq{width:24px;height:24px;font-size:13px}
+html[data-ui=touch] .hq::after{inset:-10px}
+.hid{display:none!important}
+/* the buttons for the selection: one slim row */
+.sbr.one{padding:2px;margin:0}
+.sbr.one .capb{height:40px;gap:3px}
+.sbr.one .capb svg.i{width:16px;height:16px}
+.insp .ih{padding-bottom:4px}
+.insp .tabs{padding-top:2px;padding-bottom:4px}
+.row.rst{margin-top:10px}
+html[data-ui=touch] .sbr.one .capb{height:48px;gap:3px}
+html[data-ui=touch] .sbr.one .capb svg.i{width:19px;height:19px}
+/* the saved sign */
+.saved{display:inline-flex;align-items:center;gap:5px}
+.saved svg.i{width:13px;height:13px;color:#8fc7a0;flex:none}
+.saved .lg{overflow:hidden;text-overflow:ellipsis}
+.saved .sm{display:none}
+@media(min-width:621px) and (max-width:1300px){html[data-ui=touch] .saved:not(.off){display:inline-flex;padding:4px 6px;min-height:40px;font-size:13px}html[data-ui=touch] .saved .lg{display:none}html[data-ui=touch] .saved .sm{display:inline}html[data-ui=touch] .logo b{display:none}html[data-ui=touch] .logo{padding:0 2px}}
+@media(max-width:1100px){.top [aria-label="Left panel"],.top [aria-label="Right panel"]{width:32px}}
+@media(max-width:620px){.top>[aria-label="More room for the picture"]{display:none!important}}
+/* fingers: 44 high, as Apple advises */
+html[data-ui=touch] .top :is(.menus button,.btn.key,.ib){min-height:44px}
+html[data-ui=touch] .menus button{height:44px;min-width:44px}
+html[data-ui=touch] :is(.side,.insp) .tabs button{height:44px}
+html[data-ui=touch] .vb :is(.seg button,.capb,.vi){min-height:42px}
+html[data-ui=touch] .addm .btn{min-height:44px}
+
+/* home: a project that begins with scenes in it */
+.st9{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;max-width:860px;margin-bottom:38px}
+.home>.st9{margin-left:auto;margin-right:auto;max-width:1240px;grid-template-columns:repeat(3,minmax(0,270px))}
+.st9 button{text-align:left;min-width:0}
+.st9 .im{aspect-ratio:16/9;border-radius:12px;background:var(--raise);display:grid;place-items:center;overflow:hidden;box-shadow:inset 0 0 0 1px #ffffff14;transition:transform .16s}
+.st9 .im>div{width:100%;height:100%;overflow:hidden;display:grid;place-items:center}
+.st9 .im canvas{width:100%;height:100%;object-fit:cover;display:block}
+.st9 .im.tall>div{width:auto;height:88%;aspect-ratio:9/16;border-radius:8px;box-shadow:0 0 0 2px #fff3}
+.st9 button:hover .im{transform:translateY(-3px)}
+.st9 b{display:block;margin:9px 2px 0;font-size:15px;font-weight:650}
+.st9 small{display:block;margin:1px 2px 0;color:var(--mut);font-size:12.5px;line-height:1.35}
+.home h2.sth{margin-top:40px}
+@media(max-width:620px){.home>.st9{grid-template-columns:1fr 1fr}}
+/* export */
+.xn9{display:flex;align-items:center;gap:10px;margin:2px 0 12px}
+.xn9>span{color:var(--mut)}
+.xn9 .nf{flex:1;text-align:left;height:36px}
+.xn9 i{font-style:normal;color:var(--mut);margin-left:-4px}
+.xf9{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;border-radius:10px;overflow:hidden;background:var(--line);margin:14px 0 4px}
+.xf9>div{background:var(--raise);padding:9px 12px;display:grid;gap:1px}
+.xf9 small{color:var(--mut);font-size:12px}
+.xf9 b{font-weight:650}
+/* more room: the timeline gives some height too */
+@media (min-width:1000px) and (min-height:600px){html .ed.more9{--tl:max(190px,24vh)}}
+/* the top bar never pushes names into each other */
+.logo b{white-space:nowrap}.menus{flex:none}.pname{flex:0 1 auto;min-width:64px}.top :is(.clsb,.btn.key,.ib,.cloud){flex:none}@media(max-width:1500px){.top .saved{flex:none}}
+@media(max-width:1500px){.saved:not(.off) .lg{display:none}.saved:not(.off) .sm{display:inline}}
+@media(max-width:1260px){html .top .logo b{display:none}html .top .cloud :is(.lg,.sm){display:none}html .top .cloud{padding:0 9px}html[data-ui=touch] .menus button{padding:0 6px;min-width:40px}}
+@media(max-width:620px){.home .logo b,.hometop b{white-space:nowrap}}

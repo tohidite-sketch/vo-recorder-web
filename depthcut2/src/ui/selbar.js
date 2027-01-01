@@ -6,7 +6,7 @@ import { target, pickAt, openGroup } from './groups.js';
 import * as M from '../core/model.js';
 import { canRun, isRun, through } from './through.js';
 import { geom, hit } from '../render/frame.js';
-import { h, fill, cap, icon, ib, menu, toast, finger, touch, drag, enter } from './dom.js';
+import { h, fill, cap as capB, cap, icon, ib, menu, toast, finger, touch, drag, enter } from './dom.js';
 import { addNull, followMenu } from './link.js';
 import { keepPlace, rehome } from './order.js';
 import { nameOf, iconOf } from './panels.js';
@@ -66,6 +66,7 @@ export function drawSel(force) {
 function content(L, n, out) {
   const head = A.many && h('div.sbh', null, h('b', null, n ? `${n} selected` : finger() ? 'Tap what you want' : 'Click what you want'), h('button.btn', { type: 'button', cls: 'ghost', onclick: allHere }, 'Everything'), h('button.btn.key', { type: 'button', onclick: () => setMany(false) }, 'Done'));
   if (!n) return [head, clipped() > 0 && h('div.sbr', null, cap('paste', 'Paste', () => { chip = false; paste(); }, { short: clipped() > 1 ? `Paste ${clipped()}` : 'Paste' }), !A.many && cap('x', 'Hide', () => { chip = false; drawSel(); }))];
+  /* each button first as a description: the ones used most stand in one row, the others wait behind More */ const cap = (ic, name, f, o = {}) => ({ ic, name, f, o });
   const F = fixable(L), fx = isFixed(L), it = n === 1 ? L[0] : null, free = L.some((i) => !i.who && !i.caps), open = it && (it.type === 'group' || it.hold), row = [];
   if (open) row.push(cap(it.hold ? 'layers' : 'group', 'Open', () => openGroup(it), { tip: it.hold ? 'Work on what is inside (double-click)' : 'Open the group: work on its parts (double-click)' }));
   if (it && it.type === 'adj' && hasArea(it) && it.fo) row.push(cap('fix', 'Fixed on screen', () => toast('This layer follows an object. Turn the link off first.'), { short: 'Fixed', tip: 'This layer follows an object. Turn the link off first' }));
@@ -79,9 +80,11 @@ function content(L, n, out) {
   if (it && it.type === 'group') row.push(cap('ungroup', 'Ungroup', () => ungroup(it), { tip: 'Take the group apart. Everything stays where it is' }));
   if (canMorph(it)) row.push(cap('morph', 'Change shape', (e) => emit('reshape', e.currentTarget, it), { on: it.mo ? true : null, short: 'Change', tip: 'Change shape: this shape turns into another one' }));
   if (it && isReal(it)) row.push(cap('ground', 'To ground', (e) => dropMenu(e.currentTarget, it), { short: 'Ground', tip: 'Down to the ground, at once or with a fall' }));
-  if (free) row.push(!(it.main || it.caps || it.who) && cap('cut', 'Split', () => emit('split9'), { tip: 'Split this element at the playhead (Q). Its movement goes on without a jump' }), cap('copy', 'Copy', () => { if (copySel()) { chip = true; toast('Copied. Paste stands here when nothing is selected.'); } }, { tip: 'Copy (Ctrl+C)' }), cap('trash', 'Delete', removeSel, { tip: 'Delete (Del)' }));
-  if (out) row.push(cap('dots', 'More', (e) => { const r = e.currentTarget.getBoundingClientRect(); emit('menu', { x: r.left, y: r.top - 8 }); }));
-  const k = row.filter(Boolean); return [head, k.length > 0 && h('div.sbr', { style: { '--n': String(k.length > 5 && !out ? Math.ceil(k.length / 2) : Math.max(4, k.length)) } }, k)];
+  if (free) row.push(!(it && (it.main || it.caps || it.who)) && cap('cut', 'Split', () => emit('split9'), { tip: 'Split this element at the playhead (Q). Its movement goes on without a jump' }), cap('copy', 'Copy', () => { if (copySel()) { chip = true; toast('Copied. Paste stands here when nothing is selected.'); } }, { tip: 'Copy (Ctrl+C)' }), cap('trash', 'Delete', removeSel, { tip: 'Delete (Del)' }));
+  const K = row.filter(Boolean), real = (q) => capB(q.ic, q.name, q.f, q.o); if (out) { K.push(cap('dots', 'More', (e) => { const r = e.currentTarget.getBoundingClientRect(); emit('menu', { x: r.left, y: r.top - 8 }); })); return [head, h('div.sbr', { style: { '--n': String(Math.max(4, K.length)) } }, K.map(real))]; }
+  /* the panel: at most six in one row */ const FIRST = ['Open', 'Fixed on screen', 'Group', 'Ungroup', 'Null', 'Inside', 'Take out', 'Follow', 'Following', 'Split', 'Copy', 'Delete'], most = 6, over = K.length > most || K.some((q) => !FIRST.includes(q.name)), main = over ? K.filter((q) => FIRST.includes(q.name)).slice(0, most - 1) : K; if (over) { const D = K.find((q) => q.name === 'Delete'); if (D && !main.includes(D)) main[main.length - 1] = D; } const rest = K.filter((q) => !main.includes(q)), B = main.map(real);
+  if (rest.length) B.push(capB('dots', 'More', (e) => { const b = e.currentTarget; menu(b, rest.map((q) => ({ t: q.name, i: q.ic, on: q.o.on, f: () => setTimeout(() => q.f({ currentTarget: b.isConnected ? b : slot }), 0) }))); }, { on: rest.some((q) => q.o.on) ? true : null, tip: 'More: ' + rest.map((q) => q.name).join(', ') }));
+  return [head, B.length > 0 && h('div.sbr.one', { style: { '--n': String(Math.max(4, B.length)) } }, B)];
 }
 /** small steps with a finger, and the helpers of a keyboard: at the top of the Move tab */
 export const preciseSec = () => (finger() && !A.space ? h('section.sec.prc', null, h('h4', null, 'Precise'), h('div.sbr', { style: { '--n': '4' } }, step('prev', 'Left a little', -2, 0), step('next', 'Right a little', 2, 0), step('up', 'Up a little', 0, -2), step('down', 'Down a little', 0, 2)), h('div.sbr', { style: { '--n': '4' } }, flip('line', 'Straight', 'minus', 'Moves only across or only up and down'), flip('step', 'Steps', 'stair', 'Turns in steps of 15°'), flip('mid', 'Middle', 'center', 'Grows from its middle'), flip('snap', 'Snap', 'magnet', 'Holds on to the middle of the picture'))) : null);
