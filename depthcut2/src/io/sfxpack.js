@@ -2,15 +2,17 @@
 // The file: "DCSOUND1", the length of the list (4 bytes), the list as JSON, and then the sounds one after another.
 import { store } from './media.js';
 import { SK } from '../core/autosound.js';
-export const pack = { ready: false, name: '', list: [], by: {}, blob: null, tried: false };
+/** the newest sound file. One from before has fewer sounds */
+export const NEWEST = 2;
+export const pack = { ready: false, v: 0, name: '', list: [], by: {}, blob: null, tried: false };
 const KEY = 'sfxpack9', cache = new Map(), heard = new Set(); export const onPack = (f) => heard.add(f);
 async function take(blob) {
   const head = new Uint8Array(await blob.slice(0, 12).arrayBuffer()); if (String.fromCharCode(...head.slice(0, 8)) !== 'DCSOUND1') throw new Error('This is not a sound file of Depth Cut.'); const n = new DataView(head.buffer).getUint32(8, true), J = JSON.parse(await blob.slice(12, 12 + n).text()); if (!J.list || !J.list.length) throw new Error('There are no sounds in this file.');
-  const end = Math.max(...J.list.map((c) => c.o + c.z)); if (blob.size < 12 + n + end) throw new Error('This file is not complete. Copy it again.'); cache.clear(); pack.by = {}; pack.list = J.list.map((c) => ({ ...c, at: 12 + n + c.o })); for (const c of pack.list) (pack.by[c.k] = pack.by[c.k] || []).push(c); pack.name = J.name || 'Sounds'; pack.blob = blob; pack.ready = true; for (const f of heard) f();
+  const end = Math.max(...J.list.map((c) => c.o + c.z)); if (blob.size < 12 + n + end) throw new Error('This file is not complete. Copy it again.'); cache.clear(); pack.by = {}; pack.list = J.list.map((c) => ({ ...c, at: 12 + n + c.o })); for (const c of pack.list) (pack.by[c.k] = pack.by[c.k] || []).push(c); pack.name = J.name || 'Sounds'; pack.v = J.v || 1; pack.blob = blob; pack.ready = true; for (const f of heard) f();
 }
 /** looks for the sounds: in the Windows app they lie beside it, elsewhere they were added once */
 let going = null; export const loadPack = () => going || (going = (async () => {
-  try { const b = await store.get('docs', KEY); if (b) { await take(b instanceof Blob ? b : new Blob([b])); } } catch (e) { console.warn('sounds', e); } if (!pack.ready && window.dcNative) try { const r = await fetch('sfx/clean.dcsounds'); if (r.ok) await take(new Blob([await r.arrayBuffer()])); } catch (e) { console.warn('sounds', e); } pack.tried = true; return pack.ready;
+  try { const b = await store.get('docs', KEY); if (b) { await take(b instanceof Blob ? b : new Blob([b])); } } catch (e) { console.warn('sounds', e); } if (pack.v < NEWEST && window.dcNative) try { const r = await fetch('sfx/clean.dcsounds'); if (r.ok) await take(new Blob([await r.arrayBuffer()])); } catch (e) { console.warn('sounds', e); } pack.tried = true; return pack.ready;
 })());
 export async function addPack(file) { const b = new Blob([await file.arrayBuffer()]); await take(b); await store.put('docs', KEY, b); return pack.list.length; }
 export const isSoundPack = (f) => /\.dcsounds(\.\w+)?$/i.test(f.name);

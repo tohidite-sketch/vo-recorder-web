@@ -4,7 +4,7 @@ import * as M from '../core/model.js';
 import { h, fill, icon, btn, drag, menu, hold, toast, pop, closeMenu } from './dom.js';
 import { num, tog, sec, hint, gap } from './controls.js';
 import { autoSounds, groupsOf, SK, SGROUPS } from '../core/autosound.js';
-import { pack, loadPack, addPack, onPack, tryKind, isSoundPack } from '../io/sfxpack.js';
+import { NEWEST, pack, loadPack, addPack, onPack, tryKind, isSoundPack } from '../io/sfxpack.js';
 import { nameOf } from './panels.js';
 import { os } from '../platform.js';
 export { isSoundPack }; onPack(() => { if (A.P) { emit('sounds'); emit('sel'); } }); loadPack();
@@ -45,7 +45,7 @@ export function autoBody(g) {
 const master = () => [tog('Animations have sounds', isOn(), switchAll), isOn() && num('Volume of all', { min: 0, max: 2, step: 0.05, d: 1, pct: 1 }, () => A.P.sfx.vol ?? 1, (v) => (A.P.sfx = { ...A.P.sfx, vol: v }), { nk: 1 })];
 const noPack = () => [hint('The sounds are not on this device yet. Choose the file “Depth Cut sounds” once.'), btn('Add the sounds', askPack, 'full', 'folder')];
 /** in Project, and on the Sounds page */
-export const allSounds = () => sec('Animation sounds', ...(pack.ready ? master() : noPack()));
+export const allSounds = () => sec('Animation sounds', ...(pack.ready ? master() : noPack()), pack.ready && pack.v < NEWEST && [hint('There is a newer sound file, with rain, thunder, a cannon and more. Add it once on this device.'), btn('Add the new sounds', askPack, 'full', 'folder')]);
 /** the sounds of one thing, next to its animations. only: some of them */
 export function soundsOf(id, only) {
   if (!pack.ready) return null; if (!isOn()) return sec('Sound', tog('Animations have sounds', false, switchAll)); const L = groups().filter((g) => g.o === id && (!only || only(g.sl))); if (!L.length) return null;
