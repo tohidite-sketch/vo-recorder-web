@@ -805,3 +805,7 @@ html[data-ui=touch] .addm .btn{min-height:44px}
 @media(max-width:1500px){.saved:not(.off) .lg{display:none}.saved:not(.off) .sm{display:inline}}
 @media(max-width:1260px){html .top .logo b{display:none}html .top .cloud :is(.lg,.sm){display:none}html .top .cloud{padding:0 9px}html[data-ui=touch] .menus button{padding:0 6px;min-width:40px}}
 @media(max-width:620px){.home .logo b,.hometop b{white-space:nowrap}}
+
+/* sounds that come with the animations */
+.sb.au{background:#35627d;cursor:pointer}.sb.au span{left:7px;right:3px;overflow:hidden;text-overflow:ellipsis;font-weight:500}.sb.au.off{opacity:.4}.aus{display:flex;flex-direction:column;gap:4px}.au1{display:flex;align-items:center;gap:4px}.au1.off .aut{opacity:.45}.aut{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:6px 10px;border-radius:8px;background:var(--fill,rgba(255,255,255,.06));text-align:left}.aut b{font-weight:600;font-size:13px}.aut small{opacity:.65;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.auk{width:270px;max-width:80vw;max-height:56vh;overflow:auto}
+.sep9v{width:1px;align-self:stretch;margin:4px 5px;background:currentColor;opacity:.25;flex:none}

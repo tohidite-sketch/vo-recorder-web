@@ -5,9 +5,10 @@ import * as M from '../core/model.js';
 import { valueAt } from '../core/keys.js';
 import { h, icon, ib, btn, drag, menu, hold, toast, dialog, finger } from './dom.js';
 import { num, tog, sec, seg, hint, gap } from './controls.js';
+import { autoSel, autoHead, autoBody } from './autosounds.js';
 import { mkSound, levelAt, spoken, speech, EFFECTS, effectFile, tryEffect, DUCK } from '../io/sound.js';
 const all = () => A.P.sounds || (A.P.sounds = []);
-export const sound = () => (A.snd && (A.P.sounds || []).find((s) => s.id === A.snd)) || null;
+export const sound = () => autoSel() || (A.snd && (A.P.sounds || []).find((s) => s.id === A.snd)) || null;
 export function pick(id) { select([]); A.snd = id; emit('sel'); }
 /** music goes under the whole video, quieter while somebody speaks; an effect goes at the playhead */
 export function addMusic(name) { const a = A.media.get(name); if (!a) return; const T = M.total(A.P), s = mkSound({ kind: 'music', media: name, name: name.replace(/\.\w+$/, ''), d: T, vol: 0.55, fi: 0.8, fo: Math.min(2, T / 4), loop: true, full: true, duck: true }); all().push(s); A.snd = null; A.sel = []; A.scene = false; A.snd = s.id; commit('Added music'); emit('sel'); toast('Music added. It gets quieter by itself while the voice is speaking.'); return s; }
@@ -38,8 +39,9 @@ const soundMenu = (s) => [{ t: 'Edit the sound', i: 'tune', off: !A.media.get(s.
 function cutSound(s) { const u = A.t - s.at, m = A.media.get(s.media), n = { ...s, id: M.uid('n'), at: M.r3(A.t), d: M.r3(s.d - u), s: s.loop && m ? M.r3(s.s + (u % Math.max(0.1, m.dur - s.s))) : M.r3(s.s + u * (s.r || 1)), fi: 0 }; if (s.loop) n.s = s.s; s.d = M.r3(u); s.fo = 0; delete s.full; all().push(n); commit('Cut a sound'); pick(n.id); }
 
 /* ---- settings ---- */
-export function soundHead(s) { return h('div.ih', null, icon(s.kind === 'music' ? 'music' : 'bolt'), h('input', { type: 'text', value: s.name, 'aria-label': 'Name', onchange: (e) => { s.name = e.target.value; commit('Renamed'); }, onkeydown: (e) => { e.stopPropagation(); e.key === 'Enter' && e.target.blur(); } }), ib('dots', 'More', (e) => menu(e.currentTarget, soundMenu(s)))); }
+export function soundHead(s) { if (s.key) return autoHead(s); return h('div.ih', null, icon(s.kind === 'music' ? 'music' : 'bolt'), h('input', { type: 'text', value: s.name, 'aria-label': 'Name', onchange: (e) => { s.name = e.target.value; commit('Renamed'); }, onkeydown: (e) => { e.stopPropagation(); e.key === 'Enter' && e.target.blur(); } }), ib('dots', 'More', (e) => menu(e.currentTarget, soundMenu(s)))); }
 export function soundBody(s) {
+  if (s.key) return autoBody(s);
   const m = A.media.get(s.media), D = A.P.duck || {}, set = (q) => (v) => { s[q] = v; }, setD = (q) => (v) => { A.P.duck = { ...DUCK, ...(A.P.duck || {}), [q]: v }; };
   return [sec('Sound', num('Volume', { min: 0, max: 2, step: 0.01, d: 1, pct: 1 }, () => (s.k && s.k.vol ? valueAt(s.k.vol, A.t - s.at, s.vol ?? 1) : s.vol), (v) => { const tr = s.k && s.k.vol; if (!tr) return (s.vol = v); const u = M.frame(A.P, Math.max(0, Math.min(s.d, A.t - s.at))), k = tr.find((x) => Math.abs(x.t - u) < 1 / 120); if (k) k.v = v; else { tr.push({ t: u, v, e: 'linear' }); tr.sort((a, b) => a.t - b.t); } }, { key: () => (!(s.k && s.k.vol) ? 0 : s.k.vol.some((x) => Math.abs(x.t + s.at - A.t) < 1 / 120) ? 2 : 1), toggle: () => { const u = M.frame(A.P, Math.max(0, Math.min(s.d, A.t - s.at))), tr = (s.k && s.k.vol) || [], k = tr.find((x) => Math.abs(x.t - u) < 1 / 120); if (k) { tr.splice(tr.indexOf(k), 1); if (!tr.length) { s.vol = k.v; delete s.k; } } else { const v = tr.length ? valueAt(tr, u, 1) : s.vol ?? 1; tr.push({ t: u, v, e: 'linear' }); tr.sort((a, b) => a.t - b.t); s.k = { vol: tr }; } } }), gap(6), btn('Edit the sound', () => editSound(s), 'full', 'tune'), gap(6), btn('Listen from here', () => { seek(Math.max(0, s.at)); emit('playfor', Math.min(6, s.d)); }, 'full', 'play')),
     sec('Under the voice', tog('Quieter while someone speaks', s.duck, (v) => { s.duck = v; commit('Quieter under the voice'); }), s.duck && [num('Drops to', { min: 0, max: 1, step: 0.01, d: DUCK.to, pct: 1 }, () => D.to ?? DUCK.to, setD('to')), num('Drops in', { min: 0.05, max: 1.5, step: 0.05, d: DUCK.down, u: 's' }, () => D.down ?? DUCK.down, setD('down')), num('Returns in', { min: 0.1, max: 3, step: 0.05, d: DUCK.up, u: 's' }, () => D.up ?? DUCK.up, setD('up')), !A.P.voice && !A.P.main && hint('Add your voiceover, and the music follows it.')]),

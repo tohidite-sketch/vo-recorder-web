@@ -3,6 +3,8 @@
 import { uid, r3, starts, pieceLen, pieceAt, evenly, trackAt } from '../core/model.js';
 import { valueAt } from '../core/keys.js';
 import { srcSlice, wsola } from '../pack/draw.js';
+import { autoSounds } from '../core/autosound.js';
+import { pack, loadPack, lay, place } from './sfxpack.js';
 
 export const mkSound = (o) => ({ id: uid('n'), kind: 'music', media: '', name: '', at: 0, s: 0, d: 5, vol: 1, fi: 0, fo: 0, loop: false, duck: false, ...o });
 /** how far the music drops under the voice (1 = not at all), and how fast it gets out of the way and comes back */
@@ -22,10 +24,12 @@ export async function spoken(P, media) {
 }
 /** how far a piece of the separated sound is faded, u seconds after its start */
 export const fadeOf = (p, u) => { const L = pieceLen(p); let v = 1; if (p.fi > 0) v *= Math.min(1, Math.max(0, u / p.fi)); if (p.fo > 0) v *= Math.min(1, Math.max(0, (L - u) / p.fo)); return v; };
+/** is somebody speaking at t? 0 to 1, with a soft beginning and end */
+const talking = (talk, t, D) => { let k = 0; for (const [a, b] of talk) { if (t < a - D.down || t > b + D.up) continue; k = Math.max(k, t < a ? (t - a + D.down) / D.down : t <= b ? 1 : 1 - (t - b) / D.up); } return k * k * (3 - 2 * k); };
 /** the level of one sound at time t, 0 and up */
 export function levelAt(P, s, t, talk) {
   const u = t - s.at; if (u < 0 || u > s.d) return 0; let v = s.k && s.k.vol && s.k.vol.length ? Math.max(0, valueAt(s.k.vol, u, s.vol ?? 1)) : s.vol ?? 1; if (s.fi > 0) v *= Math.min(1, u / s.fi); if (s.fo > 0) v *= Math.min(1, (s.d - u) / s.fo);
-  if (s.duck && talk.length) { const D = { ...DUCK, ...(P.duck || {}) }; let k = 0; for (const [a, b] of talk) { if (t < a - D.down || t > b + D.up) continue; k = Math.max(k, t < a ? (t - a + D.down) / D.down : t <= b ? 1 : 1 - (t - b) / D.up); } k = k * k * (3 - 2 * k); v *= 1 - (1 - D.to) * k; } return v;
+  if (s.duck && talk.length) { const D = { ...DUCK, ...(P.duck || {}) }; v *= 1 - (1 - D.to) * talking(talk, t, D); } return v;
 }
 
 /* ---- playing: the same plan for the preview and the finished video ---- */
@@ -41,6 +45,14 @@ export async function planSounds(ac, out, P, media, from, to, at) {
   } catch (x) { console.warn('sound', x); }
   return nodes;
 }
+/* ---- the sounds that come with the animations ---- */
+/** how loud they still are while somebody speaks */
+const UNDER = 0.55;
+export const autoOn = (P) => !!(P.sfx && P.sfx.on && pack.ready);
+/** all of them, ready to be played: where, how long, how loud */
+export function autoPlan(P) { if (!autoOn(P)) return []; const nr = new Map(), last = {}, vol = P.sfx.vol ?? 1, o = []; for (const e of autoSounds(P)) { const k = e.o + e.sl, i = nr.get(k) || 0; nr.set(k, i + 1); const q = lay(e, i, vol, last[e.k] && e.t - last[e.k][1] < 2 ? last[e.k][0] : ''); if (q) last[e.k] = [q.c.n, e.t]; if (q && q.g > 0.0005) o.push(q); } return o.sort((a, b) => a.at - b.at); }
+export const underVoice = (talk) => (talk.length ? (t) => 1 - (1 - UNDER) * talking(talk, t, DUCK) : null);
+export async function placeAuto(ac, out, q, from, to, at, level) { try { return await place(ac, out, q, from, to, at, level); } catch (e) { console.warn('sound', e); return []; } }
 /** which file gives the sound of a video: its own, or the cleaned copy */
 const heard = (n, c, media) => (c && c.file && media.get(c.file) ? c.file : n);
 /** how far the sound of a whole video item is faded at a moment of the project */
@@ -83,10 +95,11 @@ export const cleanedVideo = (c, media) => !!(c && c.file && media.get(c.file));
 export const planCleaned = (ac, out, P, media, from, to, at) => plan(ac, out, needsOf(P, media, true).filter((x) => x.at < to && x.end > from), media, from, to, at, []);
 /** the whole sound of the video between two moments: voiceover, videos, music and effects */
 export async function mix(P, media, from, to, lost = []) {
-  const need = needsOf(P, media), own = (P.sounds || []).some((s) => !s.off && s.at < to && s.at + s.d > from && media.get(s.media)); if ((!need.length && !own) || typeof OfflineAudioContext === 'undefined') return null; const oc = new OfflineAudioContext(2, Math.max(1, Math.ceil((to - from) * 48000)), 48000); let out = oc.destination;
+  if (P.sfx && P.sfx.on) await loadPack(); const auto = autoPlan(P).filter((q) => q.at < to && q.at + q.d > from), need = needsOf(P, media), own = auto.length > 0 || (P.sounds || []).some((s) => !s.off && s.at < to && s.at + s.d > from && media.get(s.media)); if ((!need.length && !own) || typeof OfflineAudioContext === 'undefined') return null; const oc = new OfflineAudioContext(2, Math.max(1, Math.ceil((to - from) * 48000)), 48000); let out = oc.destination;
   if (own || overlaps(need)) { const lim = oc.createDynamicsCompressor(); lim.threshold.value = -2; lim.knee.value = 2; lim.ratio.value = 16; lim.attack.value = 0.002; lim.release.value = 0.12; if (own) lim.connect(oc.destination); else { const q = oc.createGain(); q.gain.value = LIMUP; lim.connect(q).connect(oc.destination); } out = lim; }
-  const n = (await plan(oc, out, need, media, from, to, 0, lost)).length + (await planSounds(oc, out, P, media, from, to, 0)).length; return n ? oc.startRendering() : null;
+  const n = (await plan(oc, out, need, media, from, to, 0, lost)).length + (await planSounds(oc, out, P, media, from, to, 0)).length + (await layAuto(oc, out, P, media, auto, from, to)); return n ? oc.startRendering() : null;
 }
+async function layAuto(oc, out, P, media, L, from, to) { if (!L.length) return 0; const lv = underVoice(await spoken(P, media)); let n = 0; for (const q of L) n += (await placeAuto(oc, out, q, from, to, 0, lv)).length; return n; }
 /** a stretch of sound at another speed, with its own pitch */
 export const atSpeed = (x, r, rate = 48000) => wsola(x, r, rate);
 
